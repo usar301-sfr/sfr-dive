@@ -1,0 +1,2847 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#21409a">
+<title>Dive Team Sandbox</title>
+<link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAEsklEQVR4XrVW208UVxw+58xlZ2ZnlmWHXRBcd5cFkYtFQbQiSlRifTLp3Zi2SS9pQxPTNjWpaV+NvrRNU2OTtumLbY0akpo2tJoIKooXaFEQFIG6Flhg111mYW+zOzPnNPwDM82Sfs/nnO98v+/8vvODhBDwf4K2PNwAgAIAEPLj6Z/S2fT6quo9HXsJIRBCy70AmBKMjY3d7OkVbRywMRrHCeHZg8vpr9JpikLtu3djjBFClhxmK+6OjXVIjlci0Zcrg2vramuCQRgKNe3cef1aHwAAIfRfymtWoraWltu37/R4K3rO/OwEoNNVQiuKeuVqMqdeHhh4tr5etNstdUDzW4w8enSj+/c2JRGAaGF8PMowZaJY5PPFIOixCy3tu7Y2NppXyUzB4MjIk4uX3pwK3SLGaQQXPCXekhIllQxqudZFpTOb68KYpqimhgYTDjMPBvv7t4fnz0r2k7yNdjqbAdiSyW6nWYjQzarKPpezbT5yu7+/cAVwIRLCeKxsTefsnCMaM0S7NjFRZLfXcVxcku7UVBdPz4L4ojmBmQIoCLxv3fNXr+8725Wcng4bZFR2D7vdYkzZf7Zry51BhuchsugGMw/yNvaZw4d1A0fvDm97MvNDPqIRVLuYP2+oB2z0jouXUx17tOZNhSsgag5NTHKfHPEM3DwjOy4GyqP72//o2Bp546VpQQC6jqJRQq20uQnMFEAKJd7tPOWRh4ocN2bDR1894Clynu453+b3xsoFuBAHDAOtosycgCYADA/d/S0a2bzDPTr/l3I/kRfjvde6N7dUbBoNb8AEWwWSmckUwQqkfM+17T24kZekyZmHyWR2YihGPy2eyKZ+fTGQSaqUVRyZviIACAYTc6OyX0hE049vxQN+154X6qG0NPtwdi6Xz9oFZBiFm7wCCOQiNyCgunlNoLGUo9maaq/bJ4kOSm5ez3z9ObIKbTMFhACKRiIlIwohCjXvCyaoZN/g/QyrVtWXG7kMVhRosxWuAEKoG7rH4SYpWiplJ4fmRq9MsxRtd9gimIxfGlE//YxoWuEECEJVza6pq93Z8NrUnwubt1Wf+PKdto6NsUfLm85MHRtIeTgub+DC+0BHUOYF8M23kfVBvlhMGsnuewOalvX65c7rcS/LJDQdAosv3cyDHG+XP/7wPYlvjcYpSg9PKrkTN2YexA1dV5witnNSmQxW40E2vnQq7Lp67PtdrpLanM6I5EiCLX0417y9yf/W28n3P+jaeiiTtfDArJPtHDrXO/3FudDJ1g5f7et1D3pr+L+PHjqu7Wg/PjT8yyTwO3MHGlZBoGNm41rFScLfRYLJyeWW8tbujxov/COHjt5KZVJluVi1qxRDpnCTCQEMynuLFylac6wzhuY89yIwYBsUSamLnTfAEs4zEEmrISAEYw3Tqs4x2SjWIEVYIHACyAg2XcVplkEYW7wi08mO6HnoSahPCc4va8Qw9KwGdU0HxFCJgyqqoMRKrD8pXAFvQ00buGRw71LKSGXyxemsqrEOwc/zPM/xxRKw0wrOWHw4ZnMRIeTx1Hh4JhRfXF5OZlauTlYmVRuLJJGVZVfFWl+gaoN53lkMXquH9fS6SvwL7JId+3VGHQYAAAAASUVORK5CYII=">
+<link rel="manifest" href="manifest.webmanifest?v=1796158053">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png"><link rel="x-old-touch-icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAEsklEQVR4XrVW208UVxw+58xlZ2ZnlmWHXRBcd5cFkYtFQbQiSlRifTLp3Zi2SS9pQxPTNjWpaV+NvrRNU2OTtumLbY0akpo2tJoIKooXaFEQFIG6Flhg111mYW+zOzPnNPwDM82Sfs/nnO98v+/8vvODhBDwf4K2PNwAgAIAEPLj6Z/S2fT6quo9HXsJIRBCy70AmBKMjY3d7OkVbRywMRrHCeHZg8vpr9JpikLtu3djjBFClhxmK+6OjXVIjlci0Zcrg2vramuCQRgKNe3cef1aHwAAIfRfymtWoraWltu37/R4K3rO/OwEoNNVQiuKeuVqMqdeHhh4tr5etNstdUDzW4w8enSj+/c2JRGAaGF8PMowZaJY5PPFIOixCy3tu7Y2NppXyUzB4MjIk4uX3pwK3SLGaQQXPCXekhIllQxqudZFpTOb68KYpqimhgYTDjMPBvv7t4fnz0r2k7yNdjqbAdiSyW6nWYjQzarKPpezbT5yu7+/cAVwIRLCeKxsTefsnCMaM0S7NjFRZLfXcVxcku7UVBdPz4L4ojmBmQIoCLxv3fNXr+8725Wcng4bZFR2D7vdYkzZf7Zry51BhuchsugGMw/yNvaZw4d1A0fvDm97MvNDPqIRVLuYP2+oB2z0jouXUx17tOZNhSsgag5NTHKfHPEM3DwjOy4GyqP72//o2Bp546VpQQC6jqJRQq20uQnMFEAKJd7tPOWRh4ocN2bDR1894Clynu453+b3xsoFuBAHDAOtosycgCYADA/d/S0a2bzDPTr/l3I/kRfjvde6N7dUbBoNb8AEWwWSmckUwQqkfM+17T24kZekyZmHyWR2YihGPy2eyKZ+fTGQSaqUVRyZviIACAYTc6OyX0hE049vxQN+154X6qG0NPtwdi6Xz9oFZBiFm7wCCOQiNyCgunlNoLGUo9maaq/bJ4kOSm5ez3z9ObIKbTMFhACKRiIlIwohCjXvCyaoZN/g/QyrVtWXG7kMVhRosxWuAEKoG7rH4SYpWiplJ4fmRq9MsxRtd9gimIxfGlE//YxoWuEECEJVza6pq93Z8NrUnwubt1Wf+PKdto6NsUfLm85MHRtIeTgub+DC+0BHUOYF8M23kfVBvlhMGsnuewOalvX65c7rcS/LJDQdAosv3cyDHG+XP/7wPYlvjcYpSg9PKrkTN2YexA1dV5witnNSmQxW40E2vnQq7Lp67PtdrpLanM6I5EiCLX0417y9yf/W28n3P+jaeiiTtfDArJPtHDrXO/3FudDJ1g5f7et1D3pr+L+PHjqu7Wg/PjT8yyTwO3MHGlZBoGNm41rFScLfRYLJyeWW8tbujxov/COHjt5KZVJluVi1qxRDpnCTCQEMynuLFylac6wzhuY89yIwYBsUSamLnTfAEs4zEEmrISAEYw3Tqs4x2SjWIEVYIHACyAg2XcVplkEYW7wi08mO6HnoSahPCc4va8Qw9KwGdU0HxFCJgyqqoMRKrD8pXAFvQ00buGRw71LKSGXyxemsqrEOwc/zPM/xxRKw0wrOWHw4ZnMRIeTx1Hh4JhRfXF5OZlauTlYmVRuLJJGVZVfFWl+gaoN53lkMXquH9fS6SvwL7JId+3VGHQYAAAAASUVORK5CYII=">
+<meta name="apple-mobile-web-app-title" content="Dive Sandbox">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --blue:#21409a; --blue2:#1a3480; --red:#ed1f24; --bg:#eceef1; --card:#fff; --ink:#18212b; --muted:#6a7482; --line:#dde1e6;
+  --ok:#2e7d32; --ok-bg:#e3f1e4; --soon:#8a5a00; --soon-bg:#fff2d6; --over:#b3261e; --over-bg:#fbe3e1; --oos:#4a525c; --oos-bg:#e4e7eb;
+  --head:'Barlow Condensed','Arial Narrow',sans-serif; --body:'Inter',system-ui,-apple-system,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;-webkit-text-size-adjust:100%}
+button,input,select,textarea{font:inherit;color:inherit}
+@media (pointer:coarse){input,select,textarea{font-size:16px!important}}
+header.top{position:sticky;top:0;z-index:20;background:var(--blue);color:#fff;display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px;border-bottom:3px solid var(--red)}
+.homebtn{display:flex;align-items:center;gap:9px;background:none;border:0;color:#fff;padding:2px 4px 2px 0;cursor:pointer}
+.homebtn img{height:38px;width:auto;display:block}
+.brand{font-family:var(--head);font-weight:700;font-size:22px;letter-spacing:.6px;white-space:nowrap}
+header.top .sp{flex:1}
+.iconbtn{width:40px;height:40px;flex-shrink:0;border-radius:10px;border:1px solid rgba(255,255,255,.4);background:transparent;color:#fff;display:grid;place-items:center;cursor:pointer}
+.iconbtn[hidden]{display:none}
+.pill{font-size:12px;font-weight:700;border-radius:999px;padding:4px 10px;white-space:nowrap}
+.pill.live{background:#d9f2dc;color:#1b5e20}.pill.saving{background:#fff1c2;color:#7a5600}.pill.off{background:#ffd9d6;color:#9b1c13}.pill.demo{background:#dfe7f5;color:#22406e}
+@media(max-width:400px){.brand{font-size:19px}.pill{padding:4px 7px;font-size:11px}.iconbtn{width:36px;height:36px}}
+.sbbar{background:#fff2d6;color:#6b4500;font-weight:700;font-size:13px;text-align:center;padding:7px 10px;border-bottom:1px solid #f0d49a}
+main{max-width:760px;margin:0 auto;padding:14px 12px 60px;position:relative}
+h1{font-family:var(--head);font-weight:700;font-size:27px;letter-spacing:.4px;margin:6px 0 2px;text-transform:uppercase}
+h2{font-family:var(--head);font-weight:700;font-size:19px;letter-spacing:.5px;margin:22px 0 8px;text-transform:uppercase;color:#3a4552}
+.sub{color:var(--muted);font-size:13.5px;margin:0 0 12px}
+.muted{color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:10px 0}
+.navcard{cursor:pointer;display:block;width:100%;text-align:left}
+.navcard h3{font-family:var(--head);font-size:21px;margin:0 0 3px;letter-spacing:.4px;text-transform:uppercase}
+.navcard p{margin:0;color:var(--muted);font-size:13.5px}
+.hero{text-align:center;margin:4px 0 12px}
+.hero img{height:150px;width:auto}
+.hero h1{font-size:40px;line-height:1;letter-spacing:2px;margin:8px 0 0;color:var(--blue)}
+.hero .sub{font-size:14px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;margin:6px 0 0;color:var(--red)}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;text-align:left;cursor:pointer}
+.tile b{display:block;font-family:var(--head);font-size:30px;line-height:1}
+.tile span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;font-weight:700}
+.tile.over{border-color:var(--over);background:var(--over-bg)}.tile.soon{border-color:#e8b04b;background:var(--soon-bg)}.tile.oos{border-color:#9aa3ad;background:var(--oos-bg)}
+@media(max-width:420px){.tiles{grid-template-columns:repeat(2,1fr)}}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:1px solid var(--line);background:#fff;border-radius:9px;padding:8px 12px;font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+.chip.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+.search{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px 12px;background:#fff;margin:6px 0}
+.badge{display:inline-block;font-size:12px;font-weight:800;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.b-ok{background:var(--ok-bg);color:var(--ok)}.b-soon{background:var(--soon-bg);color:var(--soon)}.b-over{background:var(--over-bg);color:var(--over)}
+.b-oos{background:var(--oos-bg);color:var(--oos)}.b-unk{background:#eceff2;color:#5b6470}
+.cyl{display:flex;gap:12px;align-items:stretch;background:#fff;border:1px solid var(--line);border-left:6px solid var(--ok);border-radius:11px;padding:11px 12px;margin:0 0 8px;cursor:pointer;width:100%;text-align:left}
+.cyl.soon{border-left-color:#e0a21b}.cyl.over{border-left-color:var(--over)}.cyl.oos{border-left-color:#7c858f;background:#f6f7f8}.cyl.unk{border-left-color:#aab2bb}
+.cyl .tank{flex:0 0 22px;border-radius:9px 9px 6px 6px;border:2px solid #222;position:relative;margin-top:6px}
+.cyl .tank:before{content:'';position:absolute;left:5px;right:5px;top:-7px;height:5px;background:#222;border-radius:2px}
+.tank.yel{background:#f5d000}.tank.blk{background:#2b2b2b}
+.cyl .mid{flex:1;min-width:0}
+.cyl .nm{font-family:var(--head);font-size:22px;font-weight:700;letter-spacing:.3px;line-height:1.05}
+.cyl .meta{font-size:12.5px;color:var(--muted);margin-top:2px}
+.cyl .dues{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
+.due{font-size:12.5px;font-weight:700;border-radius:7px;padding:3px 8px;background:#f1f3f5;color:#333}
+.due.soon{background:var(--soon-bg);color:var(--soon)}.due.over{background:var(--over-bg);color:var(--over)}
+.btn{border:0;border-radius:10px;padding:12px 16px;font-weight:700;cursor:pointer;background:#e7eaee}
+.btn.primary{background:var(--red);color:#fff}.btn.dark{background:var(--blue);color:#fff}.btn.danger{background:var(--over);color:#fff}.btn.ok{background:var(--ok);color:#fff}
+.btn.block{width:100%}.btn:disabled{opacity:.5}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.row{display:flex;gap:8px;align-items:center}
+label.f{display:block;font-size:12.5px;font-weight:700;color:#3a4552;margin:12px 0 4px;text-transform:uppercase;letter-spacing:.4px}
+input.in,textarea.in,select.in{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px 12px;background:#f6f7f9}
+textarea.in{min-height:70px;resize:vertical}
+.kv{display:grid;grid-template-columns:120px 1fr;gap:6px 10px;font-size:14.5px}.kv span{color:var(--muted);font-weight:600}
+.duebox{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.duebox>div{border-radius:10px;padding:10px 12px;background:var(--ok-bg)}
+.duebox>div.soon{background:var(--soon-bg)}.duebox>div.over{background:var(--over-bg)}.duebox>div.none{background:#eceff2}
+.duebox small{display:block;font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:#3a4552}
+.duebox b{display:block;font-family:var(--head);font-size:26px;line-height:1.1}
+.duebox em{font-style:normal;font-size:12.5px;font-weight:700}
+.warn{border-radius:10px;padding:10px 12px;margin:10px 0;font-weight:700;font-size:14px;line-height:1.35}
+.warn.over{background:var(--over-bg);color:var(--over);border:1px solid #f0b4ae}.warn.soon{background:var(--soon-bg);color:var(--soon);border:1px solid #efd08f}
+.tl{display:flex;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.35}
+.tl:first-child{border-top:0}
+.tlt{flex:0 0 74px;color:var(--muted);font-weight:700;font-size:12.5px;padding-top:1px}
+.tl b.a{font-weight:800}
+.monthhd{font-family:var(--head);text-transform:uppercase;letter-spacing:.4px;font-size:17px;color:var(--blue);margin:16px 0 6px}
+.empty{color:var(--muted);text-align:center;padding:20px}
+.drawer-bg,.sheet-bg{position:fixed;inset:0;background:rgba(10,16,22,.45);z-index:40;display:none}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(320px,86vw);background:#fff;z-index:41;transform:translateX(100%);transition:transform .2s;overflow:auto}
+.drawer.open{transform:none}
+.drawer .mhead{background:var(--blue);color:#fff;padding:max(18px,env(safe-area-inset-top)) 16px 16px;border-bottom:3px solid var(--red)}
+.drawer .mhead b{display:block;font-size:16px}.drawer .mhead div{font-size:12.5px;color:#c8d3ee}
+.drawer a{display:flex;gap:12px;align-items:center;padding:11px 16px;color:var(--ink);text-decoration:none;font-size:15.5px;cursor:pointer;border-left:3px solid transparent}
+.drawer a.on{border-left-color:var(--red);background:#f4f6f8;font-weight:700}
+.drawer .mic{width:24px;text-align:center}
+.drawer h4{font-family:var(--head);font-size:12px;letter-spacing:1px;color:var(--muted);margin:16px 16px 2px;text-transform:uppercase}
+.drawer .mfoot{margin:22px 16px 26px;font-size:11.5px;color:var(--muted)}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:41;background:#fff;border-radius:16px 16px 0 0;max-height:92vh;overflow:auto;padding:16px 16px calc(24px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .22s;max-width:760px;margin:0 auto}
+.sheet.open{transform:none}
+.sheet:not(.open){visibility:hidden;transition:transform .22s,visibility 0s .22s}
+.sheet h3{font-family:var(--head);font-size:24px;margin:0 0 4px;text-transform:uppercase;letter-spacing:.4px;padding-right:52px}
+.sheet-x{position:absolute;right:12px;top:10px;width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:#f3f5f7;font-size:26px;line-height:1;cursor:pointer;padding:0}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#18212b;color:#fff;padding:11px 16px;border-radius:10px;z-index:60;display:none;font-weight:600;max-width:90vw;text-align:center}
+.crewlist{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.crewunit{font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;padding:8px 12px 4px;background:#f6f7f9}
+.crewbtn{display:flex;justify-content:space-between;align-items:center;width:100%;border:0;border-top:1px solid var(--line);background:#fff;padding:11px 12px;text-align:left;cursor:pointer;font-weight:600}
+.crewbtn .pos{font-size:12px;color:var(--muted)}
+.seg{display:flex;gap:6px}.seg .chip{flex:1;text-align:center}
+.seg .chip.pass.on{background:var(--ok);border-color:var(--ok)}.seg .chip.fail.on{background:var(--over);border-color:var(--over)}
+.wm{position:absolute;left:50%;top:330px;width:min(70vw,300px);transform:translateX(-50%);opacity:.06;pointer-events:none;z-index:0}
+.soonlist .tl{align-items:center}
+.qrbox{text-align:center}.qrbox img{width:min(80vw,320px);image-rendering:pixelated}
+/* printed cylinder log (OSHA record) and QR labels */
+.printonly{display:none}
+table.osha{width:100%;border-collapse:collapse;font-size:12px;background:#fff}
+table.osha th,table.osha td{border:1px solid #9aa3ad;padding:5px 6px;text-align:left;vertical-align:top}
+table.osha td{white-space:nowrap}table.osha td:last-child{white-space:normal}
+table.osha th{background:#21409a;color:#fff;font-size:11px;text-transform:uppercase;letter-spacing:.3px}
+table.osha td.over{background:#fbe3e1;font-weight:700}table.osha td.soon{background:#fff2d6;font-weight:700}
+.tblwrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.osha-h{display:flex;align-items:center;gap:12px;margin:10px 0}.osha-h img{height:70px}
+.osha-h b{font-family:var(--head);font-size:20px;letter-spacing:.4px;text-transform:uppercase;display:block}
+.signline{margin-top:24px;display:flex;gap:30px;font-size:13px}.signline div{flex:1;border-top:1px solid #333;padding-top:4px}
+.labels{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.lbl{background:#fff;border:1px dashed #9aa3ad;border-radius:8px;padding:8px;display:flex;gap:6px;align-items:center;break-inside:avoid}
+.lbl img.q{width:84px;height:84px;image-rendering:pixelated}
+.lbl img.p{height:44px}
+.lbl b{display:block;font-family:var(--head);font-size:18px;line-height:1;white-space:nowrap}
+.lbl span{font-size:10.5px;color:#333;display:block;margin-top:2px}
+@media(max-width:520px){.labels{grid-template-columns:repeat(2,1fr)}}
+@media print{
+  header.top,.drawer,.drawer-bg,.sheet,.sheet-bg,.toast,.noprint,.sbbar{display:none!important}
+  html,body{background:#fff}main{max-width:none;padding:0}.card{border:0;padding:0}
+  .printonly{display:block}.tblwrap{overflow:visible}table.osha{font-size:10px}
+  .labels{grid-template-columns:repeat(3,1fr)}
+  @page{margin:12mm}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <button id="backBtn" class="iconbtn" aria-label="Back" hidden>
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 4 6.5 10l6 6"/></svg>
+  </button>
+  <button id="homeBtn" class="homebtn" aria-label="Home – Dive Team overview">
+    <img alt="" src="data:image/webp;base64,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"><span class="brand">DIVE TEAM</span>
+  </button>
+  <div class="sp"></div>
+  <span id="status" class="pill demo">Loading…</span>
+  <button class="iconbtn" id="refreshBtn" aria-label="Refresh now">
+    <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6"/><path d="M16.5 3.5v3.5H13"/></svg>
+  </button>
+  <button class="iconbtn" id="menuBtn" aria-label="Menu">
+    <svg width="20" height="20" viewBox="0 0 20 20"><path d="M3 5h14M3 10h14M3 15h14" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
+  </button>
+</header>
+<div id="sbbar"></div>
+<div class="drawer-bg" id="drawerBg"></div>
+<nav class="drawer" id="drawer"></nav>
+<main id="view"></main>
+<div class="sheet-bg" id="sheetBg"></div>
+<div class="sheet" id="sheet"></div>
+<div class="toast" id="toast"></div>
+
+<script>window.SFRDIVE_BUILD="1796158053";
+(function(){ // auto-update: if a newer version is on GitHub, load it (skips while a pop-up is open)
+  function chk(){ try{ if(location.protocol!=='https:'||document.querySelector('#sheet.open')) return; var u=location.pathname;
+    fetch(u+'?nc='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(t){ var m=t.match(/SFRDIVE_BUILD="(\d+)"/);
+      if(m&&m[1]!==window.SFRDIVE_BUILD&&!sessionStorage.getItem('sfrdive_upd_'+m[1])){ sessionStorage.setItem('sfrdive_upd_'+m[1],'1'); var c=(location.search.match(/[?&]c=[^&]+/)||[''])[0].replace(/^[?&]/,'&'); location.replace(u+'?v='+m[1]+c); } }).catch(function(){}); }catch(e){} }
+  window.addEventListener('load',chk); document.addEventListener('visibilitychange',function(){ if(!document.hidden) chk(); });
+})();</script>
+<script>
+//---------------------------------------------------------------------
+//
+// QR Code Generator for JavaScript
+//
+// Copyright (c) 2009 Kazuhiko Arase
+//
+// URL: http://www.d-project.com/
+//
+// Licensed under the MIT license:
+//  http://www.opensource.org/licenses/mit-license.php
+//
+// The word 'QR Code' is registered trademark of
+// DENSO WAVE INCORPORATED
+//  http://www.denso-wave.com/qrcode/faqpatent-e.html
+//
+//---------------------------------------------------------------------
+
+var qrcode = function() {
+
+  //---------------------------------------------------------------------
+  // qrcode
+  //---------------------------------------------------------------------
+
+  /**
+   * qrcode
+   * @param typeNumber 1 to 40
+   * @param errorCorrectionLevel 'L','M','Q','H'
+   */
+  var qrcode = function(typeNumber, errorCorrectionLevel) {
+
+    var PAD0 = 0xEC;
+    var PAD1 = 0x11;
+
+    var _typeNumber = typeNumber;
+    var _errorCorrectionLevel = QRErrorCorrectionLevel[errorCorrectionLevel];
+    var _modules = null;
+    var _moduleCount = 0;
+    var _dataCache = null;
+    var _dataList = [];
+
+    var _this = {};
+
+    var makeImpl = function(test, maskPattern) {
+
+      _moduleCount = _typeNumber * 4 + 17;
+      _modules = function(moduleCount) {
+        var modules = new Array(moduleCount);
+        for (var row = 0; row < moduleCount; row += 1) {
+          modules[row] = new Array(moduleCount);
+          for (var col = 0; col < moduleCount; col += 1) {
+            modules[row][col] = null;
+          }
+        }
+        return modules;
+      }(_moduleCount);
+
+      setupPositionProbePattern(0, 0);
+      setupPositionProbePattern(_moduleCount - 7, 0);
+      setupPositionProbePattern(0, _moduleCount - 7);
+      setupPositionAdjustPattern();
+      setupTimingPattern();
+      setupTypeInfo(test, maskPattern);
+
+      if (_typeNumber >= 7) {
+        setupTypeNumber(test);
+      }
+
+      if (_dataCache == null) {
+        _dataCache = createData(_typeNumber, _errorCorrectionLevel, _dataList);
+      }
+
+      mapData(_dataCache, maskPattern);
+    };
+
+    var setupPositionProbePattern = function(row, col) {
+
+      for (var r = -1; r <= 7; r += 1) {
+
+        if (row + r <= -1 || _moduleCount <= row + r) continue;
+
+        for (var c = -1; c <= 7; c += 1) {
+
+          if (col + c <= -1 || _moduleCount <= col + c) continue;
+
+          if ( (0 <= r && r <= 6 && (c == 0 || c == 6) )
+              || (0 <= c && c <= 6 && (r == 0 || r == 6) )
+              || (2 <= r && r <= 4 && 2 <= c && c <= 4) ) {
+            _modules[row + r][col + c] = true;
+          } else {
+            _modules[row + r][col + c] = false;
+          }
+        }
+      }
+    };
+
+    var getBestMaskPattern = function() {
+
+      var minLostPoint = 0;
+      var pattern = 0;
+
+      for (var i = 0; i < 8; i += 1) {
+
+        makeImpl(true, i);
+
+        var lostPoint = QRUtil.getLostPoint(_this);
+
+        if (i == 0 || minLostPoint > lostPoint) {
+          minLostPoint = lostPoint;
+          pattern = i;
+        }
+      }
+
+      return pattern;
+    };
+
+    var setupTimingPattern = function() {
+
+      for (var r = 8; r < _moduleCount - 8; r += 1) {
+        if (_modules[r][6] != null) {
+          continue;
+        }
+        _modules[r][6] = (r % 2 == 0);
+      }
+
+      for (var c = 8; c < _moduleCount - 8; c += 1) {
+        if (_modules[6][c] != null) {
+          continue;
+        }
+        _modules[6][c] = (c % 2 == 0);
+      }
+    };
+
+    var setupPositionAdjustPattern = function() {
+
+      var pos = QRUtil.getPatternPosition(_typeNumber);
+
+      for (var i = 0; i < pos.length; i += 1) {
+
+        for (var j = 0; j < pos.length; j += 1) {
+
+          var row = pos[i];
+          var col = pos[j];
+
+          if (_modules[row][col] != null) {
+            continue;
+          }
+
+          for (var r = -2; r <= 2; r += 1) {
+
+            for (var c = -2; c <= 2; c += 1) {
+
+              if (r == -2 || r == 2 || c == -2 || c == 2
+                  || (r == 0 && c == 0) ) {
+                _modules[row + r][col + c] = true;
+              } else {
+                _modules[row + r][col + c] = false;
+              }
+            }
+          }
+        }
+      }
+    };
+
+    var setupTypeNumber = function(test) {
+
+      var bits = QRUtil.getBCHTypeNumber(_typeNumber);
+
+      for (var i = 0; i < 18; i += 1) {
+        var mod = (!test && ( (bits >> i) & 1) == 1);
+        _modules[Math.floor(i / 3)][i % 3 + _moduleCount - 8 - 3] = mod;
+      }
+
+      for (var i = 0; i < 18; i += 1) {
+        var mod = (!test && ( (bits >> i) & 1) == 1);
+        _modules[i % 3 + _moduleCount - 8 - 3][Math.floor(i / 3)] = mod;
+      }
+    };
+
+    var setupTypeInfo = function(test, maskPattern) {
+
+      var data = (_errorCorrectionLevel << 3) | maskPattern;
+      var bits = QRUtil.getBCHTypeInfo(data);
+
+      // vertical
+      for (var i = 0; i < 15; i += 1) {
+
+        var mod = (!test && ( (bits >> i) & 1) == 1);
+
+        if (i < 6) {
+          _modules[i][8] = mod;
+        } else if (i < 8) {
+          _modules[i + 1][8] = mod;
+        } else {
+          _modules[_moduleCount - 15 + i][8] = mod;
+        }
+      }
+
+      // horizontal
+      for (var i = 0; i < 15; i += 1) {
+
+        var mod = (!test && ( (bits >> i) & 1) == 1);
+
+        if (i < 8) {
+          _modules[8][_moduleCount - i - 1] = mod;
+        } else if (i < 9) {
+          _modules[8][15 - i - 1 + 1] = mod;
+        } else {
+          _modules[8][15 - i - 1] = mod;
+        }
+      }
+
+      // fixed module
+      _modules[_moduleCount - 8][8] = (!test);
+    };
+
+    var mapData = function(data, maskPattern) {
+
+      var inc = -1;
+      var row = _moduleCount - 1;
+      var bitIndex = 7;
+      var byteIndex = 0;
+      var maskFunc = QRUtil.getMaskFunction(maskPattern);
+
+      for (var col = _moduleCount - 1; col > 0; col -= 2) {
+
+        if (col == 6) col -= 1;
+
+        while (true) {
+
+          for (var c = 0; c < 2; c += 1) {
+
+            if (_modules[row][col - c] == null) {
+
+              var dark = false;
+
+              if (byteIndex < data.length) {
+                dark = ( ( (data[byteIndex] >>> bitIndex) & 1) == 1);
+              }
+
+              var mask = maskFunc(row, col - c);
+
+              if (mask) {
+                dark = !dark;
+              }
+
+              _modules[row][col - c] = dark;
+              bitIndex -= 1;
+
+              if (bitIndex == -1) {
+                byteIndex += 1;
+                bitIndex = 7;
+              }
+            }
+          }
+
+          row += inc;
+
+          if (row < 0 || _moduleCount <= row) {
+            row -= inc;
+            inc = -inc;
+            break;
+          }
+        }
+      }
+    };
+
+    var createBytes = function(buffer, rsBlocks) {
+
+      var offset = 0;
+
+      var maxDcCount = 0;
+      var maxEcCount = 0;
+
+      var dcdata = new Array(rsBlocks.length);
+      var ecdata = new Array(rsBlocks.length);
+
+      for (var r = 0; r < rsBlocks.length; r += 1) {
+
+        var dcCount = rsBlocks[r].dataCount;
+        var ecCount = rsBlocks[r].totalCount - dcCount;
+
+        maxDcCount = Math.max(maxDcCount, dcCount);
+        maxEcCount = Math.max(maxEcCount, ecCount);
+
+        dcdata[r] = new Array(dcCount);
+
+        for (var i = 0; i < dcdata[r].length; i += 1) {
+          dcdata[r][i] = 0xff & buffer.getBuffer()[i + offset];
+        }
+        offset += dcCount;
+
+        var rsPoly = QRUtil.getErrorCorrectPolynomial(ecCount);
+        var rawPoly = qrPolynomial(dcdata[r], rsPoly.getLength() - 1);
+
+        var modPoly = rawPoly.mod(rsPoly);
+        ecdata[r] = new Array(rsPoly.getLength() - 1);
+        for (var i = 0; i < ecdata[r].length; i += 1) {
+          var modIndex = i + modPoly.getLength() - ecdata[r].length;
+          ecdata[r][i] = (modIndex >= 0)? modPoly.getAt(modIndex) : 0;
+        }
+      }
+
+      var totalCodeCount = 0;
+      for (var i = 0; i < rsBlocks.length; i += 1) {
+        totalCodeCount += rsBlocks[i].totalCount;
+      }
+
+      var data = new Array(totalCodeCount);
+      var index = 0;
+
+      for (var i = 0; i < maxDcCount; i += 1) {
+        for (var r = 0; r < rsBlocks.length; r += 1) {
+          if (i < dcdata[r].length) {
+            data[index] = dcdata[r][i];
+            index += 1;
+          }
+        }
+      }
+
+      for (var i = 0; i < maxEcCount; i += 1) {
+        for (var r = 0; r < rsBlocks.length; r += 1) {
+          if (i < ecdata[r].length) {
+            data[index] = ecdata[r][i];
+            index += 1;
+          }
+        }
+      }
+
+      return data;
+    };
+
+    var createData = function(typeNumber, errorCorrectionLevel, dataList) {
+
+      var rsBlocks = QRRSBlock.getRSBlocks(typeNumber, errorCorrectionLevel);
+
+      var buffer = qrBitBuffer();
+
+      for (var i = 0; i < dataList.length; i += 1) {
+        var data = dataList[i];
+        buffer.put(data.getMode(), 4);
+        buffer.put(data.getLength(), QRUtil.getLengthInBits(data.getMode(), typeNumber) );
+        data.write(buffer);
+      }
+
+      // calc num max data.
+      var totalDataCount = 0;
+      for (var i = 0; i < rsBlocks.length; i += 1) {
+        totalDataCount += rsBlocks[i].dataCount;
+      }
+
+      if (buffer.getLengthInBits() > totalDataCount * 8) {
+        throw 'code length overflow. ('
+          + buffer.getLengthInBits()
+          + '>'
+          + totalDataCount * 8
+          + ')';
+      }
+
+      // end code
+      if (buffer.getLengthInBits() + 4 <= totalDataCount * 8) {
+        buffer.put(0, 4);
+      }
+
+      // padding
+      while (buffer.getLengthInBits() % 8 != 0) {
+        buffer.putBit(false);
+      }
+
+      // padding
+      while (true) {
+
+        if (buffer.getLengthInBits() >= totalDataCount * 8) {
+          break;
+        }
+        buffer.put(PAD0, 8);
+
+        if (buffer.getLengthInBits() >= totalDataCount * 8) {
+          break;
+        }
+        buffer.put(PAD1, 8);
+      }
+
+      return createBytes(buffer, rsBlocks);
+    };
+
+    _this.addData = function(data, mode) {
+
+      mode = mode || 'Byte';
+
+      var newData = null;
+
+      switch(mode) {
+      case 'Numeric' :
+        newData = qrNumber(data);
+        break;
+      case 'Alphanumeric' :
+        newData = qrAlphaNum(data);
+        break;
+      case 'Byte' :
+        newData = qr8BitByte(data);
+        break;
+      case 'Kanji' :
+        newData = qrKanji(data);
+        break;
+      default :
+        throw 'mode:' + mode;
+      }
+
+      _dataList.push(newData);
+      _dataCache = null;
+    };
+
+    _this.isDark = function(row, col) {
+      if (row < 0 || _moduleCount <= row || col < 0 || _moduleCount <= col) {
+        throw row + ',' + col;
+      }
+      return _modules[row][col];
+    };
+
+    _this.getModuleCount = function() {
+      return _moduleCount;
+    };
+
+    _this.make = function() {
+      if (_typeNumber < 1) {
+        var typeNumber = 1;
+
+        for (; typeNumber < 40; typeNumber++) {
+          var rsBlocks = QRRSBlock.getRSBlocks(typeNumber, _errorCorrectionLevel);
+          var buffer = qrBitBuffer();
+
+          for (var i = 0; i < _dataList.length; i++) {
+            var data = _dataList[i];
+            buffer.put(data.getMode(), 4);
+            buffer.put(data.getLength(), QRUtil.getLengthInBits(data.getMode(), typeNumber) );
+            data.write(buffer);
+          }
+
+          var totalDataCount = 0;
+          for (var i = 0; i < rsBlocks.length; i++) {
+            totalDataCount += rsBlocks[i].dataCount;
+          }
+
+          if (buffer.getLengthInBits() <= totalDataCount * 8) {
+            break;
+          }
+        }
+
+        _typeNumber = typeNumber;
+      }
+
+      makeImpl(false, getBestMaskPattern() );
+    };
+
+    _this.createTableTag = function(cellSize, margin) {
+
+      cellSize = cellSize || 2;
+      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+      var qrHtml = '';
+
+      qrHtml += '<table style="';
+      qrHtml += ' border-width: 0px; border-style: none;';
+      qrHtml += ' border-collapse: collapse;';
+      qrHtml += ' padding: 0px; margin: ' + margin + 'px;';
+      qrHtml += '">';
+      qrHtml += '<tbody>';
+
+      for (var r = 0; r < _this.getModuleCount(); r += 1) {
+
+        qrHtml += '<tr>';
+
+        for (var c = 0; c < _this.getModuleCount(); c += 1) {
+          qrHtml += '<td style="';
+          qrHtml += ' border-width: 0px; border-style: none;';
+          qrHtml += ' border-collapse: collapse;';
+          qrHtml += ' padding: 0px; margin: 0px;';
+          qrHtml += ' width: ' + cellSize + 'px;';
+          qrHtml += ' height: ' + cellSize + 'px;';
+          qrHtml += ' background-color: ';
+          qrHtml += _this.isDark(r, c)? '#000000' : '#ffffff';
+          qrHtml += ';';
+          qrHtml += '"/>';
+        }
+
+        qrHtml += '</tr>';
+      }
+
+      qrHtml += '</tbody>';
+      qrHtml += '</table>';
+
+      return qrHtml;
+    };
+
+    _this.createSvgTag = function(cellSize, margin, alt, title) {
+
+      var opts = {};
+      if (typeof arguments[0] == 'object') {
+        // Called by options.
+        opts = arguments[0];
+        // overwrite cellSize and margin.
+        cellSize = opts.cellSize;
+        margin = opts.margin;
+        alt = opts.alt;
+        title = opts.title;
+      }
+
+      cellSize = cellSize || 2;
+      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+      // Compose alt property surrogate
+      alt = (typeof alt === 'string') ? {text: alt} : alt || {};
+      alt.text = alt.text || null;
+      alt.id = (alt.text) ? alt.id || 'qrcode-description' : null;
+
+      // Compose title property surrogate
+      title = (typeof title === 'string') ? {text: title} : title || {};
+      title.text = title.text || null;
+      title.id = (title.text) ? title.id || 'qrcode-title' : null;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+      var c, mc, r, mr, qrSvg='', rect;
+
+      rect = 'l' + cellSize + ',0 0,' + cellSize +
+        ' -' + cellSize + ',0 0,-' + cellSize + 'z ';
+
+      qrSvg += '<svg version="1.1" xmlns="http://www.w3.org/2000/svg"';
+      qrSvg += !opts.scalable ? ' width="' + size + 'px" height="' + size + 'px"' : '';
+      qrSvg += ' viewBox="0 0 ' + size + ' ' + size + '" ';
+      qrSvg += ' preserveAspectRatio="xMinYMin meet"';
+      qrSvg += (title.text || alt.text) ? ' role="img" aria-labelledby="' +
+          escapeXml([title.id, alt.id].join(' ').trim() ) + '"' : '';
+      qrSvg += '>';
+      qrSvg += (title.text) ? '<title id="' + escapeXml(title.id) + '">' +
+          escapeXml(title.text) + '</title>' : '';
+      qrSvg += (alt.text) ? '<description id="' + escapeXml(alt.id) + '">' +
+          escapeXml(alt.text) + '</description>' : '';
+      qrSvg += '<rect width="100%" height="100%" fill="white" cx="0" cy="0"/>';
+      qrSvg += '<path d="';
+
+      for (r = 0; r < _this.getModuleCount(); r += 1) {
+        mr = r * cellSize + margin;
+        for (c = 0; c < _this.getModuleCount(); c += 1) {
+          if (_this.isDark(r, c) ) {
+            mc = c*cellSize+margin;
+            qrSvg += 'M' + mc + ',' + mr + rect;
+          }
+        }
+      }
+
+      qrSvg += '" stroke="transparent" fill="black"/>';
+      qrSvg += '</svg>';
+
+      return qrSvg;
+    };
+
+    _this.createDataURL = function(cellSize, margin) {
+
+      cellSize = cellSize || 2;
+      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+      var min = margin;
+      var max = size - margin;
+
+      return createDataURL(size, size, function(x, y) {
+        if (min <= x && x < max && min <= y && y < max) {
+          var c = Math.floor( (x - min) / cellSize);
+          var r = Math.floor( (y - min) / cellSize);
+          return _this.isDark(r, c)? 0 : 1;
+        } else {
+          return 1;
+        }
+      } );
+    };
+
+    _this.createImgTag = function(cellSize, margin, alt) {
+
+      cellSize = cellSize || 2;
+      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+
+      var img = '';
+      img += '<img';
+      img += '\u0020src="';
+      img += _this.createDataURL(cellSize, margin);
+      img += '"';
+      img += '\u0020width="';
+      img += size;
+      img += '"';
+      img += '\u0020height="';
+      img += size;
+      img += '"';
+      if (alt) {
+        img += '\u0020alt="';
+        img += escapeXml(alt);
+        img += '"';
+      }
+      img += '/>';
+
+      return img;
+    };
+
+    var escapeXml = function(s) {
+      var escaped = '';
+      for (var i = 0; i < s.length; i += 1) {
+        var c = s.charAt(i);
+        switch(c) {
+        case '<': escaped += '&lt;'; break;
+        case '>': escaped += '&gt;'; break;
+        case '&': escaped += '&amp;'; break;
+        case '"': escaped += '&quot;'; break;
+        default : escaped += c; break;
+        }
+      }
+      return escaped;
+    };
+
+    var _createHalfASCII = function(margin) {
+      var cellSize = 1;
+      margin = (typeof margin == 'undefined')? cellSize * 2 : margin;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+      var min = margin;
+      var max = size - margin;
+
+      var y, x, r1, r2, p;
+
+      var blocks = {
+        '██': '█',
+        '█ ': '▀',
+        ' █': '▄',
+        '  ': ' '
+      };
+
+      var blocksLastLineNoMargin = {
+        '██': '▀',
+        '█ ': '▀',
+        ' █': ' ',
+        '  ': ' '
+      };
+
+      var ascii = '';
+      for (y = 0; y < size; y += 2) {
+        r1 = Math.floor((y - min) / cellSize);
+        r2 = Math.floor((y + 1 - min) / cellSize);
+        for (x = 0; x < size; x += 1) {
+          p = '█';
+
+          if (min <= x && x < max && min <= y && y < max && _this.isDark(r1, Math.floor((x - min) / cellSize))) {
+            p = ' ';
+          }
+
+          if (min <= x && x < max && min <= y+1 && y+1 < max && _this.isDark(r2, Math.floor((x - min) / cellSize))) {
+            p += ' ';
+          }
+          else {
+            p += '█';
+          }
+
+          // Output 2 characters per pixel, to create full square. 1 character per pixels gives only half width of square.
+          ascii += (margin < 1 && y+1 >= max) ? blocksLastLineNoMargin[p] : blocks[p];
+        }
+
+        ascii += '\n';
+      }
+
+      if (size % 2 && margin > 0) {
+        return ascii.substring(0, ascii.length - size - 1) + Array(size+1).join('▀');
+      }
+
+      return ascii.substring(0, ascii.length-1);
+    };
+
+    _this.createASCII = function(cellSize, margin) {
+      cellSize = cellSize || 1;
+
+      if (cellSize < 2) {
+        return _createHalfASCII(margin);
+      }
+
+      cellSize -= 1;
+      margin = (typeof margin == 'undefined')? cellSize * 2 : margin;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+      var min = margin;
+      var max = size - margin;
+
+      var y, x, r, p;
+
+      var white = Array(cellSize+1).join('██');
+      var black = Array(cellSize+1).join('  ');
+
+      var ascii = '';
+      var line = '';
+      for (y = 0; y < size; y += 1) {
+        r = Math.floor( (y - min) / cellSize);
+        line = '';
+        for (x = 0; x < size; x += 1) {
+          p = 1;
+
+          if (min <= x && x < max && min <= y && y < max && _this.isDark(r, Math.floor((x - min) / cellSize))) {
+            p = 0;
+          }
+
+          // Output 2 characters per pixel, to create full square. 1 character per pixels gives only half width of square.
+          line += p ? white : black;
+        }
+
+        for (r = 0; r < cellSize; r += 1) {
+          ascii += line + '\n';
+        }
+      }
+
+      return ascii.substring(0, ascii.length-1);
+    };
+
+    _this.renderTo2dContext = function(context, cellSize) {
+      cellSize = cellSize || 2;
+      var length = _this.getModuleCount();
+      for (var row = 0; row < length; row++) {
+        for (var col = 0; col < length; col++) {
+          context.fillStyle = _this.isDark(row, col) ? 'black' : 'white';
+          context.fillRect(row * cellSize, col * cellSize, cellSize, cellSize);
+        }
+      }
+    }
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qrcode.stringToBytes
+  //---------------------------------------------------------------------
+
+  qrcode.stringToBytesFuncs = {
+    'default' : function(s) {
+      var bytes = [];
+      for (var i = 0; i < s.length; i += 1) {
+        var c = s.charCodeAt(i);
+        bytes.push(c & 0xff);
+      }
+      return bytes;
+    }
+  };
+
+  qrcode.stringToBytes = qrcode.stringToBytesFuncs['default'];
+
+  //---------------------------------------------------------------------
+  // qrcode.createStringToBytes
+  //---------------------------------------------------------------------
+
+  /**
+   * @param unicodeData base64 string of byte array.
+   * [16bit Unicode],[16bit Bytes], ...
+   * @param numChars
+   */
+  qrcode.createStringToBytes = function(unicodeData, numChars) {
+
+    // create conversion map.
+
+    var unicodeMap = function() {
+
+      var bin = base64DecodeInputStream(unicodeData);
+      var read = function() {
+        var b = bin.read();
+        if (b == -1) throw 'eof';
+        return b;
+      };
+
+      var count = 0;
+      var unicodeMap = {};
+      while (true) {
+        var b0 = bin.read();
+        if (b0 == -1) break;
+        var b1 = read();
+        var b2 = read();
+        var b3 = read();
+        var k = String.fromCharCode( (b0 << 8) | b1);
+        var v = (b2 << 8) | b3;
+        unicodeMap[k] = v;
+        count += 1;
+      }
+      if (count != numChars) {
+        throw count + ' != ' + numChars;
+      }
+
+      return unicodeMap;
+    }();
+
+    var unknownChar = '?'.charCodeAt(0);
+
+    return function(s) {
+      var bytes = [];
+      for (var i = 0; i < s.length; i += 1) {
+        var c = s.charCodeAt(i);
+        if (c < 128) {
+          bytes.push(c);
+        } else {
+          var b = unicodeMap[s.charAt(i)];
+          if (typeof b == 'number') {
+            if ( (b & 0xff) == b) {
+              // 1byte
+              bytes.push(b);
+            } else {
+              // 2bytes
+              bytes.push(b >>> 8);
+              bytes.push(b & 0xff);
+            }
+          } else {
+            bytes.push(unknownChar);
+          }
+        }
+      }
+      return bytes;
+    };
+  };
+
+  //---------------------------------------------------------------------
+  // QRMode
+  //---------------------------------------------------------------------
+
+  var QRMode = {
+    MODE_NUMBER :    1 << 0,
+    MODE_ALPHA_NUM : 1 << 1,
+    MODE_8BIT_BYTE : 1 << 2,
+    MODE_KANJI :     1 << 3
+  };
+
+  //---------------------------------------------------------------------
+  // QRErrorCorrectionLevel
+  //---------------------------------------------------------------------
+
+  var QRErrorCorrectionLevel = {
+    L : 1,
+    M : 0,
+    Q : 3,
+    H : 2
+  };
+
+  //---------------------------------------------------------------------
+  // QRMaskPattern
+  //---------------------------------------------------------------------
+
+  var QRMaskPattern = {
+    PATTERN000 : 0,
+    PATTERN001 : 1,
+    PATTERN010 : 2,
+    PATTERN011 : 3,
+    PATTERN100 : 4,
+    PATTERN101 : 5,
+    PATTERN110 : 6,
+    PATTERN111 : 7
+  };
+
+  //---------------------------------------------------------------------
+  // QRUtil
+  //---------------------------------------------------------------------
+
+  var QRUtil = function() {
+
+    var PATTERN_POSITION_TABLE = [
+      [],
+      [6, 18],
+      [6, 22],
+      [6, 26],
+      [6, 30],
+      [6, 34],
+      [6, 22, 38],
+      [6, 24, 42],
+      [6, 26, 46],
+      [6, 28, 50],
+      [6, 30, 54],
+      [6, 32, 58],
+      [6, 34, 62],
+      [6, 26, 46, 66],
+      [6, 26, 48, 70],
+      [6, 26, 50, 74],
+      [6, 30, 54, 78],
+      [6, 30, 56, 82],
+      [6, 30, 58, 86],
+      [6, 34, 62, 90],
+      [6, 28, 50, 72, 94],
+      [6, 26, 50, 74, 98],
+      [6, 30, 54, 78, 102],
+      [6, 28, 54, 80, 106],
+      [6, 32, 58, 84, 110],
+      [6, 30, 58, 86, 114],
+      [6, 34, 62, 90, 118],
+      [6, 26, 50, 74, 98, 122],
+      [6, 30, 54, 78, 102, 126],
+      [6, 26, 52, 78, 104, 130],
+      [6, 30, 56, 82, 108, 134],
+      [6, 34, 60, 86, 112, 138],
+      [6, 30, 58, 86, 114, 142],
+      [6, 34, 62, 90, 118, 146],
+      [6, 30, 54, 78, 102, 126, 150],
+      [6, 24, 50, 76, 102, 128, 154],
+      [6, 28, 54, 80, 106, 132, 158],
+      [6, 32, 58, 84, 110, 136, 162],
+      [6, 26, 54, 82, 110, 138, 166],
+      [6, 30, 58, 86, 114, 142, 170]
+    ];
+    var G15 = (1 << 10) | (1 << 8) | (1 << 5) | (1 << 4) | (1 << 2) | (1 << 1) | (1 << 0);
+    var G18 = (1 << 12) | (1 << 11) | (1 << 10) | (1 << 9) | (1 << 8) | (1 << 5) | (1 << 2) | (1 << 0);
+    var G15_MASK = (1 << 14) | (1 << 12) | (1 << 10) | (1 << 4) | (1 << 1);
+
+    var _this = {};
+
+    var getBCHDigit = function(data) {
+      var digit = 0;
+      while (data != 0) {
+        digit += 1;
+        data >>>= 1;
+      }
+      return digit;
+    };
+
+    _this.getBCHTypeInfo = function(data) {
+      var d = data << 10;
+      while (getBCHDigit(d) - getBCHDigit(G15) >= 0) {
+        d ^= (G15 << (getBCHDigit(d) - getBCHDigit(G15) ) );
+      }
+      return ( (data << 10) | d) ^ G15_MASK;
+    };
+
+    _this.getBCHTypeNumber = function(data) {
+      var d = data << 12;
+      while (getBCHDigit(d) - getBCHDigit(G18) >= 0) {
+        d ^= (G18 << (getBCHDigit(d) - getBCHDigit(G18) ) );
+      }
+      return (data << 12) | d;
+    };
+
+    _this.getPatternPosition = function(typeNumber) {
+      return PATTERN_POSITION_TABLE[typeNumber - 1];
+    };
+
+    _this.getMaskFunction = function(maskPattern) {
+
+      switch (maskPattern) {
+
+      case QRMaskPattern.PATTERN000 :
+        return function(i, j) { return (i + j) % 2 == 0; };
+      case QRMaskPattern.PATTERN001 :
+        return function(i, j) { return i % 2 == 0; };
+      case QRMaskPattern.PATTERN010 :
+        return function(i, j) { return j % 3 == 0; };
+      case QRMaskPattern.PATTERN011 :
+        return function(i, j) { return (i + j) % 3 == 0; };
+      case QRMaskPattern.PATTERN100 :
+        return function(i, j) { return (Math.floor(i / 2) + Math.floor(j / 3) ) % 2 == 0; };
+      case QRMaskPattern.PATTERN101 :
+        return function(i, j) { return (i * j) % 2 + (i * j) % 3 == 0; };
+      case QRMaskPattern.PATTERN110 :
+        return function(i, j) { return ( (i * j) % 2 + (i * j) % 3) % 2 == 0; };
+      case QRMaskPattern.PATTERN111 :
+        return function(i, j) { return ( (i * j) % 3 + (i + j) % 2) % 2 == 0; };
+
+      default :
+        throw 'bad maskPattern:' + maskPattern;
+      }
+    };
+
+    _this.getErrorCorrectPolynomial = function(errorCorrectLength) {
+      var a = qrPolynomial([1], 0);
+      for (var i = 0; i < errorCorrectLength; i += 1) {
+        a = a.multiply(qrPolynomial([1, QRMath.gexp(i)], 0) );
+      }
+      return a;
+    };
+
+    _this.getLengthInBits = function(mode, type) {
+
+      if (1 <= type && type < 10) {
+
+        // 1 - 9
+
+        switch(mode) {
+        case QRMode.MODE_NUMBER    : return 10;
+        case QRMode.MODE_ALPHA_NUM : return 9;
+        case QRMode.MODE_8BIT_BYTE : return 8;
+        case QRMode.MODE_KANJI     : return 8;
+        default :
+          throw 'mode:' + mode;
+        }
+
+      } else if (type < 27) {
+
+        // 10 - 26
+
+        switch(mode) {
+        case QRMode.MODE_NUMBER    : return 12;
+        case QRMode.MODE_ALPHA_NUM : return 11;
+        case QRMode.MODE_8BIT_BYTE : return 16;
+        case QRMode.MODE_KANJI     : return 10;
+        default :
+          throw 'mode:' + mode;
+        }
+
+      } else if (type < 41) {
+
+        // 27 - 40
+
+        switch(mode) {
+        case QRMode.MODE_NUMBER    : return 14;
+        case QRMode.MODE_ALPHA_NUM : return 13;
+        case QRMode.MODE_8BIT_BYTE : return 16;
+        case QRMode.MODE_KANJI     : return 12;
+        default :
+          throw 'mode:' + mode;
+        }
+
+      } else {
+        throw 'type:' + type;
+      }
+    };
+
+    _this.getLostPoint = function(qrcode) {
+
+      var moduleCount = qrcode.getModuleCount();
+
+      var lostPoint = 0;
+
+      // LEVEL1
+
+      for (var row = 0; row < moduleCount; row += 1) {
+        for (var col = 0; col < moduleCount; col += 1) {
+
+          var sameCount = 0;
+          var dark = qrcode.isDark(row, col);
+
+          for (var r = -1; r <= 1; r += 1) {
+
+            if (row + r < 0 || moduleCount <= row + r) {
+              continue;
+            }
+
+            for (var c = -1; c <= 1; c += 1) {
+
+              if (col + c < 0 || moduleCount <= col + c) {
+                continue;
+              }
+
+              if (r == 0 && c == 0) {
+                continue;
+              }
+
+              if (dark == qrcode.isDark(row + r, col + c) ) {
+                sameCount += 1;
+              }
+            }
+          }
+
+          if (sameCount > 5) {
+            lostPoint += (3 + sameCount - 5);
+          }
+        }
+      };
+
+      // LEVEL2
+
+      for (var row = 0; row < moduleCount - 1; row += 1) {
+        for (var col = 0; col < moduleCount - 1; col += 1) {
+          var count = 0;
+          if (qrcode.isDark(row, col) ) count += 1;
+          if (qrcode.isDark(row + 1, col) ) count += 1;
+          if (qrcode.isDark(row, col + 1) ) count += 1;
+          if (qrcode.isDark(row + 1, col + 1) ) count += 1;
+          if (count == 0 || count == 4) {
+            lostPoint += 3;
+          }
+        }
+      }
+
+      // LEVEL3
+
+      for (var row = 0; row < moduleCount; row += 1) {
+        for (var col = 0; col < moduleCount - 6; col += 1) {
+          if (qrcode.isDark(row, col)
+              && !qrcode.isDark(row, col + 1)
+              &&  qrcode.isDark(row, col + 2)
+              &&  qrcode.isDark(row, col + 3)
+              &&  qrcode.isDark(row, col + 4)
+              && !qrcode.isDark(row, col + 5)
+              &&  qrcode.isDark(row, col + 6) ) {
+            lostPoint += 40;
+          }
+        }
+      }
+
+      for (var col = 0; col < moduleCount; col += 1) {
+        for (var row = 0; row < moduleCount - 6; row += 1) {
+          if (qrcode.isDark(row, col)
+              && !qrcode.isDark(row + 1, col)
+              &&  qrcode.isDark(row + 2, col)
+              &&  qrcode.isDark(row + 3, col)
+              &&  qrcode.isDark(row + 4, col)
+              && !qrcode.isDark(row + 5, col)
+              &&  qrcode.isDark(row + 6, col) ) {
+            lostPoint += 40;
+          }
+        }
+      }
+
+      // LEVEL4
+
+      var darkCount = 0;
+
+      for (var col = 0; col < moduleCount; col += 1) {
+        for (var row = 0; row < moduleCount; row += 1) {
+          if (qrcode.isDark(row, col) ) {
+            darkCount += 1;
+          }
+        }
+      }
+
+      var ratio = Math.abs(100 * darkCount / moduleCount / moduleCount - 50) / 5;
+      lostPoint += ratio * 10;
+
+      return lostPoint;
+    };
+
+    return _this;
+  }();
+
+  //---------------------------------------------------------------------
+  // QRMath
+  //---------------------------------------------------------------------
+
+  var QRMath = function() {
+
+    var EXP_TABLE = new Array(256);
+    var LOG_TABLE = new Array(256);
+
+    // initialize tables
+    for (var i = 0; i < 8; i += 1) {
+      EXP_TABLE[i] = 1 << i;
+    }
+    for (var i = 8; i < 256; i += 1) {
+      EXP_TABLE[i] = EXP_TABLE[i - 4]
+        ^ EXP_TABLE[i - 5]
+        ^ EXP_TABLE[i - 6]
+        ^ EXP_TABLE[i - 8];
+    }
+    for (var i = 0; i < 255; i += 1) {
+      LOG_TABLE[EXP_TABLE[i] ] = i;
+    }
+
+    var _this = {};
+
+    _this.glog = function(n) {
+
+      if (n < 1) {
+        throw 'glog(' + n + ')';
+      }
+
+      return LOG_TABLE[n];
+    };
+
+    _this.gexp = function(n) {
+
+      while (n < 0) {
+        n += 255;
+      }
+
+      while (n >= 256) {
+        n -= 255;
+      }
+
+      return EXP_TABLE[n];
+    };
+
+    return _this;
+  }();
+
+  //---------------------------------------------------------------------
+  // qrPolynomial
+  //---------------------------------------------------------------------
+
+  function qrPolynomial(num, shift) {
+
+    if (typeof num.length == 'undefined') {
+      throw num.length + '/' + shift;
+    }
+
+    var _num = function() {
+      var offset = 0;
+      while (offset < num.length && num[offset] == 0) {
+        offset += 1;
+      }
+      var _num = new Array(num.length - offset + shift);
+      for (var i = 0; i < num.length - offset; i += 1) {
+        _num[i] = num[i + offset];
+      }
+      return _num;
+    }();
+
+    var _this = {};
+
+    _this.getAt = function(index) {
+      return _num[index];
+    };
+
+    _this.getLength = function() {
+      return _num.length;
+    };
+
+    _this.multiply = function(e) {
+
+      var num = new Array(_this.getLength() + e.getLength() - 1);
+
+      for (var i = 0; i < _this.getLength(); i += 1) {
+        for (var j = 0; j < e.getLength(); j += 1) {
+          num[i + j] ^= QRMath.gexp(QRMath.glog(_this.getAt(i) ) + QRMath.glog(e.getAt(j) ) );
+        }
+      }
+
+      return qrPolynomial(num, 0);
+    };
+
+    _this.mod = function(e) {
+
+      if (_this.getLength() - e.getLength() < 0) {
+        return _this;
+      }
+
+      var ratio = QRMath.glog(_this.getAt(0) ) - QRMath.glog(e.getAt(0) );
+
+      var num = new Array(_this.getLength() );
+      for (var i = 0; i < _this.getLength(); i += 1) {
+        num[i] = _this.getAt(i);
+      }
+
+      for (var i = 0; i < e.getLength(); i += 1) {
+        num[i] ^= QRMath.gexp(QRMath.glog(e.getAt(i) ) + ratio);
+      }
+
+      // recursive call
+      return qrPolynomial(num, 0).mod(e);
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // QRRSBlock
+  //---------------------------------------------------------------------
+
+  var QRRSBlock = function() {
+
+    var RS_BLOCK_TABLE = [
+
+      // L
+      // M
+      // Q
+      // H
+
+      // 1
+      [1, 26, 19],
+      [1, 26, 16],
+      [1, 26, 13],
+      [1, 26, 9],
+
+      // 2
+      [1, 44, 34],
+      [1, 44, 28],
+      [1, 44, 22],
+      [1, 44, 16],
+
+      // 3
+      [1, 70, 55],
+      [1, 70, 44],
+      [2, 35, 17],
+      [2, 35, 13],
+
+      // 4
+      [1, 100, 80],
+      [2, 50, 32],
+      [2, 50, 24],
+      [4, 25, 9],
+
+      // 5
+      [1, 134, 108],
+      [2, 67, 43],
+      [2, 33, 15, 2, 34, 16],
+      [2, 33, 11, 2, 34, 12],
+
+      // 6
+      [2, 86, 68],
+      [4, 43, 27],
+      [4, 43, 19],
+      [4, 43, 15],
+
+      // 7
+      [2, 98, 78],
+      [4, 49, 31],
+      [2, 32, 14, 4, 33, 15],
+      [4, 39, 13, 1, 40, 14],
+
+      // 8
+      [2, 121, 97],
+      [2, 60, 38, 2, 61, 39],
+      [4, 40, 18, 2, 41, 19],
+      [4, 40, 14, 2, 41, 15],
+
+      // 9
+      [2, 146, 116],
+      [3, 58, 36, 2, 59, 37],
+      [4, 36, 16, 4, 37, 17],
+      [4, 36, 12, 4, 37, 13],
+
+      // 10
+      [2, 86, 68, 2, 87, 69],
+      [4, 69, 43, 1, 70, 44],
+      [6, 43, 19, 2, 44, 20],
+      [6, 43, 15, 2, 44, 16],
+
+      // 11
+      [4, 101, 81],
+      [1, 80, 50, 4, 81, 51],
+      [4, 50, 22, 4, 51, 23],
+      [3, 36, 12, 8, 37, 13],
+
+      // 12
+      [2, 116, 92, 2, 117, 93],
+      [6, 58, 36, 2, 59, 37],
+      [4, 46, 20, 6, 47, 21],
+      [7, 42, 14, 4, 43, 15],
+
+      // 13
+      [4, 133, 107],
+      [8, 59, 37, 1, 60, 38],
+      [8, 44, 20, 4, 45, 21],
+      [12, 33, 11, 4, 34, 12],
+
+      // 14
+      [3, 145, 115, 1, 146, 116],
+      [4, 64, 40, 5, 65, 41],
+      [11, 36, 16, 5, 37, 17],
+      [11, 36, 12, 5, 37, 13],
+
+      // 15
+      [5, 109, 87, 1, 110, 88],
+      [5, 65, 41, 5, 66, 42],
+      [5, 54, 24, 7, 55, 25],
+      [11, 36, 12, 7, 37, 13],
+
+      // 16
+      [5, 122, 98, 1, 123, 99],
+      [7, 73, 45, 3, 74, 46],
+      [15, 43, 19, 2, 44, 20],
+      [3, 45, 15, 13, 46, 16],
+
+      // 17
+      [1, 135, 107, 5, 136, 108],
+      [10, 74, 46, 1, 75, 47],
+      [1, 50, 22, 15, 51, 23],
+      [2, 42, 14, 17, 43, 15],
+
+      // 18
+      [5, 150, 120, 1, 151, 121],
+      [9, 69, 43, 4, 70, 44],
+      [17, 50, 22, 1, 51, 23],
+      [2, 42, 14, 19, 43, 15],
+
+      // 19
+      [3, 141, 113, 4, 142, 114],
+      [3, 70, 44, 11, 71, 45],
+      [17, 47, 21, 4, 48, 22],
+      [9, 39, 13, 16, 40, 14],
+
+      // 20
+      [3, 135, 107, 5, 136, 108],
+      [3, 67, 41, 13, 68, 42],
+      [15, 54, 24, 5, 55, 25],
+      [15, 43, 15, 10, 44, 16],
+
+      // 21
+      [4, 144, 116, 4, 145, 117],
+      [17, 68, 42],
+      [17, 50, 22, 6, 51, 23],
+      [19, 46, 16, 6, 47, 17],
+
+      // 22
+      [2, 139, 111, 7, 140, 112],
+      [17, 74, 46],
+      [7, 54, 24, 16, 55, 25],
+      [34, 37, 13],
+
+      // 23
+      [4, 151, 121, 5, 152, 122],
+      [4, 75, 47, 14, 76, 48],
+      [11, 54, 24, 14, 55, 25],
+      [16, 45, 15, 14, 46, 16],
+
+      // 24
+      [6, 147, 117, 4, 148, 118],
+      [6, 73, 45, 14, 74, 46],
+      [11, 54, 24, 16, 55, 25],
+      [30, 46, 16, 2, 47, 17],
+
+      // 25
+      [8, 132, 106, 4, 133, 107],
+      [8, 75, 47, 13, 76, 48],
+      [7, 54, 24, 22, 55, 25],
+      [22, 45, 15, 13, 46, 16],
+
+      // 26
+      [10, 142, 114, 2, 143, 115],
+      [19, 74, 46, 4, 75, 47],
+      [28, 50, 22, 6, 51, 23],
+      [33, 46, 16, 4, 47, 17],
+
+      // 27
+      [8, 152, 122, 4, 153, 123],
+      [22, 73, 45, 3, 74, 46],
+      [8, 53, 23, 26, 54, 24],
+      [12, 45, 15, 28, 46, 16],
+
+      // 28
+      [3, 147, 117, 10, 148, 118],
+      [3, 73, 45, 23, 74, 46],
+      [4, 54, 24, 31, 55, 25],
+      [11, 45, 15, 31, 46, 16],
+
+      // 29
+      [7, 146, 116, 7, 147, 117],
+      [21, 73, 45, 7, 74, 46],
+      [1, 53, 23, 37, 54, 24],
+      [19, 45, 15, 26, 46, 16],
+
+      // 30
+      [5, 145, 115, 10, 146, 116],
+      [19, 75, 47, 10, 76, 48],
+      [15, 54, 24, 25, 55, 25],
+      [23, 45, 15, 25, 46, 16],
+
+      // 31
+      [13, 145, 115, 3, 146, 116],
+      [2, 74, 46, 29, 75, 47],
+      [42, 54, 24, 1, 55, 25],
+      [23, 45, 15, 28, 46, 16],
+
+      // 32
+      [17, 145, 115],
+      [10, 74, 46, 23, 75, 47],
+      [10, 54, 24, 35, 55, 25],
+      [19, 45, 15, 35, 46, 16],
+
+      // 33
+      [17, 145, 115, 1, 146, 116],
+      [14, 74, 46, 21, 75, 47],
+      [29, 54, 24, 19, 55, 25],
+      [11, 45, 15, 46, 46, 16],
+
+      // 34
+      [13, 145, 115, 6, 146, 116],
+      [14, 74, 46, 23, 75, 47],
+      [44, 54, 24, 7, 55, 25],
+      [59, 46, 16, 1, 47, 17],
+
+      // 35
+      [12, 151, 121, 7, 152, 122],
+      [12, 75, 47, 26, 76, 48],
+      [39, 54, 24, 14, 55, 25],
+      [22, 45, 15, 41, 46, 16],
+
+      // 36
+      [6, 151, 121, 14, 152, 122],
+      [6, 75, 47, 34, 76, 48],
+      [46, 54, 24, 10, 55, 25],
+      [2, 45, 15, 64, 46, 16],
+
+      // 37
+      [17, 152, 122, 4, 153, 123],
+      [29, 74, 46, 14, 75, 47],
+      [49, 54, 24, 10, 55, 25],
+      [24, 45, 15, 46, 46, 16],
+
+      // 38
+      [4, 152, 122, 18, 153, 123],
+      [13, 74, 46, 32, 75, 47],
+      [48, 54, 24, 14, 55, 25],
+      [42, 45, 15, 32, 46, 16],
+
+      // 39
+      [20, 147, 117, 4, 148, 118],
+      [40, 75, 47, 7, 76, 48],
+      [43, 54, 24, 22, 55, 25],
+      [10, 45, 15, 67, 46, 16],
+
+      // 40
+      [19, 148, 118, 6, 149, 119],
+      [18, 75, 47, 31, 76, 48],
+      [34, 54, 24, 34, 55, 25],
+      [20, 45, 15, 61, 46, 16]
+    ];
+
+    var qrRSBlock = function(totalCount, dataCount) {
+      var _this = {};
+      _this.totalCount = totalCount;
+      _this.dataCount = dataCount;
+      return _this;
+    };
+
+    var _this = {};
+
+    var getRsBlockTable = function(typeNumber, errorCorrectionLevel) {
+
+      switch(errorCorrectionLevel) {
+      case QRErrorCorrectionLevel.L :
+        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 0];
+      case QRErrorCorrectionLevel.M :
+        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 1];
+      case QRErrorCorrectionLevel.Q :
+        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 2];
+      case QRErrorCorrectionLevel.H :
+        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 3];
+      default :
+        return undefined;
+      }
+    };
+
+    _this.getRSBlocks = function(typeNumber, errorCorrectionLevel) {
+
+      var rsBlock = getRsBlockTable(typeNumber, errorCorrectionLevel);
+
+      if (typeof rsBlock == 'undefined') {
+        throw 'bad rs block @ typeNumber:' + typeNumber +
+            '/errorCorrectionLevel:' + errorCorrectionLevel;
+      }
+
+      var length = rsBlock.length / 3;
+
+      var list = [];
+
+      for (var i = 0; i < length; i += 1) {
+
+        var count = rsBlock[i * 3 + 0];
+        var totalCount = rsBlock[i * 3 + 1];
+        var dataCount = rsBlock[i * 3 + 2];
+
+        for (var j = 0; j < count; j += 1) {
+          list.push(qrRSBlock(totalCount, dataCount) );
+        }
+      }
+
+      return list;
+    };
+
+    return _this;
+  }();
+
+  //---------------------------------------------------------------------
+  // qrBitBuffer
+  //---------------------------------------------------------------------
+
+  var qrBitBuffer = function() {
+
+    var _buffer = [];
+    var _length = 0;
+
+    var _this = {};
+
+    _this.getBuffer = function() {
+      return _buffer;
+    };
+
+    _this.getAt = function(index) {
+      var bufIndex = Math.floor(index / 8);
+      return ( (_buffer[bufIndex] >>> (7 - index % 8) ) & 1) == 1;
+    };
+
+    _this.put = function(num, length) {
+      for (var i = 0; i < length; i += 1) {
+        _this.putBit( ( (num >>> (length - i - 1) ) & 1) == 1);
+      }
+    };
+
+    _this.getLengthInBits = function() {
+      return _length;
+    };
+
+    _this.putBit = function(bit) {
+
+      var bufIndex = Math.floor(_length / 8);
+      if (_buffer.length <= bufIndex) {
+        _buffer.push(0);
+      }
+
+      if (bit) {
+        _buffer[bufIndex] |= (0x80 >>> (_length % 8) );
+      }
+
+      _length += 1;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qrNumber
+  //---------------------------------------------------------------------
+
+  var qrNumber = function(data) {
+
+    var _mode = QRMode.MODE_NUMBER;
+    var _data = data;
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return _data.length;
+    };
+
+    _this.write = function(buffer) {
+
+      var data = _data;
+
+      var i = 0;
+
+      while (i + 2 < data.length) {
+        buffer.put(strToNum(data.substring(i, i + 3) ), 10);
+        i += 3;
+      }
+
+      if (i < data.length) {
+        if (data.length - i == 1) {
+          buffer.put(strToNum(data.substring(i, i + 1) ), 4);
+        } else if (data.length - i == 2) {
+          buffer.put(strToNum(data.substring(i, i + 2) ), 7);
+        }
+      }
+    };
+
+    var strToNum = function(s) {
+      var num = 0;
+      for (var i = 0; i < s.length; i += 1) {
+        num = num * 10 + chatToNum(s.charAt(i) );
+      }
+      return num;
+    };
+
+    var chatToNum = function(c) {
+      if ('0' <= c && c <= '9') {
+        return c.charCodeAt(0) - '0'.charCodeAt(0);
+      }
+      throw 'illegal char :' + c;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qrAlphaNum
+  //---------------------------------------------------------------------
+
+  var qrAlphaNum = function(data) {
+
+    var _mode = QRMode.MODE_ALPHA_NUM;
+    var _data = data;
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return _data.length;
+    };
+
+    _this.write = function(buffer) {
+
+      var s = _data;
+
+      var i = 0;
+
+      while (i + 1 < s.length) {
+        buffer.put(
+          getCode(s.charAt(i) ) * 45 +
+          getCode(s.charAt(i + 1) ), 11);
+        i += 2;
+      }
+
+      if (i < s.length) {
+        buffer.put(getCode(s.charAt(i) ), 6);
+      }
+    };
+
+    var getCode = function(c) {
+
+      if ('0' <= c && c <= '9') {
+        return c.charCodeAt(0) - '0'.charCodeAt(0);
+      } else if ('A' <= c && c <= 'Z') {
+        return c.charCodeAt(0) - 'A'.charCodeAt(0) + 10;
+      } else {
+        switch (c) {
+        case ' ' : return 36;
+        case '$' : return 37;
+        case '%' : return 38;
+        case '*' : return 39;
+        case '+' : return 40;
+        case '-' : return 41;
+        case '.' : return 42;
+        case '/' : return 43;
+        case ':' : return 44;
+        default :
+          throw 'illegal char :' + c;
+        }
+      }
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qr8BitByte
+  //---------------------------------------------------------------------
+
+  var qr8BitByte = function(data) {
+
+    var _mode = QRMode.MODE_8BIT_BYTE;
+    var _data = data;
+    var _bytes = qrcode.stringToBytes(data);
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return _bytes.length;
+    };
+
+    _this.write = function(buffer) {
+      for (var i = 0; i < _bytes.length; i += 1) {
+        buffer.put(_bytes[i], 8);
+      }
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qrKanji
+  //---------------------------------------------------------------------
+
+  var qrKanji = function(data) {
+
+    var _mode = QRMode.MODE_KANJI;
+    var _data = data;
+
+    var stringToBytes = qrcode.stringToBytesFuncs['SJIS'];
+    if (!stringToBytes) {
+      throw 'sjis not supported.';
+    }
+    !function(c, code) {
+      // self test for sjis support.
+      var test = stringToBytes(c);
+      if (test.length != 2 || ( (test[0] << 8) | test[1]) != code) {
+        throw 'sjis not supported.';
+      }
+    }('\u53cb', 0x9746);
+
+    var _bytes = stringToBytes(data);
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return ~~(_bytes.length / 2);
+    };
+
+    _this.write = function(buffer) {
+
+      var data = _bytes;
+
+      var i = 0;
+
+      while (i + 1 < data.length) {
+
+        var c = ( (0xff & data[i]) << 8) | (0xff & data[i + 1]);
+
+        if (0x8140 <= c && c <= 0x9FFC) {
+          c -= 0x8140;
+        } else if (0xE040 <= c && c <= 0xEBBF) {
+          c -= 0xC140;
+        } else {
+          throw 'illegal char at ' + (i + 1) + '/' + c;
+        }
+
+        c = ( (c >>> 8) & 0xff) * 0xC0 + (c & 0xff);
+
+        buffer.put(c, 13);
+
+        i += 2;
+      }
+
+      if (i < data.length) {
+        throw 'illegal char at ' + (i + 1);
+      }
+    };
+
+    return _this;
+  };
+
+  //=====================================================================
+  // GIF Support etc.
+  //
+
+  //---------------------------------------------------------------------
+  // byteArrayOutputStream
+  //---------------------------------------------------------------------
+
+  var byteArrayOutputStream = function() {
+
+    var _bytes = [];
+
+    var _this = {};
+
+    _this.writeByte = function(b) {
+      _bytes.push(b & 0xff);
+    };
+
+    _this.writeShort = function(i) {
+      _this.writeByte(i);
+      _this.writeByte(i >>> 8);
+    };
+
+    _this.writeBytes = function(b, off, len) {
+      off = off || 0;
+      len = len || b.length;
+      for (var i = 0; i < len; i += 1) {
+        _this.writeByte(b[i + off]);
+      }
+    };
+
+    _this.writeString = function(s) {
+      for (var i = 0; i < s.length; i += 1) {
+        _this.writeByte(s.charCodeAt(i) );
+      }
+    };
+
+    _this.toByteArray = function() {
+      return _bytes;
+    };
+
+    _this.toString = function() {
+      var s = '';
+      s += '[';
+      for (var i = 0; i < _bytes.length; i += 1) {
+        if (i > 0) {
+          s += ',';
+        }
+        s += _bytes[i];
+      }
+      s += ']';
+      return s;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // base64EncodeOutputStream
+  //---------------------------------------------------------------------
+
+  var base64EncodeOutputStream = function() {
+
+    var _buffer = 0;
+    var _buflen = 0;
+    var _length = 0;
+    var _base64 = '';
+
+    var _this = {};
+
+    var writeEncoded = function(b) {
+      _base64 += String.fromCharCode(encode(b & 0x3f) );
+    };
+
+    var encode = function(n) {
+      if (n < 0) {
+        // error.
+      } else if (n < 26) {
+        return 0x41 + n;
+      } else if (n < 52) {
+        return 0x61 + (n - 26);
+      } else if (n < 62) {
+        return 0x30 + (n - 52);
+      } else if (n == 62) {
+        return 0x2b;
+      } else if (n == 63) {
+        return 0x2f;
+      }
+      throw 'n:' + n;
+    };
+
+    _this.writeByte = function(n) {
+
+      _buffer = (_buffer << 8) | (n & 0xff);
+      _buflen += 8;
+      _length += 1;
+
+      while (_buflen >= 6) {
+        writeEncoded(_buffer >>> (_buflen - 6) );
+        _buflen -= 6;
+      }
+    };
+
+    _this.flush = function() {
+
+      if (_buflen > 0) {
+        writeEncoded(_buffer << (6 - _buflen) );
+        _buffer = 0;
+        _buflen = 0;
+      }
+
+      if (_length % 3 != 0) {
+        // padding
+        var padlen = 3 - _length % 3;
+        for (var i = 0; i < padlen; i += 1) {
+          _base64 += '=';
+        }
+      }
+    };
+
+    _this.toString = function() {
+      return _base64;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // base64DecodeInputStream
+  //---------------------------------------------------------------------
+
+  var base64DecodeInputStream = function(str) {
+
+    var _str = str;
+    var _pos = 0;
+    var _buffer = 0;
+    var _buflen = 0;
+
+    var _this = {};
+
+    _this.read = function() {
+
+      while (_buflen < 8) {
+
+        if (_pos >= _str.length) {
+          if (_buflen == 0) {
+            return -1;
+          }
+          throw 'unexpected end of file./' + _buflen;
+        }
+
+        var c = _str.charAt(_pos);
+        _pos += 1;
+
+        if (c == '=') {
+          _buflen = 0;
+          return -1;
+        } else if (c.match(/^\s$/) ) {
+          // ignore if whitespace.
+          continue;
+        }
+
+        _buffer = (_buffer << 6) | decode(c.charCodeAt(0) );
+        _buflen += 6;
+      }
+
+      var n = (_buffer >>> (_buflen - 8) ) & 0xff;
+      _buflen -= 8;
+      return n;
+    };
+
+    var decode = function(c) {
+      if (0x41 <= c && c <= 0x5a) {
+        return c - 0x41;
+      } else if (0x61 <= c && c <= 0x7a) {
+        return c - 0x61 + 26;
+      } else if (0x30 <= c && c <= 0x39) {
+        return c - 0x30 + 52;
+      } else if (c == 0x2b) {
+        return 62;
+      } else if (c == 0x2f) {
+        return 63;
+      } else {
+        throw 'c:' + c;
+      }
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // gifImage (B/W)
+  //---------------------------------------------------------------------
+
+  var gifImage = function(width, height) {
+
+    var _width = width;
+    var _height = height;
+    var _data = new Array(width * height);
+
+    var _this = {};
+
+    _this.setPixel = function(x, y, pixel) {
+      _data[y * _width + x] = pixel;
+    };
+
+    _this.write = function(out) {
+
+      //---------------------------------
+      // GIF Signature
+
+      out.writeString('GIF87a');
+
+      //---------------------------------
+      // Screen Descriptor
+
+      out.writeShort(_width);
+      out.writeShort(_height);
+
+      out.writeByte(0x80); // 2bit
+      out.writeByte(0);
+      out.writeByte(0);
+
+      //---------------------------------
+      // Global Color Map
+
+      // black
+      out.writeByte(0x00);
+      out.writeByte(0x00);
+      out.writeByte(0x00);
+
+      // white
+      out.writeByte(0xff);
+      out.writeByte(0xff);
+      out.writeByte(0xff);
+
+      //---------------------------------
+      // Image Descriptor
+
+      out.writeString(',');
+      out.writeShort(0);
+      out.writeShort(0);
+      out.writeShort(_width);
+      out.writeShort(_height);
+      out.writeByte(0);
+
+      //---------------------------------
+      // Local Color Map
+
+      //---------------------------------
+      // Raster Data
+
+      var lzwMinCodeSize = 2;
+      var raster = getLZWRaster(lzwMinCodeSize);
+
+      out.writeByte(lzwMinCodeSize);
+
+      var offset = 0;
+
+      while (raster.length - offset > 255) {
+        out.writeByte(255);
+        out.writeBytes(raster, offset, 255);
+        offset += 255;
+      }
+
+      out.writeByte(raster.length - offset);
+      out.writeBytes(raster, offset, raster.length - offset);
+      out.writeByte(0x00);
+
+      //---------------------------------
+      // GIF Terminator
+      out.writeString(';');
+    };
+
+    var bitOutputStream = function(out) {
+
+      var _out = out;
+      var _bitLength = 0;
+      var _bitBuffer = 0;
+
+      var _this = {};
+
+      _this.write = function(data, length) {
+
+        if ( (data >>> length) != 0) {
+          throw 'length over';
+        }
+
+        while (_bitLength + length >= 8) {
+          _out.writeByte(0xff & ( (data << _bitLength) | _bitBuffer) );
+          length -= (8 - _bitLength);
+          data >>>= (8 - _bitLength);
+          _bitBuffer = 0;
+          _bitLength = 0;
+        }
+
+        _bitBuffer = (data << _bitLength) | _bitBuffer;
+        _bitLength = _bitLength + length;
+      };
+
+      _this.flush = function() {
+        if (_bitLength > 0) {
+          _out.writeByte(_bitBuffer);
+        }
+      };
+
+      return _this;
+    };
+
+    var getLZWRaster = function(lzwMinCodeSize) {
+
+      var clearCode = 1 << lzwMinCodeSize;
+      var endCode = (1 << lzwMinCodeSize) + 1;
+      var bitLength = lzwMinCodeSize + 1;
+
+      // Setup LZWTable
+      var table = lzwTable();
+
+      for (var i = 0; i < clearCode; i += 1) {
+        table.add(String.fromCharCode(i) );
+      }
+      table.add(String.fromCharCode(clearCode) );
+      table.add(String.fromCharCode(endCode) );
+
+      var byteOut = byteArrayOutputStream();
+      var bitOut = bitOutputStream(byteOut);
+
+      // clear code
+      bitOut.write(clearCode, bitLength);
+
+      var dataIndex = 0;
+
+      var s = String.fromCharCode(_data[dataIndex]);
+      dataIndex += 1;
+
+      while (dataIndex < _data.length) {
+
+        var c = String.fromCharCode(_data[dataIndex]);
+        dataIndex += 1;
+
+        if (table.contains(s + c) ) {
+
+          s = s + c;
+
+        } else {
+
+          bitOut.write(table.indexOf(s), bitLength);
+
+          if (table.size() < 0xfff) {
+
+            if (table.size() == (1 << bitLength) ) {
+              bitLength += 1;
+            }
+
+            table.add(s + c);
+          }
+
+          s = c;
+        }
+      }
+
+      bitOut.write(table.indexOf(s), bitLength);
+
+      // end code
+      bitOut.write(endCode, bitLength);
+
+      bitOut.flush();
+
+      return byteOut.toByteArray();
+    };
+
+    var lzwTable = function() {
+
+      var _map = {};
+      var _size = 0;
+
+      var _this = {};
+
+      _this.add = function(key) {
+        if (_this.contains(key) ) {
+          throw 'dup key:' + key;
+        }
+        _map[key] = _size;
+        _size += 1;
+      };
+
+      _this.size = function() {
+        return _size;
+      };
+
+      _this.indexOf = function(key) {
+        return _map[key];
+      };
+
+      _this.contains = function(key) {
+        return typeof _map[key] != 'undefined';
+      };
+
+      return _this;
+    };
+
+    return _this;
+  };
+
+  var createDataURL = function(width, height, getPixel) {
+    var gif = gifImage(width, height);
+    for (var y = 0; y < height; y += 1) {
+      for (var x = 0; x < width; x += 1) {
+        gif.setPixel(x, y, getPixel(x, y) );
+      }
+    }
+
+    var b = byteArrayOutputStream();
+    gif.write(b);
+
+    var base64 = base64EncodeOutputStream();
+    var bytes = b.toByteArray();
+    for (var i = 0; i < bytes.length; i += 1) {
+      base64.writeByte(bytes[i]);
+    }
+    base64.flush();
+
+    return 'data:image/gif;base64,' + base64;
+  };
+
+  //---------------------------------------------------------------------
+  // returns qrcode function.
+
+  return qrcode;
+}();
+
+// multibyte support
+!function() {
+
+  qrcode.stringToBytesFuncs['UTF-8'] = function(s) {
+    // http://stackoverflow.com/questions/18729405/how-to-convert-utf8-string-to-byte-array
+    function toUTF8Array(str) {
+      var utf8 = [];
+      for (var i=0; i < str.length; i++) {
+        var charcode = str.charCodeAt(i);
+        if (charcode < 0x80) utf8.push(charcode);
+        else if (charcode < 0x800) {
+          utf8.push(0xc0 | (charcode >> 6),
+              0x80 | (charcode & 0x3f));
+        }
+        else if (charcode < 0xd800 || charcode >= 0xe000) {
+          utf8.push(0xe0 | (charcode >> 12),
+              0x80 | ((charcode>>6) & 0x3f),
+              0x80 | (charcode & 0x3f));
+        }
+        // surrogate pair
+        else {
+          i++;
+          // UTF-16 encodes 0x10000-0x10FFFF by
+          // subtracting 0x10000 and splitting the
+          // 20 bits of 0x0-0xFFFFF into two halves
+          charcode = 0x10000 + (((charcode & 0x3ff)<<10)
+            | (str.charCodeAt(i) & 0x3ff));
+          utf8.push(0xf0 | (charcode >>18),
+              0x80 | ((charcode>>12) & 0x3f),
+              0x80 | ((charcode>>6) & 0x3f),
+              0x80 | (charcode & 0x3f));
+        }
+      }
+      return utf8;
+    }
+    return toUTF8Array(s);
+  };
+
+}();
+
+(function (factory) {
+  if (typeof define === 'function' && define.amd) {
+      define([], factory);
+  } else if (typeof exports === 'object') {
+      module.exports = factory();
+  }
+}(function () {
+    return qrcode;
+}));
+
+</script>
+<script>
+/* SFR Dive Team Gear app – cylinders first. Source: src/app/Index.template.html (built by build.py). */
+const SEED = [{"id":"80-1","label":"80 #1","type":"Primary","color":"Yellow","cap":"80 cu ft","mfr":"Catalina","model":"S80","spec":"DOT-3AL 3000","psi":3000,"serial":"DEMO-80-1","hydro":"06/2024","visual":"04/2026","insp":"David Hanley","inspNo":"","status":"In Service","loc":"","notes":""},{"id":"80-2","label":"80 #2","type":"Primary","color":"Yellow","cap":"80 cu ft","mfr":"Catalina","model":"S80","spec":"DOT-3AL 3000","psi":3000,"serial":"DEMO-80-2","hydro":"06/2024","visual":"04/2026","insp":"David Hanley","inspNo":"","status":"In Service","loc":"","notes":""},{"id":"80-3","label":"80 #3","type":"Primary","color":"Yellow","cap":"80 cu ft","mfr":"Catalina","model":"S80","spec":"DOT-3AL 3000","psi":3000,"serial":"DEMO-80-3","hydro":"04/2024","visual":"04/2026","insp":"David Hanley","inspNo":"","status":"In Service","loc":"","notes":""},{"id":"80-4","label":"80 #4","type":"Primary","color":"Yellow","cap":"80 cu ft","mfr":"Catalina","model":"S80","spec":"DOT-3AL 3000","psi":3000,"serial":"DEMO-80-4","hydro":"04/2025","visual":"04/2026","insp":"David Hanley","inspNo":"","status":"In Service","loc":"","notes":""},{"id":"80-5","label":"80 #5","type":"Primary","color":"Yellow","cap":"80 cu ft","mfr":"Catalina","model":"S80","spec":"DOT-3AL 3000","psi":3000,"serial":"DEMO-80-5","hydro":"04/2024","visual":"04/2026","insp":"David Hanley","inspNo":"","status":"In Service","loc":"","notes":""},{"id":"80-6","label":"80 #6","type":"Primary","color":"Yellow","cap":"80 cu ft","mfr":"Catalina","model":"S80","spec":"DOT-3AL 3000","psi":3000,"serial":"DEMO-80-6","hydro":"06/2024","visual":"04/2026","insp":"David Hanley","inspNo":"","status":"In Service","loc":"","notes":""},{"id":"P-1","label":"Pony #1","type":"Pony","color":"Black","cap":"19 cu ft","mfr":"Catalina","model":"S19","spec":"DOT-3AL 3000","psi":3000,"serial":"DEMO-P-1","hydro":"09/2022","visual":"04/2026","insp":"David Hanley","inspNo":"","status":"In Service","loc":"","notes":""},{"id":"P-2","label":"Pony #2","type":"Pony","color":"Black","cap":"19 cu ft","mfr":"Catalina","model":"S19","spec":"DOT-3AL 3000","psi":3000,"serial":"DEMO-P-2","hydro":"05/2023","visual":"04/2026","insp":"David Hanley","inspNo":"","status":"In Service","loc":"","notes":""},{"id":"P-3","label":"Pony #3","type":"Pony","color":"Black","cap":"19 cu ft","mfr":"Catalina","model":"S19","spec":"DOT-3AL 3000","psi":3000,"serial":"DEMO-P-3","hydro":"04/2023","visual":"04/2026","insp":"David Hanley","inspNo":"","status":"In Service","loc":"","notes":""},{"id":"P-4","label":"Pony #4","type":"Pony","color":"Black","cap":"19 cu ft","mfr":"Catalina","model":"S19","spec":"DOT-3AL 3000","psi":3000,"serial":"DEMO-P-4","hydro":"05/2023","visual":"04/2026","insp":"David Hanley","inspNo":"","status":"In Service","loc":"","notes":""},{"id":"P-5","label":"Pony #5","type":"Pony","color":"Black","cap":"19 cu ft","mfr":"Catalina","model":"S19","spec":"DOT-3AL 3000","psi":3000,"serial":"DEMO-P-5","hydro":"05/2023","visual":"04/2026","insp":"David Hanley","inspNo":"","status":"In Service","loc":"","notes":""},{"id":"P-6","label":"Pony #6","type":"Pony","color":"Black","cap":"19 cu ft","mfr":"Catalina","model":"S19","spec":"DOT-3AL 3000","psi":3000,"serial":"DEMO-P-6","hydro":"04/2023","visual":"04/2026","insp":"David Hanley","inspNo":"","status":"In Service","loc":"","notes":""}];
+const CREW_SEED = [{"shift":"Staff","unit":"Fire Chief","pos":"Chief","name":"Brent Melcher"},{"shift":"Staff","unit":"Deputy Chief of Operations","pos":"DC","name":"Richie Evangelista"},{"shift":"Staff","unit":"Deputy Chief of Administration","pos":"DC","name":"Tony Failla"},{"shift":"Staff","unit":"Deputy Chief of Training","pos":"DC","name":"Christopher Tennyson"},{"shift":"Staff","unit":"Battalion Chief of EMS","pos":"BC","name":"Jen Jaggers"},{"shift":"Staff","unit":"Special Operations","pos":"Chief","name":"Chris Savage"},{"shift":"Staff","unit":"Training Captain","pos":"CAPT","name":"Johnathan Knapp"},{"shift":"A","unit":"Battalion Chief","pos":"BC","name":"John Kahler"},{"shift":"A","unit":"Eng. 301","pos":"CAPT","name":"Brett Medlock"},{"shift":"A","unit":"Eng. 301","pos":"ENG","name":"Marion Gibbs"},{"shift":"A","unit":"Eng. 301","pos":"FF","name":"William Porter"},{"shift":"A","unit":"Eng. 301","pos":"PFF","name":"Moses Rathbun"},{"shift":"A","unit":"Eng. 302","pos":"CAPT","name":"David Hanley"},{"shift":"A","unit":"Eng. 302","pos":"ENG","name":"Ethen Woods"},{"shift":"A","unit":"Eng. 302","pos":"PFF","name":"Alex (Tommy) Thompson"},{"shift":"A","unit":"Eng. 302","pos":"PFF","name":"Jonathan Marrero"},{"shift":"A","unit":"Eng. 303","pos":"CAPT","name":"Beau Archambeau"},{"shift":"A","unit":"Eng. 303","pos":"ENG","name":"Dusty McLendon"},{"shift":"A","unit":"Eng. 303","pos":"FF","name":"Eric McGee"},{"shift":"A","unit":"Eng. 303","pos":"PFF","name":"Tyler Harp"},{"shift":"A","unit":"Eng. 304","pos":"CAPT","name":"David Fuseler"},{"shift":"A","unit":"Eng. 304","pos":"ENG-TDA","name":"David Bruce"},{"shift":"A","unit":"Eng. 304","pos":"PFF","name":"Alexander Pabrezis"},{"shift":"A","unit":"Eng. 304","pos":"PFF","name":"Nick Quattlebaum"},{"shift":"A","unit":"Eng. 305","pos":"CAPT","name":"Brandon Browder"},{"shift":"A","unit":"Eng. 305","pos":"ENG","name":"Joseph DeRocker"},{"shift":"A","unit":"Eng. 305","pos":"FF","name":"Andi Zuniga"},{"shift":"A","unit":"Eng. 305","pos":"PFF","name":"Luke Gerber"},{"shift":"A","unit":"Eng. 306","pos":"CAPT","name":"Caleb Martin"},{"shift":"A","unit":"Eng. 306","pos":"ENG","name":"Zach Thomas"},{"shift":"A","unit":"Eng. 306","pos":"FF","name":"Logan Brudzinski"},{"shift":"A","unit":"Eng. 306","pos":"PFF","name":"Brandon Smith"},{"shift":"A","unit":"Lad. 301","pos":"CAPT","name":"Jonathan Amrhein"},{"shift":"A","unit":"Lad. 301","pos":"ENG-TDA","name":"Aaron Parry"},{"shift":"A","unit":"Lad. 301","pos":"TD-ETDA","name":"Chris Becker"},{"shift":"A","unit":"Lad. 301","pos":"TD-ENG","name":"Alec Rowe"},{"shift":"A","unit":"Lad. 302","pos":"CAPT","name":"Chad Lobo"},{"shift":"A","unit":"Lad. 302","pos":"ENG-TDA","name":"Trey Burdette"},{"shift":"A","unit":"Lad. 302","pos":"TD-TDA","name":"Parker Warder"},{"shift":"A","unit":"Lad. 302","pos":"TD-E","name":"Alex Brooks"},{"shift":"B","unit":"Battalion Chief","pos":"BC","name":"Andrew Quattlebaum"},{"shift":"B","unit":"Eng. 301","pos":"CAPT","name":"Glen McLendon"},{"shift":"B","unit":"Eng. 301","pos":"ENG","name":"Jalin Strickland"},{"shift":"B","unit":"Eng. 301","pos":"PFF","name":"Carson Hedrick"},{"shift":"B","unit":"Eng. 301","pos":"PFF","name":"Brandon Zuvala"},{"shift":"B","unit":"Eng. 302","pos":"CAPT","name":"Tom Harrell"},{"shift":"B","unit":"Eng. 302","pos":"ENG","name":"Ben Doss"},{"shift":"B","unit":"Eng. 302","pos":"FF","name":"Chandler Ward"},{"shift":"B","unit":"Eng. 302","pos":"FF","name":"AJ Kovacs"},{"shift":"B","unit":"Eng. 303","pos":"CAPT","name":"Ryan Howlett"},{"shift":"B","unit":"Eng. 303","pos":"ENG-TDA","name":"Brandon Bangsund"},{"shift":"B","unit":"Eng. 303","pos":"FF","name":"Sean Doyle"},{"shift":"B","unit":"Eng. 303","pos":"PFF","name":"Devon Johnson"},{"shift":"B","unit":"Eng. 304","pos":"CAPT","name":"Jason Lindner"},{"shift":"B","unit":"Eng. 304","pos":"ENG","name":"Matthew Cavall"},{"shift":"B","unit":"Eng. 304","pos":"TD-E","name":"Alex Baum"},{"shift":"B","unit":"Eng. 304","pos":"PFF","name":"Lucas Smith"},{"shift":"B","unit":"Eng. 305","pos":"CAPT","name":"Michael Hunt"},{"shift":"B","unit":"Eng. 305","pos":"ENG","name":"Michael Garofolo"},{"shift":"B","unit":"Eng. 305","pos":"FF","name":"Shawn Kemp"},{"shift":"B","unit":"Eng. 305","pos":"PFF","name":"Jordan Oliver"},{"shift":"B","unit":"Eng. 306","pos":"CAPT","name":"Connor Warren"},{"shift":"B","unit":"Eng. 306","pos":"TD-E","name":"Eliezer Velez"},{"shift":"B","unit":"Eng. 306","pos":"TD-E","name":"Christian Woods"},{"shift":"B","unit":"Eng. 306","pos":"FF","name":"Richard Rea"},{"shift":"B","unit":"Lad. 301","pos":"CAPT","name":"Kevin Pool"},{"shift":"B","unit":"Lad. 301","pos":"ENG-TDA","name":"Joey Walsh"},{"shift":"B","unit":"Lad. 301","pos":"TD-TDA","name":"Brandon Webber"},{"shift":"B","unit":"Lad. 301","pos":"TM","name":"Jamie Rowe"},{"shift":"B","unit":"Lad. 302","pos":"CAPT","name":"James Chappell"},{"shift":"B","unit":"Lad. 302","pos":"TD-TDAE","name":"Garrett Black"},{"shift":"B","unit":"Lad. 302","pos":"TD-TDA","name":"Wyatt Rowland"},{"shift":"B","unit":"Lad. 302","pos":"PFF","name":"David Bailey"},{"shift":"C","unit":"Battalion Chief","pos":"BC","name":"Phillip Judge"},{"shift":"C","unit":"Eng. 301","pos":"CAPT","name":"Travis Long"},{"shift":"C","unit":"Eng. 301","pos":"ENG","name":"Jason Varella"},{"shift":"C","unit":"Eng. 301","pos":"FF","name":"Ryan Freeland"},{"shift":"C","unit":"Eng. 301","pos":"PFF","name":"Stephen Brandt"},{"shift":"C","unit":"Eng. 302","pos":"CAPT","name":"Cory Merritt"},{"shift":"C","unit":"Eng. 302","pos":"ENG","name":"Oliver McNeil"},{"shift":"C","unit":"Eng. 302","pos":"TD-E","name":"Cecilio Ojeda"},{"shift":"C","unit":"Eng. 302","pos":"PFF","name":"Connor Button"},{"shift":"C","unit":"Eng. 303","pos":"CAPT","name":"Alex Mitchum"},{"shift":"C","unit":"Eng. 303","pos":"ENG","name":"James Kerr-Simmons"},{"shift":"C","unit":"Eng. 303","pos":"PFF","name":"Korvic Giddings"},{"shift":"C","unit":"Eng. 303","pos":"PFF","name":"Michael Sabo"},{"shift":"C","unit":"Eng. 304","pos":"CAPT","name":"Brian McLendon"},{"shift":"C","unit":"Eng. 304","pos":"ENG","name":"Aaron Johnston"},{"shift":"C","unit":"Eng. 304","pos":"PFF","name":"John Kahler IV"},{"shift":"C","unit":"Eng. 304","pos":"PFF","name":"Dillion Johnson"},{"shift":"C","unit":"Eng. 305","pos":"CAPT","name":"TJ Carroll"},{"shift":"C","unit":"Eng. 305","pos":"TD-E","name":"Jerrell Lawrence"},{"shift":"C","unit":"Eng. 305","pos":"PFF","name":"Jackson Callaghan"},{"shift":"C","unit":"Eng. 306","pos":"CAPT","name":"Joey Fougerousse"},{"shift":"C","unit":"Eng. 306","pos":"FF","name":"James Boshell"},{"shift":"C","unit":"Eng. 306","pos":"PFF","name":"Mia Rogers"},{"shift":"C","unit":"Eng. 306","pos":"PFF","name":"Jacquel Winfield"},{"shift":"C","unit":"Lad. 301","pos":"CAPT","name":"James Maloney"},{"shift":"C","unit":"Lad. 301","pos":"ENG-TDA","name":"Henry Black"},{"shift":"C","unit":"Lad. 301","pos":"TD-ETDA","name":"Brock Patterson"},{"shift":"C","unit":"Lad. 301","pos":"FF","name":"Joshua Glick"},{"shift":"C","unit":"Lad. 302","pos":"CAPT","name":"Wesley Specht"},{"shift":"C","unit":"Lad. 302","pos":"ENG-TDA","name":"Joseph Ferraro"},{"shift":"C","unit":"Lad. 302","pos":"TD-ETM","name":"Brandon Banks"},{"shift":"C","unit":"Lad. 302","pos":"FF","name":"Logan Gilder"}];
+const PATCH = 'data:image/webp;base64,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';
+const LIVE_URL = 'https://usar301-sfr.github.io/sfr-dive/';
+const SANDBOX_URL = LIVE_URL + 'sandbox/';
+/* ---------- storage helpers ---------- */
+const mem = {};
+function sget(k){ try{ const v=localStorage.getItem(k); return v===null? (mem[k]??null) : v; }catch(e){ return mem[k]??null; } }
+function sset(k,v){ mem[k]=v; try{ localStorage.setItem(k,v); }catch(e){} }
+
+/*<SHARED>*/
+const HYDRO_MONTHS = 60;   // DOT-3AL: hydrostatic requalification every 5 years
+const VISUAL_MONTHS = 12;  // visual inspection every 12 months (dive-industry / team practice)
+const SOON_DAYS = 60;      // "due soon" window
+const STATUSES = ['In Service', 'Out of Service', 'Condemned'];
+const ACT = {FILL:'Filled', VISUAL:'Visual inspection', HYDRO:'Hydro test', OOS:'Out of service', RIS:'Back in service', NOTE:'Note', ADMIN:'Admin change'};
+const ACT_IC = {FILL:'🫧', VISUAL:'🔍', HYDRO:'💧', OOS:'⛔', RIS:'✅', NOTE:'📝', ADMIN:'🛠'};
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+/* ---------- month math: dates are kept as "MM/YYYY" like the tags on the cylinders ---------- */
+function pm(s){ const m=/^\s*(\d{1,2})\/(\d{4})\s*$/.exec(String(s||'')); if(!m) return null; const o={m:+m[1], y:+m[2]}; return o.m>=1&&o.m<=12? o : null; }
+const fm = o => o? String(o.m).padStart(2,'0')+'/'+o.y : '';
+const nice = o => o? MON[o.m-1]+' '+o.y : '—';
+function addM(o,n){ const t=o.y*12+(o.m-1)+n; return {y:Math.floor(t/12), m:t%12+1}; }
+const endOf = o => new Date(o.y, o.m, 0, 23, 59, 59);            // last day of that month
+function today(){ return (typeof S!=='undefined'&&S.now)? new Date(S.now) : new Date(); }
+function thisMonth(){ const d=today(); return {m:d.getMonth()+1, y:d.getFullYear()}; }
+/* due date = end of the month, N months after the last test */
+function due(last, months){ const p=pm(last); if(!p) return {st:'none', next:null, days:null};
+  const next=addM(p,months), days=Math.ceil((endOf(next)-today())/864e5);
+  return {next, days, st: days<0? 'over' : days<=SOON_DAYS? 'soon' : 'ok'}; }
+function cylState(c){ const h=due(c.hydro,HYDRO_MONTHS), v=due(c.visual,VISUAL_MONTHS);
+  const st = c.status!=='In Service'? 'oos' : (h.st==='over'||v.st==='over')? 'over' : (h.st==='soon'||v.st==='soon')? 'soon' : (h.st==='none'||v.st==='none')? 'unk' : 'ok';
+  return {h, v, st}; }
+const ST_LABEL = {ok:'Current', soon:'Due soon', over:'Overdue', oos:'Out of service', unk:'Dates missing'};
+function stLabel(c,s){ return s.st==='oos'? c.status : ST_LABEL[s.st]; }
+function daysTxt(d){ if(d==null) return ''; if(d<0) return Math.abs(d)+' day'+(Math.abs(d)===1?'':'s')+' overdue'; if(d===0) return 'due today'; if(d<=62) return d+' day'+(d===1?'':'s')+' left'; const m=Math.round(d/30.4); return 'in '+m+' months'; }
+/* fill rules: no fill when out of service or hydro out of date (DOT); visual out of date = warning */
+function fillBlock(c){ if(c.status!=='In Service') return c.label+' is '+c.status.toLowerCase()+' – do not fill.'; const h=due(c.hydro,HYDRO_MONTHS);
+  if(h.st==='over') return 'Hydro test is out of date (was due '+nice(h.next)+') – do not fill until it passes a hydro test.'; if(h.st==='none') return 'No hydro date on file – check the cylinder before filling.'; return ''; }
+/*</SHARED>*/
+
+/* ---------- backend: Google Apps Script when deployed, practice data otherwise ---------- */
+const GAS = !!(window.google && google.script && google.script.run);
+const SANDBOX = true; // sandbox/ build
+const API_URL = SANDBOX? '' : String(window.SFRDIVE_API||'').trim();
+const LIVE = GAS || !!API_URL;
+function gas(fn, ...args){
+  if(GAS) return new Promise((res,rej)=>google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...args));
+  return fetch(API_URL,{method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({fn,args})})
+    .then(r=>{ if(!r.ok) throw new Error('Server error '+r.status); return r.json(); })
+    .then(j=>{ if(j&&j.error) throw new Error(j.error); return j? j.result : null; });
+}
+/*<SHARED>*/
+/* Shared rules for one log entry – same rules as logEntry() in Code.gs. Returns the log row; changes c in place. */
+function applyEntry(c, e, now){
+  const notes=String(e.notes||'').trim(), by=String(e.by||'').trim(), date=String(e.date||'').trim(), res=e.result==='Fail'?'Fail':'Pass';
+  const row={ts:now, action:e.action, id:c.id, cyl:c.label, serial:c.serial, result:'', date:'', by:'', name:e.name, unit:e.unit||'', notes};
+  const notFuture = ()=>{ const p=pm(date); if(!p) throw new Error('Pick the month and year it was done'); const t=thisMonth(); if(p.y*12+p.m > t.y*12+t.m) throw new Error('That date is in the future'); };
+  if(e.action==='FILL'){ const b=fillBlock(c); if(b) throw new Error(b); row.result=e.psi? String(e.psi)+' psi' : ''; }
+  else if(e.action==='VISUAL'){ notFuture(); if(!by) throw new Error('Enter the inspector'); row.result=res; row.date=date; row.by=by+(e.byNo?' #'+e.byNo:'');
+    if(res==='Pass'){ c.visual=date; c.insp=by; c.inspNo=String(e.byNo||'').trim(); } else { if(!notes) throw new Error('Say why it failed'); c.status='Out of Service'; } }
+  else if(e.action==='HYDRO'){ notFuture(); row.result=res; row.date=date; row.by=by;
+    if(res==='Pass') c.hydro=date; else { if(!notes) throw new Error('Say why it failed'); c.status='Condemned'; } }
+  else if(e.action==='OOS'){ if(!notes) throw new Error('Say why it is coming out of service'); if(c.status==='Condemned') throw new Error('Already condemned'); c.status='Out of Service'; }
+  else if(e.action==='RIS'){ if(c.status==='Condemned') throw new Error('A condemned cylinder can’t go back in service'); if(due(c.hydro,HYDRO_MONTHS).st==='over') throw new Error('Hydro test is out of date – it needs a passing hydro test first'); c.status='In Service'; }
+  else if(e.action==='NOTE'){ if(!notes) throw new Error('Type the note'); }
+  else throw new Error('Unknown action');
+  c.updated=now; c.updatedBy=e.name+(e.unit?' – '+e.unit:'');
+  return row;
+}
+/*</SHARED>*/
+const DEMO_KEY = 'sfrdive_demo_v1';
+const demo = {
+  load(){ const s=sget(DEMO_KEY); if(s){ try{ return JSON.parse(s); }catch(e){} }
+    return {cyls: SEED.map(c=>({...c, updated:'', updatedBy:'Setup'})), log:[]}; },
+  save(d){ sset(DEMO_KEY, JSON.stringify(d)); },
+  auth(a){ if(!a||String(a.name||'').toLowerCase()!=='chris savage'||String(a.pin)!=='0000') throw new Error('Wrong PIN, or not an admin'); return a.name; },
+  async getData(){ const d=this.load(); d.admins=['Chris Savage']; return d; },
+  async logEntry(e){ const d=this.load(); if(!e.name) throw new Error('Sign in first'); const c=d.cyls.find(x=>x.id===e.id); if(!c) throw new Error('Cylinder not found');
+    d.log.unshift(applyEntry(c, e, new Date().toISOString())); this.save(d); return this.getData(); },
+  async adminLogin(a){ this.auth(a); return true; },
+  async saveCyl(a, x){ const who=this.auth(a); const d=this.load(); const now=new Date().toISOString(); const clean=cleanCyl(x);
+    let c=d.cyls.find(y=>y.id===x.origId);
+    if(c){ const ch=diffCyl(c,clean); Object.assign(c,clean,{updated:now, updatedBy:who+' – Admin'}); d.log.unshift(adminRow(now,who,c,'Edited: '+(ch||'no changes'))); }
+    else { if(d.cyls.some(y=>y.id===clean.id)) throw new Error('That ID is already used'); c={...clean, updated:now, updatedBy:who+' – Admin'}; d.cyls.push(c); d.log.unshift(adminRow(now,who,c,'Added cylinder')); }
+    this.save(d); return this.getData(); },
+  async deleteCyl(a, id){ const who=this.auth(a); const d=this.load(); const k=d.cyls.findIndex(c=>c.id===id); if(k<0) throw new Error('Cylinder not found');
+    d.log.unshift(adminRow(new Date().toISOString(),who,d.cyls[k],'Removed from the list')); d.cyls.splice(k,1); this.save(d); return this.getData(); }
+};
+/*<SHARED>*/
+const CYL_FIELDS = ['id','label','type','color','cap','mfr','model','spec','psi','serial','hydro','visual','insp','inspNo','status','loc','notes'];
+const CYL_NAMES = {id:'ID',label:'Name',type:'Type',color:'Color',cap:'Capacity',mfr:'Mfr',model:'Model',spec:'DOT spec',psi:'Service PSI',serial:'Serial',hydro:'Last hydro',visual:'Last visual',insp:'Inspector',inspNo:'Inspector #',status:'Status',loc:'Location / assigned',notes:'Notes'};
+function cleanCyl(x){ const o={}; CYL_FIELDS.forEach(f=>o[f]=String(x[f]??'').trim()); o.psi=o.psi? Number(o.psi)||o.psi : '';
+  if(!o.id) throw new Error('ID is required'); if(!/^[A-Za-z0-9-]{1,12}$/.test(o.id)) throw new Error('ID: letters, numbers and dashes only (e.g. 80-7)');
+  if(!o.label) o.label=o.id; if(!STATUSES.includes(o.status)) o.status='In Service';
+  ['hydro','visual'].forEach(f=>{ if(o[f]&&!pm(o[f])) throw new Error(CYL_NAMES[f]+': use MM/YYYY'); if(o[f]) o[f]=fm(pm(o[f])); });
+  return o; }
+function diffCyl(a,b){ return CYL_FIELDS.filter(f=>String(a[f]??'')!==String(b[f]??'')).map(f=>CYL_NAMES[f]+' '+(a[f]||'—')+' → '+(b[f]||'—')).join('; '); }
+/*</SHARED>*/
+const adminRow = (ts,who,c,notes) => ({ts, action:'ADMIN', id:c.id, cyl:c.label, serial:c.serial, result:'', date:'', by:'', name:who, unit:'Admin', notes});
+const api = {
+  getData: () => LIVE? gas('getData') : demo.getData(),
+  logEntry: e => LIVE? gas('logEntry', e) : demo.logEntry(e),
+  adminLogin: a => LIVE? gas('adminLogin', a) : demo.adminLogin(a),
+  saveCyl: (a,x) => LIVE? gas('saveCyl', a, x) : demo.saveCyl(a,x),
+  deleteCyl: (a,id) => LIVE? gas('deleteCyl', a, id) : demo.deleteCyl(a,id)
+};
+
+/* ---------- state ---------- */
+const S = { cyls:[], log:[], admins:[], crew:CREW_SEED, route:'home', sel:null, cf:'All', q:'', lq:'', now:null,
+  me:(()=>{ try{ return JSON.parse(sget('sfrdive_me')||'null'); }catch(e){ return null; } })(),
+  adm:(()=>{ try{ const s=JSON.parse(sessionStorage.getItem('sfrdive_adm')||'null'); return s? {n:s.n, pin:s.p, ok:true} : {}; }catch(e){ return {}; } })() };
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(m){ const t=$('#toast'); t.textContent=m; t.style.display='block'; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display='none',2800); }
+function setStatus(cls, txt){ const p=$('#status'); p.className='pill '+cls; p.textContent=txt; }
+const cylById = id => S.cyls.find(c=>c.id===id);
+const isAdmin = () => !!(S.adm.ok && S.me && S.adm.n===S.me.name);
+
+/* ---------- load / save ---------- */
+async function load(quiet){
+  if(!quiet) setStatus(LIVE?'saving':'demo', 'Loading…');
+  try{ const d=await api.getData(); S.cyls=d.cyls||[]; S.log=d.log||[]; S.admins=d.admins||[]; if(d.crew&&d.crew.length) S.crew=d.crew;
+    setStatus(LIVE?'live':'demo', LIVE?'Live':SANDBOX?'Sandbox':'Preview'); render(); }
+  catch(err){ setStatus('off','Offline'); if(!quiet) toast('Could not load: '+err.message); render(); }
+}
+async function send(e){
+  e.name=S.me.name; e.unit=S.me.unit||''; setStatus('saving','Saving…');
+  try{ const d=await api.logEntry(e); S.cyls=d.cyls; S.log=d.log; setStatus(LIVE?'live':'demo', LIVE?'Live':SANDBOX?'Sandbox':'Preview'); return true; }
+  catch(err){ setStatus(LIVE?'live':'demo', LIVE?'Live':SANDBOX?'Sandbox':'Preview'); toast(err.message); return false; }
+}
+
+/* ---------- navigation, drawer, sheet ---------- */
+const MENU = [['Dive Team',[['home','🏠','Overview'],['cyls','🤿','Cylinders'],['due','📅','Due list'],['log','📋','Activity log']]],
+  ['Print',[['print','🖨','Cylinder log (OSHA)'],['labels','🏷','Cylinder QR labels']]],
+  ['App',[['share','📱','Share the app (QR code)'],['admin','🔒','Admin']]]];
+let navIdx=0;
+const navState = () => ({r:S.route, sel:S.sel, i:navIdx});
+function go(r, sel){ if(r!=='labels') S.labelOnly=null; const same=S.route===r && S.sel===(sel??null); S.route=r; S.sel=sel??null; closeDrawer(); closeSheet(); window.scrollTo(0,0);
+  if(!same){ navIdx++; try{ history.pushState(navState(),''); }catch(e){} } render(); }
+window.addEventListener('popstate', e=>{ const s=e.state; if(!s) return;
+  if($('#sheet').classList.contains('open')||$('#drawer').classList.contains('open')){ closeSheet(); closeDrawer(); try{ history.pushState(navState(),''); }catch(x){} return; }
+  navIdx=s.i||0; S.route=s.r||'home'; S.sel=s.sel||null; window.scrollTo(0,0); render(); });
+try{ history.replaceState({r:'home',sel:null,i:0},''); }catch(e){}
+function drawMenu(){ $('#drawer').innerHTML=`<div class="mhead"><b>${esc(S.me?S.me.name:'Not signed in')}</b><div>${esc(S.me?(S.me.unit||''):'')}${isAdmin()?' · Admin':''}</div></div>`+
+  MENU.map(([h,l])=>`<h4>${h}</h4>`+l.map(([r,ic,t])=>`<a data-go="${r}" class="${S.route===r?'on':''}"><span class="mic">${ic}</span>${t}</a>`).join('')).join('')+
+  (S.me?`<h4>You</h4><a id="mSwitch"><span class="mic">👤</span>Switch user</a><a id="mOut"><span class="mic">↩︎</span>Sign out</a>`:'')+
+  `<div class="mfoot">Summerville Fire &amp; Rescue · Special Operations<br>Dive Team Gear app${SANDBOX?' · <b>Sandbox</b> (practice data)':''}</div>`;
+  $$('[data-go]').forEach(a=>a.onclick=()=>go(a.dataset.go));
+  if(S.me){ $('#mSwitch').onclick=()=>{ closeDrawer(); signIn(()=>render()); }; $('#mOut').onclick=signOut; } }
+function openDrawer(){ drawMenu(); $('#drawer').classList.add('open'); $('#drawerBg').style.display='block'; }
+function closeDrawer(){ $('#drawer').classList.remove('open'); $('#drawerBg').style.display='none'; }
+function openSheet(html, onMount){ const sh=$('#sheet'); sh.innerHTML='<button class="sheet-x" aria-label="Close" onclick="closeSheet()">&times;</button>'+html; sh.scrollTop=0; sh.classList.add('open'); $('#sheetBg').style.display='block'; onMount&&onMount(); }
+function closeSheet(){ $('#sheet').classList.remove('open'); $('#sheetBg').style.display='none'; }
+$('#menuBtn').onclick=openDrawer; $('#drawerBg').onclick=closeDrawer; $('#sheetBg').onclick=closeSheet;
+$('#homeBtn').onclick=()=>go('home'); $('#backBtn').onclick=()=>{ if(navIdx>0) history.back(); else go('home'); };
+$('#refreshBtn').onclick=()=>load();
+
+/* ---------- sign in (same roster flow as the USAR 301 app) ---------- */
+function signIn(after){
+  const shifts=[...new Set(S.crew.map(c=>c.shift))].sort((a,b)=>(a==='Staff')-(b==='Staff')||a.localeCompare(b));
+  const st={shift:S.me?.shift&&shifts.includes(S.me.shift)? S.me.shift : shifts[0], q:''};
+  const pick=c=>{ S.me={name:c.name, unit:c.shift==='Staff'||!c.shift? c.unit : `${c.unit} · ${c.shift} Shift`, shift:c.shift}; sset('sfrdive_me', JSON.stringify(S.me));
+    if(S.adm.n && S.adm.n!==S.me.name){ S.adm={}; try{ sessionStorage.removeItem('sfrdive_adm'); }catch(e){} }
+    closeSheet(); toast('Signed in as '+c.name); after&&after(); };
+  const list=()=>{ const q=st.q.trim().toLowerCase(); const rows=S.crew.filter(c=> q? (c.name+' '+c.unit).toLowerCase().includes(q) : c.shift===st.shift);
+    if(!rows.length) return '<div class="empty">No match. Use “Not on the list” below.</div>';
+    const g={}; rows.forEach(c=>{ const k=c.shift==='Staff'?'Staff': q? `${c.unit} · ${c.shift} Shift` : c.unit; (g[k]=g[k]||[]).push(c); });
+    return Object.entries(g).map(([u,cs])=>`<div class="crewunit">${esc(u)}</div>`+cs.map(c=>`<button class="crewbtn" data-crew="${S.crew.indexOf(c)}"><span>${esc(c.name)}</span><span class="pos">${esc(c.pos||'')}</span></button>`).join('')).join(''); };
+  const draw=()=>{ $('#siChips').innerHTML=shifts.map(s=>`<button class="chip ${!st.q&&st.shift===s?'on':''}" data-sh="${esc(s)}">${s==='Staff'?'Staff':s+' Shift'}</button>`).join('');
+    $('#siList').innerHTML=list(); $$('[data-sh]').forEach(b=>b.onclick=()=>{ st.shift=b.dataset.sh; st.q=''; $('#siQ').value=''; draw(); });
+    $$('[data-crew]').forEach(b=>b.onclick=()=>pick(S.crew[+b.dataset.crew])); };
+  openSheet(`<h3>Who's logging?</h3><p class="sub">Pick your shift, then tap your name. It's remembered on this phone.</p>
+    <div class="chips" id="siChips"></div><input class="search" id="siQ" placeholder="Or search any name" autocomplete="off">
+    <div class="crewlist" id="siList"></div>
+    <button class="btn block" id="siManual" style="margin-top:10px">Not on the list? Type your name</button>
+    <div id="siMan" style="display:none"><label class="f">Name</label><input class="in" id="siName" autocomplete="name" placeholder="First and last name">
+    <label class="f">Assigned unit</label><input class="in" id="siUnit" placeholder="e.g. Eng. 306"><div style="height:14px"></div><button class="btn primary block" id="siGo">Continue</button></div>`, ()=>{
+    draw(); $('#siQ').oninput=e=>{ st.q=e.target.value; draw(); };
+    $('#siManual').onclick=()=>{ $('#siMan').style.display='block'; $('#siManual').style.display='none'; $('#siName').focus(); };
+    $('#siGo').onclick=()=>{ const n=$('#siName').value.trim(); if(!n){ toast('Enter your name'); return; } pick({name:n, unit:$('#siUnit').value.trim(), shift:''}); }; });
+}
+function signOut(){ const n=S.me&&S.me.name; S.me=null; sset('sfrdive_me','null'); S.adm={}; try{ sessionStorage.removeItem('sfrdive_adm'); }catch(e){}
+  closeDrawer(); closeSheet(); S.route='home'; render(); toast(n? n+' signed out' : 'Signed out'); }
+
+/* ---------- pieces ---------- */
+function tank(c){ return `<div class="tank ${/yel/i.test(c.color)?'yel':/bla|blk/i.test(c.color)?'blk':''}" style="${!/yel|bla|blk/i.test(c.color)&&c.color?'background:'+esc(c.color):''}"></div>`; }
+function dueChip(lbl, d){ return `<span class="due ${d.st}">${lbl} ${d.next? nice(d.next) : '—'}</span>`; }
+function cylCard(c){ const s=cylState(c);
+  return `<button class="cyl ${s.st}" data-cyl="${esc(c.id)}">${tank(c)}<div class="mid"><div class="row" style="justify-content:space-between;align-items:flex-start"><div class="nm">${esc(c.label)}</div><span class="badge b-${s.st}">${esc(stLabel(c,s))}</span></div>
+    <div class="meta">${esc(c.cap)} · ${esc(c.mfr)} ${esc(c.model)} · S/N ${esc(c.serial||'—')}${c.loc?' · '+esc(c.loc):''}</div>
+    <div class="dues">${dueChip('Visual',s.v)}${dueChip('Hydro',s.h)}</div></div></button>`; }
+function bindCyl(){ $$('[data-cyl]').forEach(b=>b.onclick=()=>go('one', b.dataset.cyl)); }
+function counts(){ const n={ok:0,soon:0,over:0,oos:0,unk:0}; S.cyls.forEach(c=>n[cylState(c).st]++); return n; }
+function ts(t){ const d=new Date(t); if(isNaN(d)) return esc(t); return d.toLocaleDateString('en-US',{month:'short',day:'numeric'})+'<br>'+d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}); }
+function logLine(l, showCyl){ const bits=[l.result, l.date? 'done '+nice(pm(l.date)) : '', l.by].filter(Boolean).join(' · ');
+  return `<div class="tl"><div class="tlt">${ts(l.ts)}</div><div><b class="a">${ACT_IC[l.action]||''} ${esc(ACT[l.action]||l.action)}</b>${showCyl?` – <a href="#" data-cyl="${esc(l.id)}">${esc(l.cyl)}</a>`:''}${bits?' · '+esc(bits):''}
+    ${l.notes?`<div>${esc(l.notes)}</div>`:''}<div class="muted" style="font-size:12.5px">${esc(l.name)}${l.unit?' – '+esc(l.unit):''}</div></div></div>`; }
+/* every due event (visual + hydro) across cylinders, soonest first */
+function dueEvents(){ const ev=[]; S.cyls.filter(c=>c.status==='In Service').forEach(c=>{ const s=cylState(c);
+  [['Visual',s.v],['Hydro',s.h]].forEach(([k,d])=>{ if(d.next) ev.push({c, k, d}); }); }); return ev.sort((a,b)=>a.d.days-b.d.days); }
+
+/* ---------- views ---------- */
+const VIEWS = {}, BIND = {};
+VIEWS.home = () => { const n=counts(), ev=dueEvents().filter(e=>e.d.st!=='ok').slice(0,6), nxt=dueEvents()[0];
+  return `<img class="wm" src="${PATCH}" alt=""><div class="hero"><img src="${PATCH}" alt="Summerville Fire Dive Team patch"><h1>DIVE TEAM</h1><p class="sub">Summerville Fire &amp; Rescue · Special Operations</p></div>
+  <div class="tiles"><button class="tile" data-f="All"><b>${S.cyls.length-n.oos}</b><span>In service</span></button>
+    <button class="tile ${n.soon?'soon':''}" data-f="Due"><b>${n.soon}</b><span>Due in ${SOON_DAYS} days</span></button>
+    <button class="tile ${n.over?'over':''}" data-f="Due"><b>${n.over}</b><span>Overdue</span></button>
+    <button class="tile ${n.oos?'oos':''}" data-f="Out"><b>${n.oos}</b><span>Out of service</span></button></div>
+  ${ev.length? `<h2>Needs attention</h2><div class="card soonlist" style="padding:4px 14px">${ev.map(e=>`<div class="tl"><div class="tlt"><span class="badge b-${e.d.st}">${e.d.st==='over'?'Overdue':'Soon'}</span></div><div><a href="#" data-cyl="${esc(e.c.id)}"><b>${esc(e.c.label)}</b></a> – ${e.k} ${e.k==='Hydro'?'test':'inspection'} due ${nice(e.d.next)} <span class="muted">(${daysTxt(e.d.days)})</span></div></div>`).join('')}</div>`
+    : nxt? `<div class="card">✅ Everything is current. Next due: <b>${esc(nxt.c.label)}</b> ${nxt.k.toLowerCase()} – ${nice(nxt.d.next)} <span class="muted">(${daysTxt(nxt.d.days)})</span></div>` : ''}
+  <h2>Gear</h2>
+  <button class="card navcard" data-nav="cyls"><h3>🤿 Cylinders</h3><p>${S.cyls.length} cylinders – 80 cu ft and 19 cu ft pony. Log fills, visual inspections and hydro tests.</p></button>
+  <button class="card navcard" data-nav="due"><h3>📅 Due list</h3><p>Visual and hydro dates for the next 12 months.</p></button>
+  <button class="card navcard" data-nav="log"><h3>📋 Activity log</h3><p>Every fill, inspection and status change, with who logged it.</p></button>
+  <div class="card" style="background:#f6f8fc"><b>Coming next</b><p class="muted" style="margin:4px 0 0;font-size:13.5px">Issued gear by diver (size &amp; serial), turn-ins, pre-dive and monthly checks, regulator / full-face mask / drysuit service dates, and the dive log.</p></div>`; };
+BIND.home = () => { $$('[data-f]').forEach(b=>b.onclick=()=>{ S.cf=b.dataset.f; go('cyls'); }); $$('[data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav)); bindCyl(); };
+
+VIEWS.cyls = () => { const q=S.q.trim().toLowerCase();
+  const F={All:()=>true, C80:c=>c.type!=='Pony', Pony:c=>c.type==='Pony', Due:c=>['soon','over'].includes(cylState(c).st), Out:c=>c.status!=='In Service'};
+  const list=S.cyls.filter(F[S.cf]||F.All).filter(c=>!q||(c.label+' '+c.serial+' '+c.loc+' '+c.notes).toLowerCase().includes(q));
+  const lab={All:'All '+S.cyls.length, C80:'80 cu ft', Pony:'Pony 19', Due:'Due / overdue', Out:'Out of service'};
+  return `<h1>Cylinders</h1><p class="sub">Tap a cylinder to log a fill, inspection or hydro test. Visual every ${VISUAL_MONTHS} months · hydro every 5 years.</p>
+   <div class="chips">${Object.keys(F).map(k=>`<button class="chip ${S.cf===k?'on':''}" data-cf="${k}">${lab[k]}</button>`).join('')}</div>
+   <input class="search" id="cq" placeholder="Search name, serial, location" value="${esc(S.q)}" autocomplete="off">
+   <div id="clist">${list.map(cylCard).join('')||'<div class="empty">No cylinders match.</div>'}</div>`; };
+BIND.cyls = () => { $$('[data-cf]').forEach(b=>b.onclick=()=>{ S.cf=b.dataset.cf; render(); });
+  $('#cq').oninput=e=>{ S.q=e.target.value; const p=e.target.selectionStart; render(); const i=$('#cq'); i.focus(); try{ i.setSelectionRange(p,p); }catch(x){} }; bindCyl(); };
+
+VIEWS.one = () => { const c=cylById(S.sel); if(!c) return `<div class="empty">Cylinder not found.</div>`; const s=cylState(c), fb=fillBlock(c);
+  const hist=S.log.filter(l=>l.id===c.id);
+  const box=(t,d,last,extra)=>`<div class="${d.st}"><small>${t}</small><b>${d.next?nice(d.next):'—'}</b><em>${d.next?daysTxt(d.days):'No date on file'}</em><div class="muted" style="font-size:12px;margin-top:3px">Last: ${last?nice(pm(last)):'—'}${extra||''}</div></div>`;
+  return `<div class="row" style="gap:12px;align-items:center;margin-top:4px">${tank(c).replace('class="tank','style="width:26px;height:56px;flex:none" class="tank')}<div style="flex:1"><h1 style="margin:0">${esc(c.label)}</h1><span class="badge b-${s.st}">${esc(stLabel(c,s))}</span></div></div>
+   <div class="duebox">${box('Visual due',s.v,c.visual,c.insp?' · '+esc(c.insp):'')}${box('Hydro due',s.h,c.hydro)}</div>
+   ${fb?`<div class="warn over">⛔ ${esc(fb)}</div>`: s.v.st==='over'?`<div class="warn over">Visual inspection is out of date – get it inspected before filling.</div>` : s.st==='soon'?`<div class="warn soon">Coming due – plan the ${s.v.st==='soon'&&s.h.st==='soon'?'visual and hydro':s.v.st==='soon'?'visual inspection':'hydro test'}.</div>`:''}
+   <div class="btns noprint"><button class="btn dark" id="aFill">🫧 Log fill</button><button class="btn dark" id="aVis">🔍 Visual</button><button class="btn dark" id="aHyd">💧 Hydro test</button>
+    ${c.status==='In Service'?`<button class="btn" id="aOos">⛔ Out of service</button>`: c.status==='Out of Service'?`<button class="btn ok" id="aRis">✅ Back in service</button>`:`<button class="btn" disabled>Condemned</button>`}
+    <button class="btn" id="aNote">📝 Add note</button>${isAdmin()?`<button class="btn" id="aEdit">🛠 Edit details</button>`:`<button class="btn" id="aQr">🏷 QR label</button>`}</div>
+   <h2>Details</h2><div class="card kv"><span>Serial</span><b>${esc(c.serial||'—')}</b><span>Size</span><div>${esc(c.cap)} · ${esc(c.color)}</div><span>Make / model</span><div>${esc(c.mfr)} ${esc(c.model)}</div>
+    <span>DOT spec</span><div>${esc(c.spec)}</div><span>Service PSI</span><div>${esc(c.psi)}</div><span>Inspector</span><div>${esc(c.insp||'—')}${c.inspNo?' #'+esc(c.inspNo):''}</div>
+    <span>Location</span><div>${esc(c.loc||'—')}</div>${c.notes?`<span>Notes</span><div>${esc(c.notes)}</div>`:''}<span>Updated</span><div class="muted">${c.updated?new Date(c.updated).toLocaleDateString('en-US'):'—'} ${esc(c.updatedBy||'')}</div></div>
+   <h2>History</h2><div class="card" style="padding:4px 14px">${hist.length? hist.map(l=>logLine(l,false)).join('') : '<div class="empty">Nothing logged yet.</div>'}</div>`; };
+BIND.one = () => { const c=cylById(S.sel); if(!c) return;
+  $('#aFill').onclick=()=>logSheet(c,'FILL'); $('#aVis').onclick=()=>logSheet(c,'VISUAL'); $('#aHyd').onclick=()=>logSheet(c,'HYDRO'); $('#aNote').onclick=()=>logSheet(c,'NOTE');
+  $('#aOos')&&($('#aOos').onclick=()=>logSheet(c,'OOS')); $('#aRis')&&($('#aRis').onclick=()=>logSheet(c,'RIS'));
+  $('#aEdit')&&($('#aEdit').onclick=()=>editCyl(c)); $('#aQr')&&($('#aQr').onclick=()=>{ S.labelOnly=c.id; go('labels'); }); };
+
+/* month + year pickers (work on every phone and computer) */
+function monthPick(idp, val){ const v=pm(val)||thisMonth(), y0=thisMonth().y;
+  return `<div class="row"><select class="in" id="${idp}M">${MON.map((m,i)=>`<option value="${i+1}" ${v.m===i+1?'selected':''}>${m}</option>`).join('')}</select>
+    <select class="in" id="${idp}Y">${Array.from({length:12},(_,i)=>y0-i).map(y=>`<option ${v.y===y?'selected':''}>${y}</option>`).join('')}</select></div>`; }
+const monthVal = idp => fm({m:+$('#'+idp+'M').value, y:+$('#'+idp+'Y').value});
+
+function logSheet(c, action){
+  if(!S.me){ signIn(()=>logSheet(c,action)); return; }
+  const s=cylState(c), st={result:'Pass'};
+  if(action==='FILL'){ const b=fillBlock(c); if(b){ openSheet(`<h3>Can't fill ${esc(c.label)}</h3><div class="warn over">⛔ ${esc(b)}</div><button class="btn block" onclick="closeSheet()">OK</button>`); return; } }
+  const passfail = `<label class="f">Result</label><div class="seg"><button class="chip pass on" data-res="Pass">✓ Pass</button><button class="chip fail" data-res="Fail">✗ Fail</button></div>`;
+  const body = {
+    FILL: `<p class="sub">Fill ${esc(c.label)} (S/N ${esc(c.serial)}). Service pressure ${esc(c.psi)} psi.</p>${s.v.st==='over'?`<div class="warn over">Visual inspection is out of date (due ${nice(s.v.next)}). Don't fill until it's inspected.</div>`:''}
+      <label class="f">Fill pressure (psi) – optional</label><input class="in" id="lPsi" inputmode="numeric" placeholder="${esc(c.psi)}"><label class="f">Notes – optional</label><textarea class="in" id="lNotes" placeholder="e.g. Filled at Station 1 compressor"></textarea>`,
+    VISUAL: `<p class="sub">Enter what's on the new visual inspection tag.</p><label class="f">Month inspected</label>${monthPick('lD')}
+      <label class="f">Inspector</label><input class="in" id="lBy" value="${esc(c.insp||'')}" placeholder="Name"><label class="f">Inspector # – optional</label><input class="in" id="lByNo" value="${esc(c.inspNo||'')}" inputmode="numeric">
+      ${passfail}<label class="f">Notes <span id="lNoteReq"></span></label><textarea class="in" id="lNotes" placeholder="Anything found"></textarea><p class="muted" style="font-size:12.5px">Fail takes the cylinder out of service.</p>`,
+    HYDRO: `<p class="sub">Enter the hydro test from the new stamp / test report.</p><label class="f">Month tested</label>${monthPick('lD')}
+      <label class="f">Test facility / RIN – optional</label><input class="in" id="lBy" placeholder="e.g. shop name or RIN">
+      ${passfail}<label class="f">Notes <span id="lNoteReq"></span></label><textarea class="in" id="lNotes"></textarea><p class="muted" style="font-size:12.5px">Fail marks the cylinder condemned.</p>`,
+    OOS: `<p class="sub">Take ${esc(c.label)} out of service. It will show grey and can't be logged as filled.</p><label class="f">Why?</label><textarea class="in" id="lNotes" placeholder="e.g. valve leaking, dent, failed visual"></textarea>`,
+    RIS: `<p class="sub">Put ${esc(c.label)} back in service.</p><label class="f">Notes – optional</label><textarea class="in" id="lNotes" placeholder="e.g. valve rebuilt, re-inspected"></textarea>`,
+    NOTE: `<label class="f">Note</label><textarea class="in" id="lNotes" placeholder="Anything worth recording about this cylinder"></textarea>`
+  }[action];
+  openSheet(`<h3>${ACT_IC[action]} ${ACT[action]} – ${esc(c.label)}</h3>${body}<div style="height:14px"></div><button class="btn primary block" id="lGo">Save</button>`, ()=>{
+    $$('[data-res]').forEach(b=>b.onclick=()=>{ st.result=b.dataset.res; $$('[data-res]').forEach(x=>x.classList.toggle('on',x===b)); $('#lNoteReq').textContent=st.result==='Fail'?'(required – why it failed)':''; });
+    $('#lGo').onclick=async()=>{ const e={action, id:c.id, notes:$('#lNotes')?$('#lNotes').value:''};
+      if(action==='FILL'){ const p=$('#lPsi').value.trim(); if(p&&!/^\d{3,4}$/.test(p)){ toast('PSI: numbers only'); return; } e.psi=p; }
+      if(action==='VISUAL'||action==='HYDRO'){ e.date=monthVal('lD'); e.by=$('#lBy').value; e.byNo=$('#lByNo')?$('#lByNo').value:''; e.result=st.result; }
+      const btn=$('#lGo'); btn.disabled=true; btn.textContent='Saving…';
+      if(await send(e)){ closeSheet(); toast(ACT[action]+' saved – '+c.label); render(); } else { btn.disabled=false; btn.textContent='Save'; } };
+  });
+}
+
+VIEWS.due = () => { const ev=dueEvents(), horizon=today().getTime()+366*864e5; const show=ev.filter(e=>endOf(e.d.next).getTime()<=horizon);
+  const oos=S.cyls.filter(c=>c.status!=='In Service'); const g={};
+  show.forEach(e=>{ const k=e.d.st==='over'?'Overdue':nice(e.d.next); (g[k]=g[k]||[]).push(e); });
+  return `<h1>Due list</h1><p class="sub">Visual inspections and hydro tests due in the next 12 months. Due dates run to the end of the month shown.</p>
+   ${Object.keys(g).length? Object.entries(g).map(([k,es])=>`<div class="monthhd" ${k==='Overdue'?'style="color:var(--over)"':''}>${k} · ${es.length}</div><div class="card" style="padding:4px 14px">${es.map(e=>`<div class="tl" style="align-items:center"><div style="flex:1"><a href="#" data-cyl="${esc(e.c.id)}"><b>${esc(e.c.label)}</b></a> <span class="muted">S/N ${esc(e.c.serial)}</span></div><span class="due ${e.d.st}">${e.k}</span></div>`).join('')}</div>`).join('')
+     : '<div class="card">Nothing due in the next 12 months.</div>'}
+   ${oos.length?`<div class="monthhd" style="color:var(--oos)">Out of service · ${oos.length}</div><div class="card" style="padding:4px 14px">${oos.map(c=>`<div class="tl"><a href="#" data-cyl="${esc(c.id)}"><b>${esc(c.label)}</b></a>&nbsp;– ${esc(c.status)}</div>`).join('')}</div>`:''}`; };
+BIND.due = () => bindCyl();
+
+VIEWS.log = () => { const q=S.lq.trim().toLowerCase(); const list=S.log.filter(l=>!q||[l.cyl,l.serial,ACT[l.action],l.name,l.notes,l.by].join(' ').toLowerCase().includes(q));
+  return `<h1>Activity log</h1><p class="sub">Every fill, inspection, hydro test and status change. The Google Sheet's Log tab is the permanent record.</p>
+   <input class="search" id="lq" placeholder="Search cylinder, name, action" value="${esc(S.lq)}" autocomplete="off">
+   <div class="card" style="padding:4px 14px">${list.slice(0,300).map(l=>logLine(l,true)).join('')||'<div class="empty">Nothing logged yet.</div>'}</div>`; };
+BIND.log = () => { $('#lq').oninput=e=>{ S.lq=e.target.value; const p=e.target.selectionStart; render(); const i=$('#lq'); i.focus(); try{ i.setSelectionRange(p,p); }catch(x){} }; bindCyl(); };
+
+/* printable cylinder log – same layout as the SFR OSHA cylinder logs, with next-due dates */
+VIEWS.print = () => { const groups=[['80 CU FT SCUBA CYLINDER',S.cyls.filter(c=>c.type!=='Pony')],['19 CU FT PONY CYLINDER',S.cyls.filter(c=>c.type==='Pony')]].filter(g=>g[1].length);
+  const d=today().toLocaleDateString('en-US');
+  const tbl=cs=>`<div class="tblwrap"><table class="osha"><tr><th>ID</th><th>Color</th><th>Cap.</th><th>Mfr.</th><th>Model</th><th>DOT Spec</th><th>PSI</th><th>Serial No.</th><th>Hydro / Test</th><th>Next Hydro</th><th>Visual</th><th>Next Visual</th><th>Inspector</th><th>Status / Notes</th></tr>
+    ${cs.map(c=>{ const s=cylState(c); return `<tr><td><b>${esc(c.label)}</b></td><td>${esc(c.color)}</td><td>${esc(c.cap)}</td><td>${esc(c.mfr)}</td><td>${esc(c.model)}</td><td>${esc(c.spec)}</td><td>${esc(c.psi)}</td><td>${esc(c.serial)}</td><td>${esc(c.hydro)}</td><td class="${s.h.st==='ok'?'':s.h.st}">${fm(s.h.next)}</td><td>${esc(c.visual)}</td><td class="${s.v.st==='ok'?'':s.v.st}">${fm(s.v.next)}</td><td>${esc(c.insp)}${c.inspNo?' / '+esc(c.inspNo):''}</td><td>${esc(c.status)}${c.notes?' – '+esc(c.notes):''}</td></tr>`; }).join('')}</table></div>`;
+  return `<div class="noprint"><h1>Cylinder log</h1><p class="sub">Same layout as the SFR OSHA cylinder logs, built from the current records. Print or save as PDF.</p><button class="btn primary block" id="pGo">🖨 Print / save as PDF</button></div>
+   ${groups.map(([t,cs])=>`<div class="card"><div class="osha-h"><img src="${PATCH}" alt=""><div><b>Summerville Fire &amp; Rescue – Dive Team</b><b style="font-size:16px">${t} INSPECTION &amp; HYDROSTATIC REQUALIFICATION LOG</b><div class="muted" style="font-size:12px">Record date ${d}. Hydro every 5 years (DOT-3AL); visual every ${VISUAL_MONTHS} months.</div></div></div>${tbl(cs)}</div>`).join('')}
+   <div class="card" style="font-size:12px"><b>OSHA references:</b> 29 CFR 1910.430(a)(2) requires equipment modifications, repairs, tests, calibrations and maintenance services to be recorded with the date, nature of work, and name/initials of the person performing the work. 29 CFR 1910.430(e)(1) requires compressed gas cylinders to be designed, constructed and maintained in accordance with 29 CFR 1910.101.
+   <div class="signline"><div>Prepared / reviewed by</div><div style="flex:.5">Date</div></div></div>`; };
+BIND.print = () => { $('#pGo').onclick=()=>window.print(); };
+
+/* QR labels: each opens that cylinder in the app */
+function qrImg(text){ try{ const q=qrcode(0,'M'); q.addData(text); q.make(); return q.createDataURL(6,2); }catch(e){ return ''; } }
+const cylLink = c => (SANDBOX? SANDBOX_URL : LIVE_URL)+'?c='+encodeURIComponent(c.id);
+VIEWS.labels = () => { const cs=S.labelOnly? S.cyls.filter(c=>c.id===S.labelOnly) : S.cyls;
+  return `<div class="noprint"><h1>Cylinder QR labels</h1><p class="sub">Scan a label with the phone camera to open that cylinder in the app. Print on sticker paper and seal with clear tape or laminate before it goes near water.</p>
+   ${S.labelOnly?`<button class="btn block" id="lbAll" style="margin-bottom:8px">Show labels for all ${S.cyls.length} cylinders</button>`:''}<button class="btn primary block" id="lbGo">🖨 Print labels</button><div style="height:10px"></div></div>
+   <div class="labels">${cs.map(c=>`<div class="lbl"><img class="q" src="${qrImg(cylLink(c))}" alt="QR for ${esc(c.label)}"><div><img class="p" src="${PATCH}" alt=""><b>${esc(c.label)}</b><span>${esc(c.cap)}</span><span>S/N ${esc(c.serial)}</span></div></div>`).join('')}</div>`; };
+BIND.labels = () => { $('#lbGo').onclick=()=>window.print(); $('#lbAll')&&($('#lbAll').onclick=()=>{ S.labelOnly=null; render(); }); };
+
+VIEWS.share = () => { const u=SANDBOX? SANDBOX_URL : LIVE_URL;
+  return `<h1>Share the app</h1><p class="sub">Have a team member scan this with their phone camera.</p><div class="card qrbox"><img src="${qrImg(u)}" alt="QR code for the app"><div style="font-weight:800;margin-top:8px;overflow-wrap:anywhere">${esc(u)}</div>
+   <ol style="text-align:left;line-height:1.6;margin:10px 0 0 18px;padding:0"><li>Open the link in Safari (iPhone) or Chrome (Android).</li><li>Share ▸ <b>Add to Home Screen</b>.</li><li>Tap your name the first time.</li></ol></div>
+   ${SANDBOX?'':`<p class="muted" style="font-size:13px">Practice copy (never touches real records): ${esc(SANDBOX_URL)}</p>`}`; };
+
+VIEWS.admin = () => { if(!isAdmin()) return `<h1>Admin</h1><p class="sub">Add, edit or remove cylinders. Admins and PINs are set in the Google Sheet's Admins tab.</p>
+   <div class="card"><label class="f">Admin name</label><div><b>${esc(S.me.name)}</b></div><label class="f">PIN</label><input class="in" id="admPin" type="password" inputmode="numeric" autocomplete="off"><div style="height:12px"></div><button class="btn dark block" id="admGo">Unlock</button>
+   ${!LIVE?'<p class="muted" style="font-size:12.5px">Practice copy: sign in as Chris Savage, PIN 0000.</p>':''}</div>`;
+  return `<h1>Admin</h1><p class="sub">Tap a cylinder to edit it. Changes are logged as “Admin change”.</p><button class="btn primary block" id="admAdd">＋ Add a cylinder</button><div style="height:10px"></div>
+   ${S.cyls.map(c=>`<button class="card navcard" data-ed="${esc(c.id)}" style="padding:10px 14px"><b>${esc(c.label)}</b> <span class="muted">· ${esc(c.id)} · S/N ${esc(c.serial)}</span></button>`).join('')}
+   <button class="btn block" id="admLock" style="margin-top:10px">Lock admin</button>`; };
+BIND.admin = () => { if(!isAdmin()){ $('#admGo').onclick=async()=>{ const a={name:S.me.name, pin:$('#admPin').value.trim()};
+    try{ await api.adminLogin(a); S.adm={n:a.name, pin:a.pin, ok:true}; try{ sessionStorage.setItem('sfrdive_adm', JSON.stringify({n:a.name,p:a.pin})); }catch(e){} toast('Admin unlocked'); render(); }catch(err){ toast(err.message); } }; return; }
+  $('#admAdd').onclick=()=>editCyl(null); $$('[data-ed]').forEach(b=>b.onclick=()=>editCyl(cylById(b.dataset.ed)));
+  $('#admLock').onclick=()=>{ S.adm={}; try{ sessionStorage.removeItem('sfrdive_adm'); }catch(e){} render(); }; };
+function editCyl(c){ const n=!c, x=c||{type:'Primary',color:'Yellow',cap:'80 cu ft',mfr:'Catalina',model:'S80',spec:'DOT-3AL 3000',psi:3000,status:'In Service'};
+  const fld=(f,ph,extra)=>`<label class="f">${CYL_NAMES[f]}</label><input class="in" data-k="${f}" value="${esc(x[f]??'')}" placeholder="${esc(ph||'')}" ${extra||''}>`;
+  openSheet(`<h3>${n?'Add cylinder':'Edit '+esc(c.label)}</h3>${fld('id','e.g. 80-7',n?'':'readonly')}${fld('label','e.g. 80 #7')}
+    <label class="f">Type</label><select class="in" data-k="type">${['Primary','Pony'].map(t=>`<option ${x.type===t?'selected':''}>${t}</option>`).join('')}</select>
+    ${fld('color')}${fld('cap')}${fld('mfr')}${fld('model')}${fld('spec')}${fld('psi','',`inputmode="numeric"`)}${fld('serial')}${fld('hydro','MM/YYYY')}${fld('visual','MM/YYYY')}${fld('insp')}${fld('inspNo')}
+    <label class="f">Status</label><select class="in" data-k="status">${STATUSES.map(t=>`<option ${x.status===t?'selected':''}>${t}</option>`).join('')}</select>${fld('loc','e.g. Dive trailer, Rack A')}${fld('notes')}
+    <div style="height:14px"></div><button class="btn primary block" id="eSave">Save</button>${n?'':'<button class="btn danger block" id="eDel" style="margin-top:8px">Remove from list</button>'}`, ()=>{
+    $('#eSave').onclick=async()=>{ const o={origId:n?'':c.id}; $$('[data-k]').forEach(i=>o[i.dataset.k]=i.value);
+      try{ const d=await api.saveCyl({name:S.adm.n,pin:S.adm.pin}, o); S.cyls=d.cyls; S.log=d.log; closeSheet(); toast('Saved'); render(); }catch(err){ toast(err.message); } };
+    $('#eDel')&&($('#eDel').onclick=async()=>{ if(!$('#eDel').dataset.sure){ $('#eDel').dataset.sure='1'; $('#eDel').textContent='Tap again to remove '+c.label; return; }
+      try{ const d=await api.deleteCyl({name:S.adm.n,pin:S.adm.pin}, c.id); S.cyls=d.cyls; S.log=d.log; closeSheet(); toast('Removed'); go('cyls'); }catch(err){ toast(err.message); } });
+  }); }
+
+function render(){
+  const v=$('#view'), r=S.route;
+  $('#sbbar').innerHTML = SANDBOX? '<div class="sbbar">SANDBOX – practice only. Nothing here touches the real records.</div>' : (!LIVE? '<div class="sbbar">Preview – not connected to the Google Sheet yet. Practice data only.</div>' : '');
+  $('#backBtn').hidden = !S.me || r==='home';
+  if(!S.me){ v.innerHTML=`<div class="hero"><img src="${PATCH}" alt="Dive Team patch"><h1>DIVE TEAM</h1><p class="sub">Summerville Fire &amp; Rescue · Special Operations</p></div>
+    <div class="card" style="text-align:center;padding:22px 16px;max-width:440px;margin:0 auto"><h3 style="margin:0 0 6px">Sign in</h3><p class="muted" style="margin:0 0 16px">Tap your name to use the Dive Team gear app. Everything you log is saved under your name.</p>
+    <button class="btn primary block" id="soIn" style="font-size:17px;padding:14px">Sign in</button></div>`;
+    $('#soIn').onclick=()=>signIn(()=>render()); return; }
+  if(r==='admin'&&!S.me) S.route='home';
+  v.innerHTML=(VIEWS[r]||VIEWS.home)(); (BIND[r]||(()=>{}))();
+  $$('a[data-cyl]').forEach(a=>a.addEventListener('click',e=>e.preventDefault()));
+}
+
+/* open a cylinder straight from its QR label: ?c=80-1 */
+(function(){ const m=/[?&]c=([^&]+)/.exec(location.search); if(m){ const id=decodeURIComponent(m[1]); S.route='one'; S.sel=id; try{ history.replaceState({r:'one',sel:id,i:0},''); }catch(e){} } })();
+render(); load();
+setInterval(()=>{ if(LIVE && !document.hidden && !$('#sheet').classList.contains('open')) load(true); }, 90e3);
+</script>
+</body>
+</html>

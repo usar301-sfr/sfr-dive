@@ -1,0 +1,51 @@
+# SFR Dive Team Gear App – notes for Claude
+
+Gear app for the **Summerville Fire & Rescue Dive Team** (Special Operations). Owner: Specialized Chief Chris Savage. Admins and PINs live only in the Google Sheet's Admins tab – never read, print or commit them.
+
+- Live: https://usar301-sfr.github.io/sfr-dive/ · Sandbox (practice, never touches the Sheet): https://usar301-sfr.github.io/sfr-dive/sandbox/
+- **This repo is public.** Nothing private goes here: no PINs, no cylinder serial numbers or inspector numbers in seed data (the sandbox uses `DEMO-…` serials; real records are imported into the Sheet from a CSV kept outside the repo).
+- Built as a **separate, lean app** modeled on the USAR 301 Logistics app (repo `usar301-sfr/usar301`): same look, roster sign-in, Apps Script + Sheet backend, sandbox/ copy, auto-update and QR sharing. Decided 12/1/2026: separate app (not a shared code base) in its own repo.
+
+## Layout
+| Path | What |
+|---|---|
+| `index.html`, `sandbox/` | **Published builds** – do not edit by hand |
+| `config.js` | `window.SFRDIVE_API = '<Apps Script /exec URL>'` – empty = Preview mode (practice data) |
+| `manifest.webmanifest`, icons | Home-screen install. Icons are made from `src/app/DiveTeamPatch.svg` |
+| `src/app/Index.template.html` | **App source** – all HTML/CSS/JS in one file |
+| `src/app/Code.template.gs` | **Backend source**. `build.py` copies the `/*<SHARED>*/ … /*</SHARED>*/` blocks from the page into it so page and server follow the same rules |
+| `src/app/Code.gs` | Built backend – this is what gets pasted into Apps Script |
+| `src/app/build.py` | Builds `Index.html` (local preview), `github/index.html`, `github/sandbox/`, `Code.gs` |
+| `src/app/seed.json`, `crew.json` | Practice cylinders (sandbox/preview) and the sign-in roster (copied from USAR 301) |
+| `src/app/patch_b64.txt`, `favicon_b64.txt`, `DiveTeamPatch.svg` | Dive Team patch artwork (SVG is the master; the frog is an embedded 1230×2724 PNG) |
+| `src/app/qrcode.js` | qrcode-generator 1.4.4 (MIT, Kazuhiko Arase) – QR labels and Share screen |
+| `src/app/tests/test_cyl.py` | Playwright phone-screen walk-through |
+| `src/app/tests/gs/gs_mock.js` | Node stand-in for Google Sheets that exercises `Code.gs` |
+| `src/app/DEPLOY.md` | First-time Google setup for the Chief |
+
+## Build, test, publish
+```bash
+cd src/app
+python3 build.py
+python3 tests/test_cyl.py        # prints "errors: []" when clean (uses /usr/bin/google-chrome)
+node tests/gs/gs_mock.js         # backend checks
+cp github/index.html ../../index.html && cp github/sandbox/* ../../sandbox/   # commit src + built files together
+```
+
+## Backend changes
+Claude cannot deploy Apps Script. After changing `Code.template.gs` or a SHARED block, rebuild and send `src/app/Code.gs` to the Chief with: **paste into Apps Script ▸ Deploy ▸ Manage deployments ▸ ✏️ ▸ New version** (never "New deployment" – that changes the URL). Bump `API_VERSION` when the page needs a new server function; only functions in `API_FNS` are callable.
+
+## Data (Sheet tabs: Cylinders, Log, Crew, Admins)
+- Cylinders columns A–S = `CYL_FIELDS` order + Last Updated, Updated By. Columns T–U are header-row ARRAYFORMULAs (Next Hydro, Next Visual). K, L, N are plain-text format.
+- Dates are **MM/YYYY** strings (like the cylinder tags). `monthText_()` turns a Sheet-converted Date back into MM/YYYY.
+- Due rules: hydro every 60 months (DOT-3AL), visual every 12 months (industry/team practice, not DOT); due at the **end** of that month; "due soon" = within 60 days.
+- Log actions: FILL, VISUAL, HYDRO, OOS (out of service), RIS (back in service), NOTE, ADMIN. Rules live in `applyEntry()`:
+  - FILL blocked when status ≠ In Service, or hydro overdue/missing. Visual overdue = warning only (page).
+  - VISUAL pass sets Last Visual + inspector; fail needs a reason and sets Out of Service.
+  - HYDRO pass sets Last Hydro; fail needs a reason and sets **Condemned** (can't go back in service).
+  - RIS refused when Condemned or hydro overdue. Dates in the future are refused.
+- Admin (name + PIN, 5 wrong tries = 15-minute lock): add/edit/remove cylinders; each change logs an ADMIN row listing what changed. Practice PIN in sandbox/preview: Chris Savage / 0000.
+- QR labels open `LIVE_URL?c=<ID>` (sandbox: `sandbox/?c=<ID>`), so cylinder IDs must not change once labels are printed.
+
+## Roadmap (from the project brief)
+Next: issued gear by diver (size, serial), turn-ins / out-of-service gear, storage spots, pre-dive and monthly checks, regulator / full-face mask service and drysuit inspection due dates, simple dive log.

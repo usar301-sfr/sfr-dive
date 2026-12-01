@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#21409a">
+<title>SFR Dive Team</title>
+<link rel="icon" type="image/png" href="data:image/png;base64,__FAVICON__">
+<link rel="apple-touch-icon" href="data:image/png;base64,__FAVICON__">
+<meta name="apple-mobile-web-app-title" content="Dive Team">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --blue:#21409a; --blue2:#1a3480; --red:#ed1f24; --bg:#eceef1; --card:#fff; --ink:#18212b; --muted:#6a7482; --line:#dde1e6;
+  --ok:#2e7d32; --ok-bg:#e3f1e4; --soon:#8a5a00; --soon-bg:#fff2d6; --over:#b3261e; --over-bg:#fbe3e1; --oos:#4a525c; --oos-bg:#e4e7eb;
+  --head:'Barlow Condensed','Arial Narrow',sans-serif; --body:'Inter',system-ui,-apple-system,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;-webkit-text-size-adjust:100%}
+button,input,select,textarea{font:inherit;color:inherit}
+@media (pointer:coarse){input,select,textarea{font-size:16px!important}}
+header.top{position:sticky;top:0;z-index:20;background:var(--blue);color:#fff;display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px;border-bottom:3px solid var(--red)}
+.homebtn{display:flex;align-items:center;gap:9px;background:none;border:0;color:#fff;padding:2px 4px 2px 0;cursor:pointer}
+.homebtn img{height:38px;width:auto;display:block}
+.brand{font-family:var(--head);font-weight:700;font-size:22px;letter-spacing:.6px;white-space:nowrap}
+header.top .sp{flex:1}
+.iconbtn{width:40px;height:40px;flex-shrink:0;border-radius:10px;border:1px solid rgba(255,255,255,.4);background:transparent;color:#fff;display:grid;place-items:center;cursor:pointer}
+.iconbtn[hidden]{display:none}
+.pill{font-size:12px;font-weight:700;border-radius:999px;padding:4px 10px;white-space:nowrap}
+.pill.live{background:#d9f2dc;color:#1b5e20}.pill.saving{background:#fff1c2;color:#7a5600}.pill.off{background:#ffd9d6;color:#9b1c13}.pill.demo{background:#dfe7f5;color:#22406e}
+@media(max-width:400px){.brand{font-size:19px}.pill{padding:4px 7px;font-size:11px}.iconbtn{width:36px;height:36px}}
+.sbbar{background:#fff2d6;color:#6b4500;font-weight:700;font-size:13px;text-align:center;padding:7px 10px;border-bottom:1px solid #f0d49a}
+main{max-width:760px;margin:0 auto;padding:14px 12px 60px;position:relative}
+h1{font-family:var(--head);font-weight:700;font-size:27px;letter-spacing:.4px;margin:6px 0 2px;text-transform:uppercase}
+h2{font-family:var(--head);font-weight:700;font-size:19px;letter-spacing:.5px;margin:22px 0 8px;text-transform:uppercase;color:#3a4552}
+.sub{color:var(--muted);font-size:13.5px;margin:0 0 12px}
+.muted{color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:10px 0}
+.navcard{cursor:pointer;display:block;width:100%;text-align:left}
+.navcard h3{font-family:var(--head);font-size:21px;margin:0 0 3px;letter-spacing:.4px;text-transform:uppercase}
+.navcard p{margin:0;color:var(--muted);font-size:13.5px}
+.hero{text-align:center;margin:4px 0 12px}
+.hero img{height:150px;width:auto}
+.hero h1{font-size:40px;line-height:1;letter-spacing:2px;margin:8px 0 0;color:var(--blue)}
+.hero .sub{font-size:14px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;margin:6px 0 0;color:var(--red)}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;text-align:left;cursor:pointer}
+.tile b{display:block;font-family:var(--head);font-size:30px;line-height:1}
+.tile span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;font-weight:700}
+.tile.over{border-color:var(--over);background:var(--over-bg)}.tile.soon{border-color:#e8b04b;background:var(--soon-bg)}.tile.oos{border-color:#9aa3ad;background:var(--oos-bg)}
+@media(max-width:420px){.tiles{grid-template-columns:repeat(2,1fr)}}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:1px solid var(--line);background:#fff;border-radius:9px;padding:8px 12px;font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+.chip.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+.search{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px 12px;background:#fff;margin:6px 0}
+.badge{display:inline-block;font-size:12px;font-weight:800;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.b-ok{background:var(--ok-bg);color:var(--ok)}.b-soon{background:var(--soon-bg);color:var(--soon)}.b-over{background:var(--over-bg);color:var(--over)}
+.b-oos{background:var(--oos-bg);color:var(--oos)}.b-unk{background:#eceff2;color:#5b6470}
+.cyl{display:flex;gap:12px;align-items:stretch;background:#fff;border:1px solid var(--line);border-left:6px solid var(--ok);border-radius:11px;padding:11px 12px;margin:0 0 8px;cursor:pointer;width:100%;text-align:left}
+.cyl.soon{border-left-color:#e0a21b}.cyl.over{border-left-color:var(--over)}.cyl.oos{border-left-color:#7c858f;background:#f6f7f8}.cyl.unk{border-left-color:#aab2bb}
+.cyl .tank{flex:0 0 22px;border-radius:9px 9px 6px 6px;border:2px solid #222;position:relative;margin-top:6px}
+.cyl .tank:before{content:'';position:absolute;left:5px;right:5px;top:-7px;height:5px;background:#222;border-radius:2px}
+.tank.yel{background:#f5d000}.tank.blk{background:#2b2b2b}
+.cyl .mid{flex:1;min-width:0}
+.cyl .nm{font-family:var(--head);font-size:22px;font-weight:700;letter-spacing:.3px;line-height:1.05}
+.cyl .meta{font-size:12.5px;color:var(--muted);margin-top:2px}
+.cyl .dues{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
+.due{font-size:12.5px;font-weight:700;border-radius:7px;padding:3px 8px;background:#f1f3f5;color:#333}
+.due.soon{background:var(--soon-bg);color:var(--soon)}.due.over{background:var(--over-bg);color:var(--over)}
+.btn{border:0;border-radius:10px;padding:12px 16px;font-weight:700;cursor:pointer;background:#e7eaee}
+.btn.primary{background:var(--red);color:#fff}.btn.dark{background:var(--blue);color:#fff}.btn.danger{background:var(--over);color:#fff}.btn.ok{background:var(--ok);color:#fff}
+.btn.block{width:100%}.btn:disabled{opacity:.5}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.row{display:flex;gap:8px;align-items:center}
+label.f{display:block;font-size:12.5px;font-weight:700;color:#3a4552;margin:12px 0 4px;text-transform:uppercase;letter-spacing:.4px}
+input.in,textarea.in,select.in{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px 12px;background:#f6f7f9}
+textarea.in{min-height:70px;resize:vertical}
+.kv{display:grid;grid-template-columns:120px 1fr;gap:6px 10px;font-size:14.5px}.kv span{color:var(--muted);font-weight:600}
+.duebox{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.duebox>div{border-radius:10px;padding:10px 12px;background:var(--ok-bg)}
+.duebox>div.soon{background:var(--soon-bg)}.duebox>div.over{background:var(--over-bg)}.duebox>div.none{background:#eceff2}
+.duebox small{display:block;font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:#3a4552}
+.duebox b{display:block;font-family:var(--head);font-size:26px;line-height:1.1}
+.duebox em{font-style:normal;font-size:12.5px;font-weight:700}
+.warn{border-radius:10px;padding:10px 12px;margin:10px 0;font-weight:700;font-size:14px;line-height:1.35}
+.warn.over{background:var(--over-bg);color:var(--over);border:1px solid #f0b4ae}.warn.soon{background:var(--soon-bg);color:var(--soon);border:1px solid #efd08f}
+.tl{display:flex;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.35}
+.tl:first-child{border-top:0}
+.tlt{flex:0 0 74px;color:var(--muted);font-weight:700;font-size:12.5px;padding-top:1px}
+.tl b.a{font-weight:800}
+.monthhd{font-family:var(--head);text-transform:uppercase;letter-spacing:.4px;font-size:17px;color:var(--blue);margin:16px 0 6px}
+.empty{color:var(--muted);text-align:center;padding:20px}
+.drawer-bg,.sheet-bg{position:fixed;inset:0;background:rgba(10,16,22,.45);z-index:40;display:none}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(320px,86vw);background:#fff;z-index:41;transform:translateX(100%);transition:transform .2s;overflow:auto}
+.drawer.open{transform:none}
+.drawer .mhead{background:var(--blue);color:#fff;padding:max(18px,env(safe-area-inset-top)) 16px 16px;border-bottom:3px solid var(--red)}
+.drawer .mhead b{display:block;font-size:16px}.drawer .mhead div{font-size:12.5px;color:#c8d3ee}
+.drawer a{display:flex;gap:12px;align-items:center;padding:11px 16px;color:var(--ink);text-decoration:none;font-size:15.5px;cursor:pointer;border-left:3px solid transparent}
+.drawer a.on{border-left-color:var(--red);background:#f4f6f8;font-weight:700}
+.drawer .mic{width:24px;text-align:center}
+.drawer h4{font-family:var(--head);font-size:12px;letter-spacing:1px;color:var(--muted);margin:16px 16px 2px;text-transform:uppercase}
+.drawer .mfoot{margin:22px 16px 26px;font-size:11.5px;color:var(--muted)}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:41;background:#fff;border-radius:16px 16px 0 0;max-height:92vh;overflow:auto;padding:16px 16px calc(24px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .22s;max-width:760px;margin:0 auto}
+.sheet.open{transform:none}
+.sheet:not(.open){visibility:hidden;transition:transform .22s,visibility 0s .22s}
+.sheet h3{font-family:var(--head);font-size:24px;margin:0 0 4px;text-transform:uppercase;letter-spacing:.4px;padding-right:52px}
+.sheet-x{position:absolute;right:12px;top:10px;width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:#f3f5f7;font-size:26px;line-height:1;cursor:pointer;padding:0}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#18212b;color:#fff;padding:11px 16px;border-radius:10px;z-index:60;display:none;font-weight:600;max-width:90vw;text-align:center}
+.crewlist{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.crewunit{font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;padding:8px 12px 4px;background:#f6f7f9}
+.crewbtn{display:flex;justify-content:space-between;align-items:center;width:100%;border:0;border-top:1px solid var(--line);background:#fff;padding:11px 12px;text-align:left;cursor:pointer;font-weight:600}
+.crewbtn .pos{font-size:12px;color:var(--muted)}
+.seg{display:flex;gap:6px}.seg .chip{flex:1;text-align:center}
+.seg .chip.pass.on{background:var(--ok);border-color:var(--ok)}.seg .chip.fail.on{background:var(--over);border-color:var(--over)}
+.wm{position:absolute;left:50%;top:330px;width:min(70vw,300px);transform:translateX(-50%);opacity:.06;pointer-events:none;z-index:0}
+.soonlist .tl{align-items:center}
+.qrbox{text-align:center}.qrbox img{width:min(80vw,320px);image-rendering:pixelated}
+/* printed cylinder log (OSHA record) and QR labels */
+.printonly{display:none}
+table.osha{width:100%;border-collapse:collapse;font-size:12px;background:#fff}
+table.osha th,table.osha td{border:1px solid #9aa3ad;padding:5px 6px;text-align:left;vertical-align:top}
+table.osha td{white-space:nowrap}table.osha td:last-child{white-space:normal}
+table.osha th{background:#21409a;color:#fff;font-size:11px;text-transform:uppercase;letter-spacing:.3px}
+table.osha td.over{background:#fbe3e1;font-weight:700}table.osha td.soon{background:#fff2d6;font-weight:700}
+.tblwrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.osha-h{display:flex;align-items:center;gap:12px;margin:10px 0}.osha-h img{height:70px}
+.osha-h b{font-family:var(--head);font-size:20px;letter-spacing:.4px;text-transform:uppercase;display:block}
+.signline{margin-top:24px;display:flex;gap:30px;font-size:13px}.signline div{flex:1;border-top:1px solid #333;padding-top:4px}
+.labels{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.lbl{background:#fff;border:1px dashed #9aa3ad;border-radius:8px;padding:8px;display:flex;gap:6px;align-items:center;break-inside:avoid}
+.lbl img.q{width:84px;height:84px;image-rendering:pixelated}
+.lbl img.p{height:44px}
+.lbl b{display:block;font-family:var(--head);font-size:18px;line-height:1;white-space:nowrap}
+.lbl span{font-size:10.5px;color:#333;display:block;margin-top:2px}
+@media(max-width:520px){.labels{grid-template-columns:repeat(2,1fr)}}
+@media print{
+  header.top,.drawer,.drawer-bg,.sheet,.sheet-bg,.toast,.noprint,.sbbar{display:none!important}
+  html,body{background:#fff}main{max-width:none;padding:0}.card{border:0;padding:0}
+  .printonly{display:block}.tblwrap{overflow:visible}table.osha{font-size:10px}
+  .labels{grid-template-columns:repeat(3,1fr)}
+  @page{margin:12mm}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <button id="backBtn" class="iconbtn" aria-label="Back" hidden>
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 4 6.5 10l6 6"/></svg>
+  </button>
+  <button id="homeBtn" class="homebtn" aria-label="Home – Dive Team overview">
+    <img alt="" src="data:image/webp;base64,__PATCH__"><span class="brand">DIVE TEAM</span>
+  </button>
+  <div class="sp"></div>
+  <span id="status" class="pill demo">Loading…</span>
+  <button class="iconbtn" id="refreshBtn" aria-label="Refresh now">
+    <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6"/><path d="M16.5 3.5v3.5H13"/></svg>
+  </button>
+  <button class="iconbtn" id="menuBtn" aria-label="Menu">
+    <svg width="20" height="20" viewBox="0 0 20 20"><path d="M3 5h14M3 10h14M3 15h14" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
+  </button>
+</header>
+<div id="sbbar"></div>
+<div class="drawer-bg" id="drawerBg"></div>
+<nav class="drawer" id="drawer"></nav>
+<main id="view"></main>
+<div class="sheet-bg" id="sheetBg"></div>
+<div class="sheet" id="sheet"></div>
+<div class="toast" id="toast"></div>
+
+__GH_HEAD__<script>
+/*__QRLIB__*/
+</script>
+<script>
+/* SFR Dive Team Gear app – cylinders first. Source: src/app/Index.template.html (built by build.py). */
+const SEED = __SEED__;
+const CREW_SEED = __CREW__;
+const PATCH = 'data:image/webp;base64,__PATCH__';
+const LIVE_URL = 'https://usar301-sfr.github.io/sfr-dive/';
+const SANDBOX_URL = LIVE_URL + 'sandbox/';
+/* ---------- storage helpers ---------- */
+const mem = {};
+function sget(k){ try{ const v=localStorage.getItem(k); return v===null? (mem[k]??null) : v; }catch(e){ return mem[k]??null; } }
+function sset(k,v){ mem[k]=v; try{ localStorage.setItem(k,v); }catch(e){} }
+
+/*<SHARED>*/
+const HYDRO_MONTHS = 60;   // DOT-3AL: hydrostatic requalification every 5 years
+const VISUAL_MONTHS = 12;  // visual inspection every 12 months (dive-industry / team practice)
+const SOON_DAYS = 60;      // "due soon" window
+const STATUSES = ['In Service', 'Out of Service', 'Condemned'];
+const ACT = {FILL:'Filled', VISUAL:'Visual inspection', HYDRO:'Hydro test', OOS:'Out of service', RIS:'Back in service', NOTE:'Note', ADMIN:'Admin change'};
+const ACT_IC = {FILL:'🫧', VISUAL:'🔍', HYDRO:'💧', OOS:'⛔', RIS:'✅', NOTE:'📝', ADMIN:'🛠'};
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+/* ---------- month math: dates are kept as "MM/YYYY" like the tags on the cylinders ---------- */
+function pm(s){ const m=/^\s*(\d{1,2})\/(\d{4})\s*$/.exec(String(s||'')); if(!m) return null; const o={m:+m[1], y:+m[2]}; return o.m>=1&&o.m<=12? o : null; }
+const fm = o => o? String(o.m).padStart(2,'0')+'/'+o.y : '';
+const nice = o => o? MON[o.m-1]+' '+o.y : '—';
+function addM(o,n){ const t=o.y*12+(o.m-1)+n; return {y:Math.floor(t/12), m:t%12+1}; }
+const endOf = o => new Date(o.y, o.m, 0, 23, 59, 59);            // last day of that month
+function today(){ return (typeof S!=='undefined'&&S.now)? new Date(S.now) : new Date(); }
+function thisMonth(){ const d=today(); return {m:d.getMonth()+1, y:d.getFullYear()}; }
+/* due date = end of the month, N months after the last test */
+function due(last, months){ const p=pm(last); if(!p) return {st:'none', next:null, days:null};
+  const next=addM(p,months), days=Math.ceil((endOf(next)-today())/864e5);
+  return {next, days, st: days<0? 'over' : days<=SOON_DAYS? 'soon' : 'ok'}; }
+function cylState(c){ const h=due(c.hydro,HYDRO_MONTHS), v=due(c.visual,VISUAL_MONTHS);
+  const st = c.status!=='In Service'? 'oos' : (h.st==='over'||v.st==='over')? 'over' : (h.st==='soon'||v.st==='soon')? 'soon' : (h.st==='none'||v.st==='none')? 'unk' : 'ok';
+  return {h, v, st}; }
+const ST_LABEL = {ok:'Current', soon:'Due soon', over:'Overdue', oos:'Out of service', unk:'Dates missing'};
+function stLabel(c,s){ return s.st==='oos'? c.status : ST_LABEL[s.st]; }
+function daysTxt(d){ if(d==null) return ''; if(d<0) return Math.abs(d)+' day'+(Math.abs(d)===1?'':'s')+' overdue'; if(d===0) return 'due today'; if(d<=62) return d+' day'+(d===1?'':'s')+' left'; const m=Math.round(d/30.4); return 'in '+m+' months'; }
+/* fill rules: no fill when out of service or hydro out of date (DOT); visual out of date = warning */
+function fillBlock(c){ if(c.status!=='In Service') return c.label+' is '+c.status.toLowerCase()+' – do not fill.'; const h=due(c.hydro,HYDRO_MONTHS);
+  if(h.st==='over') return 'Hydro test is out of date (was due '+nice(h.next)+') – do not fill until it passes a hydro test.'; if(h.st==='none') return 'No hydro date on file – check the cylinder before filling.'; return ''; }
+/*</SHARED>*/
+
+/* ---------- backend: Google Apps Script when deployed, practice data otherwise ---------- */
+const GAS = !!(window.google && google.script && google.script.run);
+const SANDBOX = /[?&]sandbox/i.test(location.search);
+const API_URL = SANDBOX? '' : String(window.SFRDIVE_API||'').trim();
+const LIVE = GAS || !!API_URL;
+function gas(fn, ...args){
+  if(GAS) return new Promise((res,rej)=>google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...args));
+  return fetch(API_URL,{method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({fn,args})})
+    .then(r=>{ if(!r.ok) throw new Error('Server error '+r.status); return r.json(); })
+    .then(j=>{ if(j&&j.error) throw new Error(j.error); return j? j.result : null; });
+}
+/*<SHARED>*/
+/* Shared rules for one log entry – same rules as logEntry() in Code.gs. Returns the log row; changes c in place. */
+function applyEntry(c, e, now){
+  const notes=String(e.notes||'').trim(), by=String(e.by||'').trim(), date=String(e.date||'').trim(), res=e.result==='Fail'?'Fail':'Pass';
+  const row={ts:now, action:e.action, id:c.id, cyl:c.label, serial:c.serial, result:'', date:'', by:'', name:e.name, unit:e.unit||'', notes};
+  const notFuture = ()=>{ const p=pm(date); if(!p) throw new Error('Pick the month and year it was done'); const t=thisMonth(); if(p.y*12+p.m > t.y*12+t.m) throw new Error('That date is in the future'); };
+  if(e.action==='FILL'){ const b=fillBlock(c); if(b) throw new Error(b); row.result=e.psi? String(e.psi)+' psi' : ''; }
+  else if(e.action==='VISUAL'){ notFuture(); if(!by) throw new Error('Enter the inspector'); row.result=res; row.date=date; row.by=by+(e.byNo?' #'+e.byNo:'');
+    if(res==='Pass'){ c.visual=date; c.insp=by; c.inspNo=String(e.byNo||'').trim(); } else { if(!notes) throw new Error('Say why it failed'); c.status='Out of Service'; } }
+  else if(e.action==='HYDRO'){ notFuture(); row.result=res; row.date=date; row.by=by;
+    if(res==='Pass') c.hydro=date; else { if(!notes) throw new Error('Say why it failed'); c.status='Condemned'; } }
+  else if(e.action==='OOS'){ if(!notes) throw new Error('Say why it is coming out of service'); if(c.status==='Condemned') throw new Error('Already condemned'); c.status='Out of Service'; }
+  else if(e.action==='RIS'){ if(c.status==='Condemned') throw new Error('A condemned cylinder can’t go back in service'); if(due(c.hydro,HYDRO_MONTHS).st==='over') throw new Error('Hydro test is out of date – it needs a passing hydro test first'); c.status='In Service'; }
+  else if(e.action==='NOTE'){ if(!notes) throw new Error('Type the note'); }
+  else throw new Error('Unknown action');
+  c.updated=now; c.updatedBy=e.name+(e.unit?' – '+e.unit:'');
+  return row;
+}
+/*</SHARED>*/
+const DEMO_KEY = 'sfrdive_demo_v1';
+const demo = {
+  load(){ const s=sget(DEMO_KEY); if(s){ try{ return JSON.parse(s); }catch(e){} }
+    return {cyls: SEED.map(c=>({...c, updated:'', updatedBy:'Setup'})), log:[]}; },
+  save(d){ sset(DEMO_KEY, JSON.stringify(d)); },
+  auth(a){ if(!a||String(a.name||'').toLowerCase()!=='chris savage'||String(a.pin)!=='0000') throw new Error('Wrong PIN, or not an admin'); return a.name; },
+  async getData(){ const d=this.load(); d.admins=['Chris Savage']; return d; },
+  async logEntry(e){ const d=this.load(); if(!e.name) throw new Error('Sign in first'); const c=d.cyls.find(x=>x.id===e.id); if(!c) throw new Error('Cylinder not found');
+    d.log.unshift(applyEntry(c, e, new Date().toISOString())); this.save(d); return this.getData(); },
+  async adminLogin(a){ this.auth(a); return true; },
+  async saveCyl(a, x){ const who=this.auth(a); const d=this.load(); const now=new Date().toISOString(); const clean=cleanCyl(x);
+    let c=d.cyls.find(y=>y.id===x.origId);
+    if(c){ const ch=diffCyl(c,clean); Object.assign(c,clean,{updated:now, updatedBy:who+' – Admin'}); d.log.unshift(adminRow(now,who,c,'Edited: '+(ch||'no changes'))); }
+    else { if(d.cyls.some(y=>y.id===clean.id)) throw new Error('That ID is already used'); c={...clean, updated:now, updatedBy:who+' – Admin'}; d.cyls.push(c); d.log.unshift(adminRow(now,who,c,'Added cylinder')); }
+    this.save(d); return this.getData(); },
+  async deleteCyl(a, id){ const who=this.auth(a); const d=this.load(); const k=d.cyls.findIndex(c=>c.id===id); if(k<0) throw new Error('Cylinder not found');
+    d.log.unshift(adminRow(new Date().toISOString(),who,d.cyls[k],'Removed from the list')); d.cyls.splice(k,1); this.save(d); return this.getData(); }
+};
+/*<SHARED>*/
+const CYL_FIELDS = ['id','label','type','color','cap','mfr','model','spec','psi','serial','hydro','visual','insp','inspNo','status','loc','notes'];
+const CYL_NAMES = {id:'ID',label:'Name',type:'Type',color:'Color',cap:'Capacity',mfr:'Mfr',model:'Model',spec:'DOT spec',psi:'Service PSI',serial:'Serial',hydro:'Last hydro',visual:'Last visual',insp:'Inspector',inspNo:'Inspector #',status:'Status',loc:'Location / assigned',notes:'Notes'};
+function cleanCyl(x){ const o={}; CYL_FIELDS.forEach(f=>o[f]=String(x[f]??'').trim()); o.psi=o.psi? Number(o.psi)||o.psi : '';
+  if(!o.id) throw new Error('ID is required'); if(!/^[A-Za-z0-9-]{1,12}$/.test(o.id)) throw new Error('ID: letters, numbers and dashes only (e.g. 80-7)');
+  if(!o.label) o.label=o.id; if(!STATUSES.includes(o.status)) o.status='In Service';
+  ['hydro','visual'].forEach(f=>{ if(o[f]&&!pm(o[f])) throw new Error(CYL_NAMES[f]+': use MM/YYYY'); if(o[f]) o[f]=fm(pm(o[f])); });
+  return o; }
+function diffCyl(a,b){ return CYL_FIELDS.filter(f=>String(a[f]??'')!==String(b[f]??'')).map(f=>CYL_NAMES[f]+' '+(a[f]||'—')+' → '+(b[f]||'—')).join('; '); }
+/*</SHARED>*/
+const adminRow = (ts,who,c,notes) => ({ts, action:'ADMIN', id:c.id, cyl:c.label, serial:c.serial, result:'', date:'', by:'', name:who, unit:'Admin', notes});
+const api = {
+  getData: () => LIVE? gas('getData') : demo.getData(),
+  logEntry: e => LIVE? gas('logEntry', e) : demo.logEntry(e),
+  adminLogin: a => LIVE? gas('adminLogin', a) : demo.adminLogin(a),
+  saveCyl: (a,x) => LIVE? gas('saveCyl', a, x) : demo.saveCyl(a,x),
+  deleteCyl: (a,id) => LIVE? gas('deleteCyl', a, id) : demo.deleteCyl(a,id)
+};
+
+/* ---------- state ---------- */
+const S = { cyls:[], log:[], admins:[], crew:CREW_SEED, route:'home', sel:null, cf:'All', q:'', lq:'', now:null,
+  me:(()=>{ try{ return JSON.parse(sget('sfrdive_me')||'null'); }catch(e){ return null; } })(),
+  adm:(()=>{ try{ const s=JSON.parse(sessionStorage.getItem('sfrdive_adm')||'null'); return s? {n:s.n, pin:s.p, ok:true} : {}; }catch(e){ return {}; } })() };
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(m){ const t=$('#toast'); t.textContent=m; t.style.display='block'; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display='none',2800); }
+function setStatus(cls, txt){ const p=$('#status'); p.className='pill '+cls; p.textContent=txt; }
+const cylById = id => S.cyls.find(c=>c.id===id);
+const isAdmin = () => !!(S.adm.ok && S.me && S.adm.n===S.me.name);
+
+/* ---------- load / save ---------- */
+async function load(quiet){
+  if(!quiet) setStatus(LIVE?'saving':'demo', 'Loading…');
+  try{ const d=await api.getData(); S.cyls=d.cyls||[]; S.log=d.log||[]; S.admins=d.admins||[]; if(d.crew&&d.crew.length) S.crew=d.crew;
+    setStatus(LIVE?'live':'demo', LIVE?'Live':SANDBOX?'Sandbox':'Preview'); render(); }
+  catch(err){ setStatus('off','Offline'); if(!quiet) toast('Could not load: '+err.message); render(); }
+}
+async function send(e){
+  e.name=S.me.name; e.unit=S.me.unit||''; setStatus('saving','Saving…');
+  try{ const d=await api.logEntry(e); S.cyls=d.cyls; S.log=d.log; setStatus(LIVE?'live':'demo', LIVE?'Live':SANDBOX?'Sandbox':'Preview'); return true; }
+  catch(err){ setStatus(LIVE?'live':'demo', LIVE?'Live':SANDBOX?'Sandbox':'Preview'); toast(err.message); return false; }
+}
+
+/* ---------- navigation, drawer, sheet ---------- */
+const MENU = [['Dive Team',[['home','🏠','Overview'],['cyls','🤿','Cylinders'],['due','📅','Due list'],['log','📋','Activity log']]],
+  ['Print',[['print','🖨','Cylinder log (OSHA)'],['labels','🏷','Cylinder QR labels']]],
+  ['App',[['share','📱','Share the app (QR code)'],['admin','🔒','Admin']]]];
+let navIdx=0;
+const navState = () => ({r:S.route, sel:S.sel, i:navIdx});
+function go(r, sel){ if(r!=='labels') S.labelOnly=null; const same=S.route===r && S.sel===(sel??null); S.route=r; S.sel=sel??null; closeDrawer(); closeSheet(); window.scrollTo(0,0);
+  if(!same){ navIdx++; try{ history.pushState(navState(),''); }catch(e){} } render(); }
+window.addEventListener('popstate', e=>{ const s=e.state; if(!s) return;
+  if($('#sheet').classList.contains('open')||$('#drawer').classList.contains('open')){ closeSheet(); closeDrawer(); try{ history.pushState(navState(),''); }catch(x){} return; }
+  navIdx=s.i||0; S.route=s.r||'home'; S.sel=s.sel||null; window.scrollTo(0,0); render(); });
+try{ history.replaceState({r:'home',sel:null,i:0},''); }catch(e){}
+function drawMenu(){ $('#drawer').innerHTML=`<div class="mhead"><b>${esc(S.me?S.me.name:'Not signed in')}</b><div>${esc(S.me?(S.me.unit||''):'')}${isAdmin()?' · Admin':''}</div></div>`+
+  MENU.map(([h,l])=>`<h4>${h}</h4>`+l.map(([r,ic,t])=>`<a data-go="${r}" class="${S.route===r?'on':''}"><span class="mic">${ic}</span>${t}</a>`).join('')).join('')+
+  (S.me?`<h4>You</h4><a id="mSwitch"><span class="mic">👤</span>Switch user</a><a id="mOut"><span class="mic">↩︎</span>Sign out</a>`:'')+
+  `<div class="mfoot">Summerville Fire &amp; Rescue · Special Operations<br>Dive Team Gear app${SANDBOX?' · <b>Sandbox</b> (practice data)':''}</div>`;
+  $$('[data-go]').forEach(a=>a.onclick=()=>go(a.dataset.go));
+  if(S.me){ $('#mSwitch').onclick=()=>{ closeDrawer(); signIn(()=>render()); }; $('#mOut').onclick=signOut; } }
+function openDrawer(){ drawMenu(); $('#drawer').classList.add('open'); $('#drawerBg').style.display='block'; }
+function closeDrawer(){ $('#drawer').classList.remove('open'); $('#drawerBg').style.display='none'; }
+function openSheet(html, onMount){ const sh=$('#sheet'); sh.innerHTML='<button class="sheet-x" aria-label="Close" onclick="closeSheet()">&times;</button>'+html; sh.scrollTop=0; sh.classList.add('open'); $('#sheetBg').style.display='block'; onMount&&onMount(); }
+function closeSheet(){ $('#sheet').classList.remove('open'); $('#sheetBg').style.display='none'; }
+$('#menuBtn').onclick=openDrawer; $('#drawerBg').onclick=closeDrawer; $('#sheetBg').onclick=closeSheet;
+$('#homeBtn').onclick=()=>go('home'); $('#backBtn').onclick=()=>{ if(navIdx>0) history.back(); else go('home'); };
+$('#refreshBtn').onclick=()=>load();
+
+/* ---------- sign in (same roster flow as the USAR 301 app) ---------- */
+function signIn(after){
+  const shifts=[...new Set(S.crew.map(c=>c.shift))].sort((a,b)=>(a==='Staff')-(b==='Staff')||a.localeCompare(b));
+  const st={shift:S.me?.shift&&shifts.includes(S.me.shift)? S.me.shift : shifts[0], q:''};
+  const pick=c=>{ S.me={name:c.name, unit:c.shift==='Staff'||!c.shift? c.unit : `${c.unit} · ${c.shift} Shift`, shift:c.shift}; sset('sfrdive_me', JSON.stringify(S.me));
+    if(S.adm.n && S.adm.n!==S.me.name){ S.adm={}; try{ sessionStorage.removeItem('sfrdive_adm'); }catch(e){} }
+    closeSheet(); toast('Signed in as '+c.name); after&&after(); };
+  const list=()=>{ const q=st.q.trim().toLowerCase(); const rows=S.crew.filter(c=> q? (c.name+' '+c.unit).toLowerCase().includes(q) : c.shift===st.shift);
+    if(!rows.length) return '<div class="empty">No match. Use “Not on the list” below.</div>';
+    const g={}; rows.forEach(c=>{ const k=c.shift==='Staff'?'Staff': q? `${c.unit} · ${c.shift} Shift` : c.unit; (g[k]=g[k]||[]).push(c); });
+    return Object.entries(g).map(([u,cs])=>`<div class="crewunit">${esc(u)}</div>`+cs.map(c=>`<button class="crewbtn" data-crew="${S.crew.indexOf(c)}"><span>${esc(c.name)}</span><span class="pos">${esc(c.pos||'')}</span></button>`).join('')).join(''); };
+  const draw=()=>{ $('#siChips').innerHTML=shifts.map(s=>`<button class="chip ${!st.q&&st.shift===s?'on':''}" data-sh="${esc(s)}">${s==='Staff'?'Staff':s+' Shift'}</button>`).join('');
+    $('#siList').innerHTML=list(); $$('[data-sh]').forEach(b=>b.onclick=()=>{ st.shift=b.dataset.sh; st.q=''; $('#siQ').value=''; draw(); });
+    $$('[data-crew]').forEach(b=>b.onclick=()=>pick(S.crew[+b.dataset.crew])); };
+  openSheet(`<h3>Who's logging?</h3><p class="sub">Pick your shift, then tap your name. It's remembered on this phone.</p>
+    <div class="chips" id="siChips"></div><input class="search" id="siQ" placeholder="Or search any name" autocomplete="off">
+    <div class="crewlist" id="siList"></div>
+    <button class="btn block" id="siManual" style="margin-top:10px">Not on the list? Type your name</button>
+    <div id="siMan" style="display:none"><label class="f">Name</label><input class="in" id="siName" autocomplete="name" placeholder="First and last name">
+    <label class="f">Assigned unit</label><input class="in" id="siUnit" placeholder="e.g. Eng. 306"><div style="height:14px"></div><button class="btn primary block" id="siGo">Continue</button></div>`, ()=>{
+    draw(); $('#siQ').oninput=e=>{ st.q=e.target.value; draw(); };
+    $('#siManual').onclick=()=>{ $('#siMan').style.display='block'; $('#siManual').style.display='none'; $('#siName').focus(); };
+    $('#siGo').onclick=()=>{ const n=$('#siName').value.trim(); if(!n){ toast('Enter your name'); return; } pick({name:n, unit:$('#siUnit').value.trim(), shift:''}); }; });
+}
+function signOut(){ const n=S.me&&S.me.name; S.me=null; sset('sfrdive_me','null'); S.adm={}; try{ sessionStorage.removeItem('sfrdive_adm'); }catch(e){}
+  closeDrawer(); closeSheet(); S.route='home'; render(); toast(n? n+' signed out' : 'Signed out'); }
+
+/* ---------- pieces ---------- */
+function tank(c){ return `<div class="tank ${/yel/i.test(c.color)?'yel':/bla|blk/i.test(c.color)?'blk':''}" style="${!/yel|bla|blk/i.test(c.color)&&c.color?'background:'+esc(c.color):''}"></div>`; }
+function dueChip(lbl, d){ return `<span class="due ${d.st}">${lbl} ${d.next? nice(d.next) : '—'}</span>`; }
+function cylCard(c){ const s=cylState(c);
+  return `<button class="cyl ${s.st}" data-cyl="${esc(c.id)}">${tank(c)}<div class="mid"><div class="row" style="justify-content:space-between;align-items:flex-start"><div class="nm">${esc(c.label)}</div><span class="badge b-${s.st}">${esc(stLabel(c,s))}</span></div>
+    <div class="meta">${esc(c.cap)} · ${esc(c.mfr)} ${esc(c.model)} · S/N ${esc(c.serial||'—')}${c.loc?' · '+esc(c.loc):''}</div>
+    <div class="dues">${dueChip('Visual',s.v)}${dueChip('Hydro',s.h)}</div></div></button>`; }
+function bindCyl(){ $$('[data-cyl]').forEach(b=>b.onclick=()=>go('one', b.dataset.cyl)); }
+function counts(){ const n={ok:0,soon:0,over:0,oos:0,unk:0}; S.cyls.forEach(c=>n[cylState(c).st]++); return n; }
+function ts(t){ const d=new Date(t); if(isNaN(d)) return esc(t); return d.toLocaleDateString('en-US',{month:'short',day:'numeric'})+'<br>'+d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}); }
+function logLine(l, showCyl){ const bits=[l.result, l.date? 'done '+nice(pm(l.date)) : '', l.by].filter(Boolean).join(' · ');
+  return `<div class="tl"><div class="tlt">${ts(l.ts)}</div><div><b class="a">${ACT_IC[l.action]||''} ${esc(ACT[l.action]||l.action)}</b>${showCyl?` – <a href="#" data-cyl="${esc(l.id)}">${esc(l.cyl)}</a>`:''}${bits?' · '+esc(bits):''}
+    ${l.notes?`<div>${esc(l.notes)}</div>`:''}<div class="muted" style="font-size:12.5px">${esc(l.name)}${l.unit?' – '+esc(l.unit):''}</div></div></div>`; }
+/* every due event (visual + hydro) across cylinders, soonest first */
+function dueEvents(){ const ev=[]; S.cyls.filter(c=>c.status==='In Service').forEach(c=>{ const s=cylState(c);
+  [['Visual',s.v],['Hydro',s.h]].forEach(([k,d])=>{ if(d.next) ev.push({c, k, d}); }); }); return ev.sort((a,b)=>a.d.days-b.d.days); }
+
+/* ---------- views ---------- */
+const VIEWS = {}, BIND = {};
+VIEWS.home = () => { const n=counts(), ev=dueEvents().filter(e=>e.d.st!=='ok').slice(0,6), nxt=dueEvents()[0];
+  return `<img class="wm" src="${PATCH}" alt=""><div class="hero"><img src="${PATCH}" alt="Summerville Fire Dive Team patch"><h1>DIVE TEAM</h1><p class="sub">Summerville Fire &amp; Rescue · Special Operations</p></div>
+  <div class="tiles"><button class="tile" data-f="All"><b>${S.cyls.length-n.oos}</b><span>In service</span></button>
+    <button class="tile ${n.soon?'soon':''}" data-f="Due"><b>${n.soon}</b><span>Due in ${SOON_DAYS} days</span></button>
+    <button class="tile ${n.over?'over':''}" data-f="Due"><b>${n.over}</b><span>Overdue</span></button>
+    <button class="tile ${n.oos?'oos':''}" data-f="Out"><b>${n.oos}</b><span>Out of service</span></button></div>
+  ${ev.length? `<h2>Needs attention</h2><div class="card soonlist" style="padding:4px 14px">${ev.map(e=>`<div class="tl"><div class="tlt"><span class="badge b-${e.d.st}">${e.d.st==='over'?'Overdue':'Soon'}</span></div><div><a href="#" data-cyl="${esc(e.c.id)}"><b>${esc(e.c.label)}</b></a> – ${e.k} ${e.k==='Hydro'?'test':'inspection'} due ${nice(e.d.next)} <span class="muted">(${daysTxt(e.d.days)})</span></div></div>`).join('')}</div>`
+    : nxt? `<div class="card">✅ Everything is current. Next due: <b>${esc(nxt.c.label)}</b> ${nxt.k.toLowerCase()} – ${nice(nxt.d.next)} <span class="muted">(${daysTxt(nxt.d.days)})</span></div>` : ''}
+  <h2>Gear</h2>
+  <button class="card navcard" data-nav="cyls"><h3>🤿 Cylinders</h3><p>${S.cyls.length} cylinders – 80 cu ft and 19 cu ft pony. Log fills, visual inspections and hydro tests.</p></button>
+  <button class="card navcard" data-nav="due"><h3>📅 Due list</h3><p>Visual and hydro dates for the next 12 months.</p></button>
+  <button class="card navcard" data-nav="log"><h3>📋 Activity log</h3><p>Every fill, inspection and status change, with who logged it.</p></button>
+  <div class="card" style="background:#f6f8fc"><b>Coming next</b><p class="muted" style="margin:4px 0 0;font-size:13.5px">Issued gear by diver (size &amp; serial), turn-ins, pre-dive and monthly checks, regulator / full-face mask / drysuit service dates, and the dive log.</p></div>`; };
+BIND.home = () => { $$('[data-f]').forEach(b=>b.onclick=()=>{ S.cf=b.dataset.f; go('cyls'); }); $$('[data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav)); bindCyl(); };
+
+VIEWS.cyls = () => { const q=S.q.trim().toLowerCase();
+  const F={All:()=>true, C80:c=>c.type!=='Pony', Pony:c=>c.type==='Pony', Due:c=>['soon','over'].includes(cylState(c).st), Out:c=>c.status!=='In Service'};
+  const list=S.cyls.filter(F[S.cf]||F.All).filter(c=>!q||(c.label+' '+c.serial+' '+c.loc+' '+c.notes).toLowerCase().includes(q));
+  const lab={All:'All '+S.cyls.length, C80:'80 cu ft', Pony:'Pony 19', Due:'Due / overdue', Out:'Out of service'};
+  return `<h1>Cylinders</h1><p class="sub">Tap a cylinder to log a fill, inspection or hydro test. Visual every ${VISUAL_MONTHS} months · hydro every 5 years.</p>
+   <div class="chips">${Object.keys(F).map(k=>`<button class="chip ${S.cf===k?'on':''}" data-cf="${k}">${lab[k]}</button>`).join('')}</div>
+   <input class="search" id="cq" placeholder="Search name, serial, location" value="${esc(S.q)}" autocomplete="off">
+   <div id="clist">${list.map(cylCard).join('')||'<div class="empty">No cylinders match.</div>'}</div>`; };
+BIND.cyls = () => { $$('[data-cf]').forEach(b=>b.onclick=()=>{ S.cf=b.dataset.cf; render(); });
+  $('#cq').oninput=e=>{ S.q=e.target.value; const p=e.target.selectionStart; render(); const i=$('#cq'); i.focus(); try{ i.setSelectionRange(p,p); }catch(x){} }; bindCyl(); };
+
+VIEWS.one = () => { const c=cylById(S.sel); if(!c) return `<div class="empty">Cylinder not found.</div>`; const s=cylState(c), fb=fillBlock(c);
+  const hist=S.log.filter(l=>l.id===c.id);
+  const box=(t,d,last,extra)=>`<div class="${d.st}"><small>${t}</small><b>${d.next?nice(d.next):'—'}</b><em>${d.next?daysTxt(d.days):'No date on file'}</em><div class="muted" style="font-size:12px;margin-top:3px">Last: ${last?nice(pm(last)):'—'}${extra||''}</div></div>`;
+  return `<div class="row" style="gap:12px;align-items:center;margin-top:4px">${tank(c).replace('class="tank','style="width:26px;height:56px;flex:none" class="tank')}<div style="flex:1"><h1 style="margin:0">${esc(c.label)}</h1><span class="badge b-${s.st}">${esc(stLabel(c,s))}</span></div></div>
+   <div class="duebox">${box('Visual due',s.v,c.visual,c.insp?' · '+esc(c.insp):'')}${box('Hydro due',s.h,c.hydro)}</div>
+   ${fb?`<div class="warn over">⛔ ${esc(fb)}</div>`: s.v.st==='over'?`<div class="warn over">Visual inspection is out of date – get it inspected before filling.</div>` : s.st==='soon'?`<div class="warn soon">Coming due – plan the ${s.v.st==='soon'&&s.h.st==='soon'?'visual and hydro':s.v.st==='soon'?'visual inspection':'hydro test'}.</div>`:''}
+   <div class="btns noprint"><button class="btn dark" id="aFill">🫧 Log fill</button><button class="btn dark" id="aVis">🔍 Visual</button><button class="btn dark" id="aHyd">💧 Hydro test</button>
+    ${c.status==='In Service'?`<button class="btn" id="aOos">⛔ Out of service</button>`: c.status==='Out of Service'?`<button class="btn ok" id="aRis">✅ Back in service</button>`:`<button class="btn" disabled>Condemned</button>`}
+    <button class="btn" id="aNote">📝 Add note</button>${isAdmin()?`<button class="btn" id="aEdit">🛠 Edit details</button>`:`<button class="btn" id="aQr">🏷 QR label</button>`}</div>
+   <h2>Details</h2><div class="card kv"><span>Serial</span><b>${esc(c.serial||'—')}</b><span>Size</span><div>${esc(c.cap)} · ${esc(c.color)}</div><span>Make / model</span><div>${esc(c.mfr)} ${esc(c.model)}</div>
+    <span>DOT spec</span><div>${esc(c.spec)}</div><span>Service PSI</span><div>${esc(c.psi)}</div><span>Inspector</span><div>${esc(c.insp||'—')}${c.inspNo?' #'+esc(c.inspNo):''}</div>
+    <span>Location</span><div>${esc(c.loc||'—')}</div>${c.notes?`<span>Notes</span><div>${esc(c.notes)}</div>`:''}<span>Updated</span><div class="muted">${c.updated?new Date(c.updated).toLocaleDateString('en-US'):'—'} ${esc(c.updatedBy||'')}</div></div>
+   <h2>History</h2><div class="card" style="padding:4px 14px">${hist.length? hist.map(l=>logLine(l,false)).join('') : '<div class="empty">Nothing logged yet.</div>'}</div>`; };
+BIND.one = () => { const c=cylById(S.sel); if(!c) return;
+  $('#aFill').onclick=()=>logSheet(c,'FILL'); $('#aVis').onclick=()=>logSheet(c,'VISUAL'); $('#aHyd').onclick=()=>logSheet(c,'HYDRO'); $('#aNote').onclick=()=>logSheet(c,'NOTE');
+  $('#aOos')&&($('#aOos').onclick=()=>logSheet(c,'OOS')); $('#aRis')&&($('#aRis').onclick=()=>logSheet(c,'RIS'));
+  $('#aEdit')&&($('#aEdit').onclick=()=>editCyl(c)); $('#aQr')&&($('#aQr').onclick=()=>{ S.labelOnly=c.id; go('labels'); }); };
+
+/* month + year pickers (work on every phone and computer) */
+function monthPick(idp, val){ const v=pm(val)||thisMonth(), y0=thisMonth().y;
+  return `<div class="row"><select class="in" id="${idp}M">${MON.map((m,i)=>`<option value="${i+1}" ${v.m===i+1?'selected':''}>${m}</option>`).join('')}</select>
+    <select class="in" id="${idp}Y">${Array.from({length:12},(_,i)=>y0-i).map(y=>`<option ${v.y===y?'selected':''}>${y}</option>`).join('')}</select></div>`; }
+const monthVal = idp => fm({m:+$('#'+idp+'M').value, y:+$('#'+idp+'Y').value});
+
+function logSheet(c, action){
+  if(!S.me){ signIn(()=>logSheet(c,action)); return; }
+  const s=cylState(c), st={result:'Pass'};
+  if(action==='FILL'){ const b=fillBlock(c); if(b){ openSheet(`<h3>Can't fill ${esc(c.label)}</h3><div class="warn over">⛔ ${esc(b)}</div><button class="btn block" onclick="closeSheet()">OK</button>`); return; } }
+  const passfail = `<label class="f">Result</label><div class="seg"><button class="chip pass on" data-res="Pass">✓ Pass</button><button class="chip fail" data-res="Fail">✗ Fail</button></div>`;
+  const body = {
+    FILL: `<p class="sub">Fill ${esc(c.label)} (S/N ${esc(c.serial)}). Service pressure ${esc(c.psi)} psi.</p>${s.v.st==='over'?`<div class="warn over">Visual inspection is out of date (due ${nice(s.v.next)}). Don't fill until it's inspected.</div>`:''}
+      <label class="f">Fill pressure (psi) – optional</label><input class="in" id="lPsi" inputmode="numeric" placeholder="${esc(c.psi)}"><label class="f">Notes – optional</label><textarea class="in" id="lNotes" placeholder="e.g. Filled at Station 1 compressor"></textarea>`,
+    VISUAL: `<p class="sub">Enter what's on the new visual inspection tag.</p><label class="f">Month inspected</label>${monthPick('lD')}
+      <label class="f">Inspector</label><input class="in" id="lBy" value="${esc(c.insp||'')}" placeholder="Name"><label class="f">Inspector # – optional</label><input class="in" id="lByNo" value="${esc(c.inspNo||'')}" inputmode="numeric">
+      ${passfail}<label class="f">Notes <span id="lNoteReq"></span></label><textarea class="in" id="lNotes" placeholder="Anything found"></textarea><p class="muted" style="font-size:12.5px">Fail takes the cylinder out of service.</p>`,
+    HYDRO: `<p class="sub">Enter the hydro test from the new stamp / test report.</p><label class="f">Month tested</label>${monthPick('lD')}
+      <label class="f">Test facility / RIN – optional</label><input class="in" id="lBy" placeholder="e.g. shop name or RIN">
+      ${passfail}<label class="f">Notes <span id="lNoteReq"></span></label><textarea class="in" id="lNotes"></textarea><p class="muted" style="font-size:12.5px">Fail marks the cylinder condemned.</p>`,
+    OOS: `<p class="sub">Take ${esc(c.label)} out of service. It will show grey and can't be logged as filled.</p><label class="f">Why?</label><textarea class="in" id="lNotes" placeholder="e.g. valve leaking, dent, failed visual"></textarea>`,
+    RIS: `<p class="sub">Put ${esc(c.label)} back in service.</p><label class="f">Notes – optional</label><textarea class="in" id="lNotes" placeholder="e.g. valve rebuilt, re-inspected"></textarea>`,
+    NOTE: `<label class="f">Note</label><textarea class="in" id="lNotes" placeholder="Anything worth recording about this cylinder"></textarea>`
+  }[action];
+  openSheet(`<h3>${ACT_IC[action]} ${ACT[action]} – ${esc(c.label)}</h3>${body}<div style="height:14px"></div><button class="btn primary block" id="lGo">Save</button>`, ()=>{
+    $$('[data-res]').forEach(b=>b.onclick=()=>{ st.result=b.dataset.res; $$('[data-res]').forEach(x=>x.classList.toggle('on',x===b)); $('#lNoteReq').textContent=st.result==='Fail'?'(required – why it failed)':''; });
+    $('#lGo').onclick=async()=>{ const e={action, id:c.id, notes:$('#lNotes')?$('#lNotes').value:''};
+      if(action==='FILL'){ const p=$('#lPsi').value.trim(); if(p&&!/^\d{3,4}$/.test(p)){ toast('PSI: numbers only'); return; } e.psi=p; }
+      if(action==='VISUAL'||action==='HYDRO'){ e.date=monthVal('lD'); e.by=$('#lBy').value; e.byNo=$('#lByNo')?$('#lByNo').value:''; e.result=st.result; }
+      const btn=$('#lGo'); btn.disabled=true; btn.textContent='Saving…';
+      if(await send(e)){ closeSheet(); toast(ACT[action]+' saved – '+c.label); render(); } else { btn.disabled=false; btn.textContent='Save'; } };
+  });
+}
+
+VIEWS.due = () => { const ev=dueEvents(), horizon=today().getTime()+366*864e5; const show=ev.filter(e=>endOf(e.d.next).getTime()<=horizon);
+  const oos=S.cyls.filter(c=>c.status!=='In Service'); const g={};
+  show.forEach(e=>{ const k=e.d.st==='over'?'Overdue':nice(e.d.next); (g[k]=g[k]||[]).push(e); });
+  return `<h1>Due list</h1><p class="sub">Visual inspections and hydro tests due in the next 12 months. Due dates run to the end of the month shown.</p>
+   ${Object.keys(g).length? Object.entries(g).map(([k,es])=>`<div class="monthhd" ${k==='Overdue'?'style="color:var(--over)"':''}>${k} · ${es.length}</div><div class="card" style="padding:4px 14px">${es.map(e=>`<div class="tl" style="align-items:center"><div style="flex:1"><a href="#" data-cyl="${esc(e.c.id)}"><b>${esc(e.c.label)}</b></a> <span class="muted">S/N ${esc(e.c.serial)}</span></div><span class="due ${e.d.st}">${e.k}</span></div>`).join('')}</div>`).join('')
+     : '<div class="card">Nothing due in the next 12 months.</div>'}
+   ${oos.length?`<div class="monthhd" style="color:var(--oos)">Out of service · ${oos.length}</div><div class="card" style="padding:4px 14px">${oos.map(c=>`<div class="tl"><a href="#" data-cyl="${esc(c.id)}"><b>${esc(c.label)}</b></a>&nbsp;– ${esc(c.status)}</div>`).join('')}</div>`:''}`; };
+BIND.due = () => bindCyl();
+
+VIEWS.log = () => { const q=S.lq.trim().toLowerCase(); const list=S.log.filter(l=>!q||[l.cyl,l.serial,ACT[l.action],l.name,l.notes,l.by].join(' ').toLowerCase().includes(q));
+  return `<h1>Activity log</h1><p class="sub">Every fill, inspection, hydro test and status change. The Google Sheet's Log tab is the permanent record.</p>
+   <input class="search" id="lq" placeholder="Search cylinder, name, action" value="${esc(S.lq)}" autocomplete="off">
+   <div class="card" style="padding:4px 14px">${list.slice(0,300).map(l=>logLine(l,true)).join('')||'<div class="empty">Nothing logged yet.</div>'}</div>`; };
+BIND.log = () => { $('#lq').oninput=e=>{ S.lq=e.target.value; const p=e.target.selectionStart; render(); const i=$('#lq'); i.focus(); try{ i.setSelectionRange(p,p); }catch(x){} }; bindCyl(); };
+
+/* printable cylinder log – same layout as the SFR OSHA cylinder logs, with next-due dates */
+VIEWS.print = () => { const groups=[['80 CU FT SCUBA CYLINDER',S.cyls.filter(c=>c.type!=='Pony')],['19 CU FT PONY CYLINDER',S.cyls.filter(c=>c.type==='Pony')]].filter(g=>g[1].length);
+  const d=today().toLocaleDateString('en-US');
+  const tbl=cs=>`<div class="tblwrap"><table class="osha"><tr><th>ID</th><th>Color</th><th>Cap.</th><th>Mfr.</th><th>Model</th><th>DOT Spec</th><th>PSI</th><th>Serial No.</th><th>Hydro / Test</th><th>Next Hydro</th><th>Visual</th><th>Next Visual</th><th>Inspector</th><th>Status / Notes</th></tr>
+    ${cs.map(c=>{ const s=cylState(c); return `<tr><td><b>${esc(c.label)}</b></td><td>${esc(c.color)}</td><td>${esc(c.cap)}</td><td>${esc(c.mfr)}</td><td>${esc(c.model)}</td><td>${esc(c.spec)}</td><td>${esc(c.psi)}</td><td>${esc(c.serial)}</td><td>${esc(c.hydro)}</td><td class="${s.h.st==='ok'?'':s.h.st}">${fm(s.h.next)}</td><td>${esc(c.visual)}</td><td class="${s.v.st==='ok'?'':s.v.st}">${fm(s.v.next)}</td><td>${esc(c.insp)}${c.inspNo?' / '+esc(c.inspNo):''}</td><td>${esc(c.status)}${c.notes?' – '+esc(c.notes):''}</td></tr>`; }).join('')}</table></div>`;
+  return `<div class="noprint"><h1>Cylinder log</h1><p class="sub">Same layout as the SFR OSHA cylinder logs, built from the current records. Print or save as PDF.</p><button class="btn primary block" id="pGo">🖨 Print / save as PDF</button></div>
+   ${groups.map(([t,cs])=>`<div class="card"><div class="osha-h"><img src="${PATCH}" alt=""><div><b>Summerville Fire &amp; Rescue – Dive Team</b><b style="font-size:16px">${t} INSPECTION &amp; HYDROSTATIC REQUALIFICATION LOG</b><div class="muted" style="font-size:12px">Record date ${d}. Hydro every 5 years (DOT-3AL); visual every ${VISUAL_MONTHS} months.</div></div></div>${tbl(cs)}</div>`).join('')}
+   <div class="card" style="font-size:12px"><b>OSHA references:</b> 29 CFR 1910.430(a)(2) requires equipment modifications, repairs, tests, calibrations and maintenance services to be recorded with the date, nature of work, and name/initials of the person performing the work. 29 CFR 1910.430(e)(1) requires compressed gas cylinders to be designed, constructed and maintained in accordance with 29 CFR 1910.101.
+   <div class="signline"><div>Prepared / reviewed by</div><div style="flex:.5">Date</div></div></div>`; };
+BIND.print = () => { $('#pGo').onclick=()=>window.print(); };
+
+/* QR labels: each opens that cylinder in the app */
+function qrImg(text){ try{ const q=qrcode(0,'M'); q.addData(text); q.make(); return q.createDataURL(6,2); }catch(e){ return ''; } }
+const cylLink = c => (SANDBOX? SANDBOX_URL : LIVE_URL)+'?c='+encodeURIComponent(c.id);
+VIEWS.labels = () => { const cs=S.labelOnly? S.cyls.filter(c=>c.id===S.labelOnly) : S.cyls;
+  return `<div class="noprint"><h1>Cylinder QR labels</h1><p class="sub">Scan a label with the phone camera to open that cylinder in the app. Print on sticker paper and seal with clear tape or laminate before it goes near water.</p>
+   ${S.labelOnly?`<button class="btn block" id="lbAll" style="margin-bottom:8px">Show labels for all ${S.cyls.length} cylinders</button>`:''}<button class="btn primary block" id="lbGo">🖨 Print labels</button><div style="height:10px"></div></div>
+   <div class="labels">${cs.map(c=>`<div class="lbl"><img class="q" src="${qrImg(cylLink(c))}" alt="QR for ${esc(c.label)}"><div><img class="p" src="${PATCH}" alt=""><b>${esc(c.label)}</b><span>${esc(c.cap)}</span><span>S/N ${esc(c.serial)}</span></div></div>`).join('')}</div>`; };
+BIND.labels = () => { $('#lbGo').onclick=()=>window.print(); $('#lbAll')&&($('#lbAll').onclick=()=>{ S.labelOnly=null; render(); }); };
+
+VIEWS.share = () => { const u=SANDBOX? SANDBOX_URL : LIVE_URL;
+  return `<h1>Share the app</h1><p class="sub">Have a team member scan this with their phone camera.</p><div class="card qrbox"><img src="${qrImg(u)}" alt="QR code for the app"><div style="font-weight:800;margin-top:8px;overflow-wrap:anywhere">${esc(u)}</div>
+   <ol style="text-align:left;line-height:1.6;margin:10px 0 0 18px;padding:0"><li>Open the link in Safari (iPhone) or Chrome (Android).</li><li>Share ▸ <b>Add to Home Screen</b>.</li><li>Tap your name the first time.</li></ol></div>
+   ${SANDBOX?'':`<p class="muted" style="font-size:13px">Practice copy (never touches real records): ${esc(SANDBOX_URL)}</p>`}`; };
+
+VIEWS.admin = () => { if(!isAdmin()) return `<h1>Admin</h1><p class="sub">Add, edit or remove cylinders. Admins and PINs are set in the Google Sheet's Admins tab.</p>
+   <div class="card"><label class="f">Admin name</label><div><b>${esc(S.me.name)}</b></div><label class="f">PIN</label><input class="in" id="admPin" type="password" inputmode="numeric" autocomplete="off"><div style="height:12px"></div><button class="btn dark block" id="admGo">Unlock</button>
+   ${!LIVE?'<p class="muted" style="font-size:12.5px">Practice copy: sign in as Chris Savage, PIN 0000.</p>':''}</div>`;
+  return `<h1>Admin</h1><p class="sub">Tap a cylinder to edit it. Changes are logged as “Admin change”.</p><button class="btn primary block" id="admAdd">＋ Add a cylinder</button><div style="height:10px"></div>
+   ${S.cyls.map(c=>`<button class="card navcard" data-ed="${esc(c.id)}" style="padding:10px 14px"><b>${esc(c.label)}</b> <span class="muted">· ${esc(c.id)} · S/N ${esc(c.serial)}</span></button>`).join('')}
+   <button class="btn block" id="admLock" style="margin-top:10px">Lock admin</button>`; };
+BIND.admin = () => { if(!isAdmin()){ $('#admGo').onclick=async()=>{ const a={name:S.me.name, pin:$('#admPin').value.trim()};
+    try{ await api.adminLogin(a); S.adm={n:a.name, pin:a.pin, ok:true}; try{ sessionStorage.setItem('sfrdive_adm', JSON.stringify({n:a.name,p:a.pin})); }catch(e){} toast('Admin unlocked'); render(); }catch(err){ toast(err.message); } }; return; }
+  $('#admAdd').onclick=()=>editCyl(null); $$('[data-ed]').forEach(b=>b.onclick=()=>editCyl(cylById(b.dataset.ed)));
+  $('#admLock').onclick=()=>{ S.adm={}; try{ sessionStorage.removeItem('sfrdive_adm'); }catch(e){} render(); }; };
+function editCyl(c){ const n=!c, x=c||{type:'Primary',color:'Yellow',cap:'80 cu ft',mfr:'Catalina',model:'S80',spec:'DOT-3AL 3000',psi:3000,status:'In Service'};
+  const fld=(f,ph,extra)=>`<label class="f">${CYL_NAMES[f]}</label><input class="in" data-k="${f}" value="${esc(x[f]??'')}" placeholder="${esc(ph||'')}" ${extra||''}>`;
+  openSheet(`<h3>${n?'Add cylinder':'Edit '+esc(c.label)}</h3>${fld('id','e.g. 80-7',n?'':'readonly')}${fld('label','e.g. 80 #7')}
+    <label class="f">Type</label><select class="in" data-k="type">${['Primary','Pony'].map(t=>`<option ${x.type===t?'selected':''}>${t}</option>`).join('')}</select>
+    ${fld('color')}${fld('cap')}${fld('mfr')}${fld('model')}${fld('spec')}${fld('psi','',`inputmode="numeric"`)}${fld('serial')}${fld('hydro','MM/YYYY')}${fld('visual','MM/YYYY')}${fld('insp')}${fld('inspNo')}
+    <label class="f">Status</label><select class="in" data-k="status">${STATUSES.map(t=>`<option ${x.status===t?'selected':''}>${t}</option>`).join('')}</select>${fld('loc','e.g. Dive trailer, Rack A')}${fld('notes')}
+    <div style="height:14px"></div><button class="btn primary block" id="eSave">Save</button>${n?'':'<button class="btn danger block" id="eDel" style="margin-top:8px">Remove from list</button>'}`, ()=>{
+    $('#eSave').onclick=async()=>{ const o={origId:n?'':c.id}; $$('[data-k]').forEach(i=>o[i.dataset.k]=i.value);
+      try{ const d=await api.saveCyl({name:S.adm.n,pin:S.adm.pin}, o); S.cyls=d.cyls; S.log=d.log; closeSheet(); toast('Saved'); render(); }catch(err){ toast(err.message); } };
+    $('#eDel')&&($('#eDel').onclick=async()=>{ if(!$('#eDel').dataset.sure){ $('#eDel').dataset.sure='1'; $('#eDel').textContent='Tap again to remove '+c.label; return; }
+      try{ const d=await api.deleteCyl({name:S.adm.n,pin:S.adm.pin}, c.id); S.cyls=d.cyls; S.log=d.log; closeSheet(); toast('Removed'); go('cyls'); }catch(err){ toast(err.message); } });
+  }); }
+
+function render(){
+  const v=$('#view'), r=S.route;
+  $('#sbbar').innerHTML = SANDBOX? '<div class="sbbar">SANDBOX – practice only. Nothing here touches the real records.</div>' : (!LIVE? '<div class="sbbar">Preview – not connected to the Google Sheet yet. Practice data only.</div>' : '');
+  $('#backBtn').hidden = !S.me || r==='home';
+  if(!S.me){ v.innerHTML=`<div class="hero"><img src="${PATCH}" alt="Dive Team patch"><h1>DIVE TEAM</h1><p class="sub">Summerville Fire &amp; Rescue · Special Operations</p></div>
+    <div class="card" style="text-align:center;padding:22px 16px;max-width:440px;margin:0 auto"><h3 style="margin:0 0 6px">Sign in</h3><p class="muted" style="margin:0 0 16px">Tap your name to use the Dive Team gear app. Everything you log is saved under your name.</p>
+    <button class="btn primary block" id="soIn" style="font-size:17px;padding:14px">Sign in</button></div>`;
+    $('#soIn').onclick=()=>signIn(()=>render()); return; }
+  if(r==='admin'&&!S.me) S.route='home';
+  v.innerHTML=(VIEWS[r]||VIEWS.home)(); (BIND[r]||(()=>{}))();
+  $$('a[data-cyl]').forEach(a=>a.addEventListener('click',e=>e.preventDefault()));
+}
+
+/* open a cylinder straight from its QR label: ?c=80-1 */
+(function(){ const m=/[?&]c=([^&]+)/.exec(location.search); if(m){ const id=decodeURIComponent(m[1]); S.route='one'; S.sel=id; try{ history.replaceState({r:'one',sel:id,i:0},''); }catch(e){} } })();
+render(); load();
+setInterval(()=>{ if(LIVE && !document.hidden && !$('#sheet').classList.contains('open')) load(true); }, 90e3);
+</script>
+</body>
+</html>
