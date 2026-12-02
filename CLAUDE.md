@@ -45,6 +45,7 @@ Claude cannot deploy Apps Script. After changing `Code.template.gs` or a SHARED 
   - HYDRO pass sets Last Hydro; fail needs a reason and sets **Condemned** (can't go back in service).
   - RIS refused when Condemned or hydro overdue. Dates in the future are refused.
 - Admin (name + PIN, 5 wrong tries = 15-minute lock): add/edit/remove cylinders; each change logs an ADMIN row listing what changed. Practice PIN in sandbox/preview: Chris Savage / 0000.
+- **Pending** status (added 12/2/2026): cylinders held for future inventory, not on the OSHA forms. Not counted in service, can't be filled or logged in/out of service, left off the printed OSHA log, due list and QR label sheet. Only while Pending can an admin change the ID (`keepId()`); the Log history is renamed with it (`renameInLog_`). Activate = give the permanent ID + set In Service in Admin, then print its label.
 - QR labels open `LIVE_URL?c=<ID>` (sandbox: `sandbox/?c=<ID>`), so cylinder IDs must not change once labels are printed.
 
 ## Roadmap (from the project brief)

@@ -81,6 +81,18 @@ err(() => G.saveCyl(A, { id: '80 7' }), /letters, numbers/);
 d = G.saveCyl(A, Object.assign({}, d.cyls[2], { origId: '80-7', loc: 'Dive trailer' }));
 assert.strictEqual(d.cyls[2].loc, 'Dive trailer'); assert.match(d.log[0].notes, /Location \/ assigned — → Dive trailer/);
 d = G.deleteCyl(A, '80-7'); assert.strictEqual(d.cyls.length, 2); assert.match(d.log[0].notes, /Removed/);
+// pending cylinder: not fillable, can't go in/out of service by log, ID can change once (history follows)
+d = G.saveCyl(A, { id: 'PEND-1', label: 'Pending 1', type: 'Primary', serial: 'TEST-PEND', hydro: '08/2024', status: 'Pending' });
+err(() => G.logEntry({ action: 'FILL', id: 'PEND-1', name: 'X' }), /pending/i);
+err(() => G.logEntry({ action: 'RIS', id: 'PEND-1', name: 'X' }), /Pending cylinders/);
+G.logEntry({ action: 'NOTE', id: 'PEND-1', name: 'X', notes: 'Checked markings' });
+err(() => G.saveCyl(A, { origId: 'PEND-1', id: '80-1', label: '80 #7', status: 'In Service' }), /already used/);
+d = G.saveCyl(A, { origId: 'PEND-1', id: '80-7', label: '80 #7', type: 'Primary', serial: 'TEST-PEND', hydro: '08/2024', visual: mm, status: 'In Service' });
+assert.ok(d.cyls.some(c => c.id === '80-7') && !d.cyls.some(c => c.id === 'PEND-1'));
+assert.ok(d.log.filter(l => l.id === '80-7').some(l => l.notes === 'Checked markings'));
+d = G.saveCyl(A, Object.assign({}, d.cyls.find(c => c.id === '80-7'), { origId: '80-7', id: '80-9' }));
+assert.ok(d.cyls.some(c => c.id === '80-7'), 'ID locked once in service');
+G.deleteCyl(A, '80-7');
 // PIN lockout after 5 wrong tries
 for (let i = 0; i < 5; i++) err(() => G.adminLogin({ name: 'Chris Savage', pin: '1' }), /Wrong PIN/);
 err(() => G.adminLogin(A), /Too many/);

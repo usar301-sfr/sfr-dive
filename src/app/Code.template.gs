@@ -171,6 +171,13 @@ function findRow_(sh, id) {
   for (let i = 0; i < ids.length; i++) if (String(ids[i][0]).trim() === String(id)) return i + 2;
   return -1;
 }
+/** History follows a pending cylinder when it gets its permanent ID. */
+function renameInLog_(from, to) {
+  const sh = SpreadsheetApp.getActive().getSheetByName(LOG);
+  if (sh.getLastRow() < 2) return;
+  const r = sh.getRange(2, 3, sh.getLastRow() - 1, 1), v = r.getValues();
+  if (v.some(x => String(x[0]) === from)) r.setValues(v.map(x => [String(x[0]) === from ? to : x[0]]));
+}
 function withLock_(fn) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -216,9 +223,10 @@ function saveCyl(a, x) {
     const old = x.origId ? readCyls_().find(c => c.id === String(x.origId)) : null;
     if (x.origId && !old) throw new Error('Cylinder not found');
     if (old) {
-      clean.id = old.id;
+      keepId(old, clean, id => findRow_(sh, id) > 0);   // the ID can change only while Pending
       const ch = diffCyl(old, clean);
       sh.getRange(findRow_(sh, old.id), 1, 1, NCOL).setValues([cylRow_(clean, now, by)]);
+      if (clean.id !== old.id) renameInLog_(old.id, clean.id);
       appendLog_([{ ts: now.toISOString(), action: 'ADMIN', id: clean.id, cyl: clean.label, serial: clean.serial, result: '', date: '', by: '', name: who, unit: 'Admin', notes: 'Edited: ' + (ch || 'no changes') }]);
     } else {
       if (findRow_(sh, clean.id) > 0) throw new Error('That ID is already used');

@@ -24,7 +24,7 @@ const API_VERSION = 1;
 const HYDRO_MONTHS = 60;   // DOT-3AL: hydrostatic requalification every 5 years
 const VISUAL_MONTHS = 12;  // visual inspection every 12 months (dive-industry / team practice)
 const SOON_DAYS = 60;      // "due soon" window
-const STATUSES = ['In Service', 'Out of Service', 'Condemned'];
+const STATUSES = ['In Service', 'Out of Service', 'Condemned', 'Pending'];  // Pending = held for future inventory, not on the OSHA forms yet
 const ACT = {FILL:'Filled', VISUAL:'Visual inspection', HYDRO:'Hydro test', OOS:'Out of service', RIS:'Back in service', NOTE:'Note', ADMIN:'Admin change'};
 const ACT_IC = {FILL:'🫧', VISUAL:'🔍', HYDRO:'💧', OOS:'⛔', RIS:'✅', NOTE:'📝', ADMIN:'🛠'};
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -42,9 +42,9 @@ function due(last, months){ const p=pm(last); if(!p) return {st:'none', next:nul
   const next=addM(p,months), days=Math.ceil((endOf(next)-today())/864e5);
   return {next, days, st: days<0? 'over' : days<=SOON_DAYS? 'soon' : 'ok'}; }
 function cylState(c){ const h=due(c.hydro,HYDRO_MONTHS), v=due(c.visual,VISUAL_MONTHS);
-  const st = c.status!=='In Service'? 'oos' : (h.st==='over'||v.st==='over')? 'over' : (h.st==='soon'||v.st==='soon')? 'soon' : (h.st==='none'||v.st==='none')? 'unk' : 'ok';
+  const st = c.status==='Pending'? 'pend' : c.status!=='In Service'? 'oos' : (h.st==='over'||v.st==='over')? 'over' : (h.st==='soon'||v.st==='soon')? 'soon' : (h.st==='none'||v.st==='none')? 'unk' : 'ok';
   return {h, v, st}; }
-const ST_LABEL = {ok:'Current', soon:'Due soon', over:'Overdue', oos:'Out of service', unk:'Dates missing'};
+const ST_LABEL = {ok:'Current', soon:'Due soon', over:'Overdue', oos:'Out of service', unk:'Dates missing', pend:'Pending'};
 function stLabel(c,s){ return s.st==='oos'? c.status : ST_LABEL[s.st]; }
 function daysTxt(d){ if(d==null) return ''; if(d<0) return Math.abs(d)+' day'+(Math.abs(d)===1?'':'s')+' overdue'; if(d===0) return 'due today'; if(d<=62) return d+' day'+(d===1?'':'s')+' left'; const m=Math.round(d/30.4); return 'in '+m+' months'; }
 /* fill rules: no fill when out of service or hydro out of date (DOT); visual out of date = warning */
@@ -61,6 +61,7 @@ function applyEntry(c, e, now){
     if(res==='Pass'){ c.visual=date; c.insp=by; c.inspNo=String(e.byNo||'').trim(); } else { if(!notes) throw new Error('Say why it failed'); c.status='Out of Service'; } }
   else if(e.action==='HYDRO'){ notFuture(); row.result=res; row.date=date; row.by=by;
     if(res==='Pass') c.hydro=date; else { if(!notes) throw new Error('Say why it failed'); c.status='Condemned'; } }
+  else if((e.action==='OOS'||e.action==='RIS')&&c.status==='Pending') throw new Error('Pending cylinders aren’t in service yet – an admin activates them');
   else if(e.action==='OOS'){ if(!notes) throw new Error('Say why it is coming out of service'); if(c.status==='Condemned') throw new Error('Already condemned'); c.status='Out of Service'; }
   else if(e.action==='RIS'){ if(c.status==='Condemned') throw new Error('A condemned cylinder can’t go back in service'); if(due(c.hydro,HYDRO_MONTHS).st==='over') throw new Error('Hydro test is out of date – it needs a passing hydro test first'); c.status='In Service'; }
   else if(e.action==='NOTE'){ if(!notes) throw new Error('Type the note'); }
@@ -76,6 +77,8 @@ function cleanCyl(x){ const o={}; CYL_FIELDS.forEach(f=>o[f]=String(x[f]??'').tr
   if(!o.label) o.label=o.id; if(!STATUSES.includes(o.status)) o.status='In Service';
   ['hydro','visual'].forEach(f=>{ if(o[f]&&!pm(o[f])) throw new Error(CYL_NAMES[f]+': use MM/YYYY'); if(o[f]) o[f]=fm(pm(o[f])); });
   return o; }
+function keepId(old, clean, taken){ if(clean.id===old.id) return; if(old.status!=='Pending'){ clean.id=old.id; return; }
+  if(taken(clean.id)) throw new Error('That ID is already used'); }
 function diffCyl(a,b){ return CYL_FIELDS.filter(f=>String(a[f]??'')!==String(b[f]??'')).map(f=>CYL_NAMES[f]+' '+(a[f]||'—')+' → '+(b[f]||'—')).join('; '); }
 
 
@@ -227,6 +230,13 @@ function findRow_(sh, id) {
   for (let i = 0; i < ids.length; i++) if (String(ids[i][0]).trim() === String(id)) return i + 2;
   return -1;
 }
+/** History follows a pending cylinder when it gets its permanent ID. */
+function renameInLog_(from, to) {
+  const sh = SpreadsheetApp.getActive().getSheetByName(LOG);
+  if (sh.getLastRow() < 2) return;
+  const r = sh.getRange(2, 3, sh.getLastRow() - 1, 1), v = r.getValues();
+  if (v.some(x => String(x[0]) === from)) r.setValues(v.map(x => [String(x[0]) === from ? to : x[0]]));
+}
 function withLock_(fn) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -272,9 +282,10 @@ function saveCyl(a, x) {
     const old = x.origId ? readCyls_().find(c => c.id === String(x.origId)) : null;
     if (x.origId && !old) throw new Error('Cylinder not found');
     if (old) {
-      clean.id = old.id;
+      keepId(old, clean, id => findRow_(sh, id) > 0);   // the ID can change only while Pending
       const ch = diffCyl(old, clean);
       sh.getRange(findRow_(sh, old.id), 1, 1, NCOL).setValues([cylRow_(clean, now, by)]);
+      if (clean.id !== old.id) renameInLog_(old.id, clean.id);
       appendLog_([{ ts: now.toISOString(), action: 'ADMIN', id: clean.id, cyl: clean.label, serial: clean.serial, result: '', date: '', by: '', name: who, unit: 'Admin', notes: 'Edited: ' + (ch || 'no changes') }]);
     } else {
       if (findRow_(sh, clean.id) > 0) throw new Error('That ID is already used');

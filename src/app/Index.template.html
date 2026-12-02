@@ -56,9 +56,10 @@ h2{font-family:var(--head);font-weight:700;font-size:19px;letter-spacing:.5px;ma
 .search{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px 12px;background:#fff;margin:6px 0}
 .badge{display:inline-block;font-size:12px;font-weight:800;padding:3px 9px;border-radius:999px;white-space:nowrap}
 .b-ok{background:var(--ok-bg);color:var(--ok)}.b-soon{background:var(--soon-bg);color:var(--soon)}.b-over{background:var(--over-bg);color:var(--over)}
-.b-oos{background:var(--oos-bg);color:var(--oos)}.b-unk{background:#eceff2;color:#5b6470}
+.b-oos{background:var(--oos-bg);color:var(--oos)}.b-pend{background:#e6e9f7;color:#2f3f86}.b-unk{background:#eceff2;color:#5b6470}
 .cyl{display:flex;gap:12px;align-items:stretch;background:#fff;border:1px solid var(--line);border-left:6px solid var(--ok);border-radius:11px;padding:11px 12px;margin:0 0 8px;cursor:pointer;width:100%;text-align:left}
-.cyl.soon{border-left-color:#e0a21b}.cyl.over{border-left-color:var(--over)}.cyl.oos{border-left-color:#7c858f;background:#f6f7f8}.cyl.unk{border-left-color:#aab2bb}
+.cyl.soon{border-left-color:#e0a21b}.cyl.over{border-left-color:var(--over)}.cyl.oos{border-left-color:#7c858f;background:#f6f7f8}.cyl.unk{border-left-color:#aab2bb}.cyl.pend{border-left-color:#8c9bd6;border-left-style:dashed;background:#fafbff}
+.tile.pend{border-color:#8c9bd6;background:#eef0fa}
 .cyl .tank{flex:0 0 22px;border-radius:9px 9px 6px 6px;border:2px solid #222;position:relative;margin-top:6px}
 .cyl .tank:before{content:'';position:absolute;left:5px;right:5px;top:-7px;height:5px;background:#222;border-radius:2px}
 .tank.yel{background:#f5d000}.tank.blk{background:#2b2b2b}
@@ -187,7 +188,7 @@ function sset(k,v){ mem[k]=v; try{ localStorage.setItem(k,v); }catch(e){} }
 const HYDRO_MONTHS = 60;   // DOT-3AL: hydrostatic requalification every 5 years
 const VISUAL_MONTHS = 12;  // visual inspection every 12 months (dive-industry / team practice)
 const SOON_DAYS = 60;      // "due soon" window
-const STATUSES = ['In Service', 'Out of Service', 'Condemned'];
+const STATUSES = ['In Service', 'Out of Service', 'Condemned', 'Pending'];  // Pending = held for future inventory, not on the OSHA forms yet
 const ACT = {FILL:'Filled', VISUAL:'Visual inspection', HYDRO:'Hydro test', OOS:'Out of service', RIS:'Back in service', NOTE:'Note', ADMIN:'Admin change'};
 const ACT_IC = {FILL:'🫧', VISUAL:'🔍', HYDRO:'💧', OOS:'⛔', RIS:'✅', NOTE:'📝', ADMIN:'🛠'};
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -205,9 +206,9 @@ function due(last, months){ const p=pm(last); if(!p) return {st:'none', next:nul
   const next=addM(p,months), days=Math.ceil((endOf(next)-today())/864e5);
   return {next, days, st: days<0? 'over' : days<=SOON_DAYS? 'soon' : 'ok'}; }
 function cylState(c){ const h=due(c.hydro,HYDRO_MONTHS), v=due(c.visual,VISUAL_MONTHS);
-  const st = c.status!=='In Service'? 'oos' : (h.st==='over'||v.st==='over')? 'over' : (h.st==='soon'||v.st==='soon')? 'soon' : (h.st==='none'||v.st==='none')? 'unk' : 'ok';
+  const st = c.status==='Pending'? 'pend' : c.status!=='In Service'? 'oos' : (h.st==='over'||v.st==='over')? 'over' : (h.st==='soon'||v.st==='soon')? 'soon' : (h.st==='none'||v.st==='none')? 'unk' : 'ok';
   return {h, v, st}; }
-const ST_LABEL = {ok:'Current', soon:'Due soon', over:'Overdue', oos:'Out of service', unk:'Dates missing'};
+const ST_LABEL = {ok:'Current', soon:'Due soon', over:'Overdue', oos:'Out of service', unk:'Dates missing', pend:'Pending'};
 function stLabel(c,s){ return s.st==='oos'? c.status : ST_LABEL[s.st]; }
 function daysTxt(d){ if(d==null) return ''; if(d<0) return Math.abs(d)+' day'+(Math.abs(d)===1?'':'s')+' overdue'; if(d===0) return 'due today'; if(d<=62) return d+' day'+(d===1?'':'s')+' left'; const m=Math.round(d/30.4); return 'in '+m+' months'; }
 /* fill rules: no fill when out of service or hydro out of date (DOT); visual out of date = warning */
@@ -237,6 +238,7 @@ function applyEntry(c, e, now){
     if(res==='Pass'){ c.visual=date; c.insp=by; c.inspNo=String(e.byNo||'').trim(); } else { if(!notes) throw new Error('Say why it failed'); c.status='Out of Service'; } }
   else if(e.action==='HYDRO'){ notFuture(); row.result=res; row.date=date; row.by=by;
     if(res==='Pass') c.hydro=date; else { if(!notes) throw new Error('Say why it failed'); c.status='Condemned'; } }
+  else if((e.action==='OOS'||e.action==='RIS')&&c.status==='Pending') throw new Error('Pending cylinders aren’t in service yet – an admin activates them');
   else if(e.action==='OOS'){ if(!notes) throw new Error('Say why it is coming out of service'); if(c.status==='Condemned') throw new Error('Already condemned'); c.status='Out of Service'; }
   else if(e.action==='RIS'){ if(c.status==='Condemned') throw new Error('A condemned cylinder can’t go back in service'); if(due(c.hydro,HYDRO_MONTHS).st==='over') throw new Error('Hydro test is out of date – it needs a passing hydro test first'); c.status='In Service'; }
   else if(e.action==='NOTE'){ if(!notes) throw new Error('Type the note'); }
@@ -257,7 +259,7 @@ const demo = {
   async adminLogin(a){ this.auth(a); return true; },
   async saveCyl(a, x){ const who=this.auth(a); const d=this.load(); const now=new Date().toISOString(); const clean=cleanCyl(x);
     let c=d.cyls.find(y=>y.id===x.origId);
-    if(c){ const ch=diffCyl(c,clean); Object.assign(c,clean,{updated:now, updatedBy:who+' – Admin'}); d.log.unshift(adminRow(now,who,c,'Edited: '+(ch||'no changes'))); }
+    if(c){ keepId(c, clean, id=>d.cyls.some(y=>y.id===id)); if(clean.id!==c.id) d.log.forEach(l=>{ if(l.id===c.id) l.id=clean.id; }); const ch=diffCyl(c,clean); Object.assign(c,clean,{updated:now, updatedBy:who+' – Admin'}); d.log.unshift(adminRow(now,who,c,'Edited: '+(ch||'no changes'))); }
     else { if(d.cyls.some(y=>y.id===clean.id)) throw new Error('That ID is already used'); c={...clean, updated:now, updatedBy:who+' – Admin'}; d.cyls.push(c); d.log.unshift(adminRow(now,who,c,'Added cylinder')); }
     this.save(d); return this.getData(); },
   async deleteCyl(a, id){ const who=this.auth(a); const d=this.load(); const k=d.cyls.findIndex(c=>c.id===id); if(k<0) throw new Error('Cylinder not found');
@@ -271,6 +273,8 @@ function cleanCyl(x){ const o={}; CYL_FIELDS.forEach(f=>o[f]=String(x[f]??'').tr
   if(!o.label) o.label=o.id; if(!STATUSES.includes(o.status)) o.status='In Service';
   ['hydro','visual'].forEach(f=>{ if(o[f]&&!pm(o[f])) throw new Error(CYL_NAMES[f]+': use MM/YYYY'); if(o[f]) o[f]=fm(pm(o[f])); });
   return o; }
+function keepId(old, clean, taken){ if(clean.id===old.id) return; if(old.status!=='Pending'){ clean.id=old.id; return; }
+  if(taken(clean.id)) throw new Error('That ID is already used'); }
 function diffCyl(a,b){ return CYL_FIELDS.filter(f=>String(a[f]??'')!==String(b[f]??'')).map(f=>CYL_NAMES[f]+' '+(a[f]||'—')+' → '+(b[f]||'—')).join('; '); }
 /*</SHARED>*/
 const adminRow = (ts,who,c,notes) => ({ts, action:'ADMIN', id:c.id, cyl:c.label, serial:c.serial, result:'', date:'', by:'', name:who, unit:'Admin', notes});
@@ -368,7 +372,7 @@ function cylCard(c){ const s=cylState(c);
     <div class="meta">${esc(c.cap)} · ${esc(c.mfr)} ${esc(c.model)} · S/N ${esc(c.serial||'—')}${c.loc?' · '+esc(c.loc):''}</div>
     <div class="dues">${dueChip('Visual',s.v)}${dueChip('Hydro',s.h)}</div></div></button>`; }
 function bindCyl(){ $$('[data-cyl]').forEach(b=>b.onclick=()=>go('one', b.dataset.cyl)); }
-function counts(){ const n={ok:0,soon:0,over:0,oos:0,unk:0}; S.cyls.forEach(c=>n[cylState(c).st]++); return n; }
+function counts(){ const n={ok:0,soon:0,over:0,oos:0,unk:0,pend:0}; S.cyls.forEach(c=>n[cylState(c).st]++); return n; }
 function ts(t){ const d=new Date(t); if(isNaN(d)) return esc(t); return d.toLocaleDateString('en-US',{month:'short',day:'numeric'})+'<br>'+d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}); }
 function logLine(l, showCyl){ const bits=[l.result, l.date? 'done '+nice(pm(l.date)) : '', l.by].filter(Boolean).join(' · ');
   return `<div class="tl"><div class="tlt">${ts(l.ts)}</div><div><b class="a">${ACT_IC[l.action]||''} ${esc(ACT[l.action]||l.action)}</b>${showCyl?` – <a href="#" data-cyl="${esc(l.id)}">${esc(l.cyl)}</a>`:''}${bits?' · '+esc(bits):''}
@@ -381,10 +385,11 @@ function dueEvents(){ const ev=[]; S.cyls.filter(c=>c.status==='In Service').for
 const VIEWS = {}, BIND = {};
 VIEWS.home = () => { const n=counts(), ev=dueEvents().filter(e=>e.d.st!=='ok').slice(0,6), nxt=dueEvents()[0];
   return `<img class="wm" src="${PATCH}" alt=""><div class="hero"><img src="${PATCH}" alt="Summerville Fire Dive Team patch"><h1>DIVE TEAM</h1><p class="sub">Summerville Fire &amp; Rescue · Special Operations</p></div>
-  <div class="tiles"><button class="tile" data-f="All"><b>${S.cyls.length-n.oos}</b><span>In service</span></button>
+  <div class="tiles"><button class="tile" data-f="All"><b>${S.cyls.length-n.oos-n.pend}</b><span>In service</span></button>
     <button class="tile ${n.soon?'soon':''}" data-f="Due"><b>${n.soon}</b><span>Due in ${SOON_DAYS} days</span></button>
     <button class="tile ${n.over?'over':''}" data-f="Due"><b>${n.over}</b><span>Overdue</span></button>
     <button class="tile ${n.oos?'oos':''}" data-f="Out"><b>${n.oos}</b><span>Out of service</span></button></div>
+  ${n.pend?`<button class="card navcard" data-f="Pend" style="background:#eef0fa"><b>${n.pend} pending cylinder${n.pend>1?'s':''}</b> <span class="muted">– held for future inventory, not on the OSHA forms yet. Tap to review.</span></button>`:''}
   ${ev.length? `<h2>Needs attention</h2><div class="card soonlist" style="padding:4px 14px">${ev.map(e=>`<div class="tl"><div class="tlt"><span class="badge b-${e.d.st}">${e.d.st==='over'?'Overdue':'Soon'}</span></div><div><a href="#" data-cyl="${esc(e.c.id)}"><b>${esc(e.c.label)}</b></a> – ${e.k} ${e.k==='Hydro'?'test':'inspection'} due ${nice(e.d.next)} <span class="muted">(${daysTxt(e.d.days)})</span></div></div>`).join('')}</div>`
     : nxt? `<div class="card">✅ Everything is current. Next due: <b>${esc(nxt.c.label)}</b> ${nxt.k.toLowerCase()} – ${nice(nxt.d.next)} <span class="muted">(${daysTxt(nxt.d.days)})</span></div>` : ''}
   <h2>Gear</h2>
@@ -395,9 +400,9 @@ VIEWS.home = () => { const n=counts(), ev=dueEvents().filter(e=>e.d.st!=='ok').s
 BIND.home = () => { $$('[data-f]').forEach(b=>b.onclick=()=>{ S.cf=b.dataset.f; go('cyls'); }); $$('[data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav)); bindCyl(); };
 
 VIEWS.cyls = () => { const q=S.q.trim().toLowerCase();
-  const F={All:()=>true, C80:c=>c.type!=='Pony', Pony:c=>c.type==='Pony', Due:c=>['soon','over'].includes(cylState(c).st), Out:c=>c.status!=='In Service'};
+  const F={All:()=>true, C80:c=>c.type!=='Pony', Pony:c=>c.type==='Pony', Due:c=>['soon','over'].includes(cylState(c).st), Out:c=>c.status==='Out of Service'||c.status==='Condemned', Pend:c=>c.status==='Pending'};
   const list=S.cyls.filter(F[S.cf]||F.All).filter(c=>!q||(c.label+' '+c.serial+' '+c.loc+' '+c.notes).toLowerCase().includes(q));
-  const lab={All:'All '+S.cyls.length, C80:'80 cu ft', Pony:'Pony 19', Due:'Due / overdue', Out:'Out of service'};
+  const lab={All:'All '+S.cyls.length, C80:'80 cu ft', Pony:'Pony 19', Due:'Due / overdue', Out:'Out of service', Pend:'Pending'};
   return `<h1>Cylinders</h1><p class="sub">Tap a cylinder to log a fill, inspection or hydro test. Visual every ${VISUAL_MONTHS} months · hydro every 5 years.</p>
    <div class="chips">${Object.keys(F).map(k=>`<button class="chip ${S.cf===k?'on':''}" data-cf="${k}">${lab[k]}</button>`).join('')}</div>
    <input class="search" id="cq" placeholder="Search name, serial, location" value="${esc(S.q)}" autocomplete="off">
@@ -412,7 +417,7 @@ VIEWS.one = () => { const c=cylById(S.sel); if(!c) return `<div class="empty">Cy
    <div class="duebox">${box('Visual due',s.v,c.visual,c.insp?' · '+esc(c.insp):'')}${box('Hydro due',s.h,c.hydro)}</div>
    ${fb?`<div class="warn over">⛔ ${esc(fb)}</div>`: s.v.st==='over'?`<div class="warn over">Visual inspection is out of date – get it inspected before filling.</div>` : s.st==='soon'?`<div class="warn soon">Coming due – plan the ${s.v.st==='soon'&&s.h.st==='soon'?'visual and hydro':s.v.st==='soon'?'visual inspection':'hydro test'}.</div>`:''}
    <div class="btns noprint"><button class="btn dark" id="aFill">🫧 Log fill</button><button class="btn dark" id="aVis">🔍 Visual</button><button class="btn dark" id="aHyd">💧 Hydro test</button>
-    ${c.status==='In Service'?`<button class="btn" id="aOos">⛔ Out of service</button>`: c.status==='Out of Service'?`<button class="btn ok" id="aRis">✅ Back in service</button>`:`<button class="btn" disabled>Condemned</button>`}
+    ${c.status==='In Service'?`<button class="btn" id="aOos">⛔ Out of service</button>`: c.status==='Out of Service'?`<button class="btn ok" id="aRis">✅ Back in service</button>`: c.status==='Pending'?`<button class="btn" disabled>Pending</button>`:`<button class="btn" disabled>Condemned</button>`}
     <button class="btn" id="aNote">📝 Add note</button>${isAdmin()?`<button class="btn" id="aEdit">🛠 Edit details</button>`:`<button class="btn" id="aQr">🏷 QR label</button>`}</div>
    <h2>Details</h2><div class="card kv"><span>Serial</span><b>${esc(c.serial||'—')}</b><span>Size</span><div>${esc(c.cap)} · ${esc(c.color)}</div><span>Make / model</span><div>${esc(c.mfr)} ${esc(c.model)}</div>
     <span>DOT spec</span><div>${esc(c.spec)}</div><span>Service PSI</span><div>${esc(c.psi)}</div><span>Inspector</span><div>${esc(c.insp||'—')}${c.inspNo?' #'+esc(c.inspNo):''}</div>
@@ -458,12 +463,13 @@ function logSheet(c, action){
 }
 
 VIEWS.due = () => { const ev=dueEvents(), horizon=today().getTime()+366*864e5; const show=ev.filter(e=>endOf(e.d.next).getTime()<=horizon);
-  const oos=S.cyls.filter(c=>c.status!=='In Service'); const g={};
+  const oos=S.cyls.filter(c=>c.status!=='In Service'&&c.status!=='Pending'), pend=S.cyls.filter(c=>c.status==='Pending'); const g={};
   show.forEach(e=>{ const k=e.d.st==='over'?'Overdue':nice(e.d.next); (g[k]=g[k]||[]).push(e); });
   return `<h1>Due list</h1><p class="sub">Visual inspections and hydro tests due in the next 12 months. Due dates run to the end of the month shown.</p>
    ${Object.keys(g).length? Object.entries(g).map(([k,es])=>`<div class="monthhd" ${k==='Overdue'?'style="color:var(--over)"':''}>${k} · ${es.length}</div><div class="card" style="padding:4px 14px">${es.map(e=>`<div class="tl" style="align-items:center"><div style="flex:1"><a href="#" data-cyl="${esc(e.c.id)}"><b>${esc(e.c.label)}</b></a> <span class="muted">S/N ${esc(e.c.serial)}</span></div><span class="due ${e.d.st}">${e.k}</span></div>`).join('')}</div>`).join('')
      : '<div class="card">Nothing due in the next 12 months.</div>'}
-   ${oos.length?`<div class="monthhd" style="color:var(--oos)">Out of service · ${oos.length}</div><div class="card" style="padding:4px 14px">${oos.map(c=>`<div class="tl"><a href="#" data-cyl="${esc(c.id)}"><b>${esc(c.label)}</b></a>&nbsp;– ${esc(c.status)}</div>`).join('')}</div>`:''}`; };
+   ${oos.length?`<div class="monthhd" style="color:var(--oos)">Out of service · ${oos.length}</div><div class="card" style="padding:4px 14px">${oos.map(c=>`<div class="tl"><a href="#" data-cyl="${esc(c.id)}"><b>${esc(c.label)}</b></a>&nbsp;– ${esc(c.status)}</div>`).join('')}</div>`:''}
+   ${pend.length?`<div class="monthhd" style="color:#2f3f86">Pending – not in service yet · ${pend.length}</div><div class="card" style="padding:4px 14px">${pend.map(c=>`<div class="tl"><a href="#" data-cyl="${esc(c.id)}"><b>${esc(c.label)}</b></a>&nbsp;– hydro ${esc(c.hydro||'—')}, next ${fm(cylState(c).h.next)||'—'}</div>`).join('')}</div>`:''}`; };
 BIND.due = () => bindCyl();
 
 VIEWS.log = () => { const q=S.lq.trim().toLowerCase(); const list=S.log.filter(l=>!q||[l.cyl,l.serial,ACT[l.action],l.name,l.notes,l.by].join(' ').toLowerCase().includes(q));
@@ -473,7 +479,7 @@ VIEWS.log = () => { const q=S.lq.trim().toLowerCase(); const list=S.log.filter(l
 BIND.log = () => { $('#lq').oninput=e=>{ S.lq=e.target.value; const p=e.target.selectionStart; render(); const i=$('#lq'); i.focus(); try{ i.setSelectionRange(p,p); }catch(x){} }; bindCyl(); };
 
 /* printable cylinder log – same layout as the SFR OSHA cylinder logs, with next-due dates */
-VIEWS.print = () => { const groups=[['80 CU FT SCUBA CYLINDER',S.cyls.filter(c=>c.type!=='Pony')],['19 CU FT PONY CYLINDER',S.cyls.filter(c=>c.type==='Pony')]].filter(g=>g[1].length);
+VIEWS.print = () => { const act=S.cyls.filter(c=>c.status!=='Pending'); const groups=[['80 CU FT SCUBA CYLINDER',act.filter(c=>c.type!=='Pony')],['19 CU FT PONY CYLINDER',act.filter(c=>c.type==='Pony')]].filter(g=>g[1].length);
   const d=today().toLocaleDateString('en-US');
   const tbl=cs=>`<div class="tblwrap"><table class="osha"><tr><th>ID</th><th>Color</th><th>Cap.</th><th>Mfr.</th><th>Model</th><th>DOT Spec</th><th>PSI</th><th>Serial No.</th><th>Hydro / Test</th><th>Next Hydro</th><th>Visual</th><th>Next Visual</th><th>Inspector</th><th>Status / Notes</th></tr>
     ${cs.map(c=>{ const s=cylState(c); return `<tr><td><b>${esc(c.label)}</b></td><td>${esc(c.color)}</td><td>${esc(c.cap)}</td><td>${esc(c.mfr)}</td><td>${esc(c.model)}</td><td>${esc(c.spec)}</td><td>${esc(c.psi)}</td><td>${esc(c.serial)}</td><td>${esc(c.hydro)}</td><td class="${s.h.st==='ok'?'':s.h.st}">${fm(s.h.next)}</td><td>${esc(c.visual)}</td><td class="${s.v.st==='ok'?'':s.v.st}">${fm(s.v.next)}</td><td>${esc(c.insp)}${c.inspNo?' / '+esc(c.inspNo):''}</td><td>${esc(c.status)}${c.notes?' – '+esc(c.notes):''}</td></tr>`; }).join('')}</table></div>`;
@@ -486,7 +492,7 @@ BIND.print = () => { $('#pGo').onclick=()=>window.print(); };
 /* QR labels: each opens that cylinder in the app */
 function qrImg(text){ try{ const q=qrcode(0,'M'); q.addData(text); q.make(); return q.createDataURL(6,2); }catch(e){ return ''; } }
 const cylLink = c => (SANDBOX? SANDBOX_URL : LIVE_URL)+'?c='+encodeURIComponent(c.id);
-VIEWS.labels = () => { const cs=S.labelOnly? S.cyls.filter(c=>c.id===S.labelOnly) : S.cyls;
+VIEWS.labels = () => { const cs=S.labelOnly? S.cyls.filter(c=>c.id===S.labelOnly) : S.cyls.filter(c=>c.status!=='Pending');
   return `<div class="noprint"><h1>Cylinder QR labels</h1><p class="sub">Scan a label with the phone camera to open that cylinder in the app. Print on sticker paper and seal with clear tape or laminate before it goes near water.</p>
    ${S.labelOnly?`<button class="btn block" id="lbAll" style="margin-bottom:8px">Show labels for all ${S.cyls.length} cylinders</button>`:''}<button class="btn primary block" id="lbGo">🖨 Print labels</button><div style="height:10px"></div></div>
    <div class="labels">${cs.map(c=>`<div class="lbl"><img class="q" src="${qrImg(cylLink(c))}" alt="QR for ${esc(c.label)}"><div><img class="p" src="${PATCH}" alt=""><b>${esc(c.label)}</b><span>${esc(c.cap)}</span><span>S/N ${esc(c.serial)}</span></div></div>`).join('')}</div>`; };
@@ -509,7 +515,7 @@ BIND.admin = () => { if(!isAdmin()){ $('#admGo').onclick=async()=>{ const a={nam
   $('#admLock').onclick=()=>{ S.adm={}; try{ sessionStorage.removeItem('sfrdive_adm'); }catch(e){} render(); }; };
 function editCyl(c){ const n=!c, x=c||{type:'Primary',color:'Yellow',cap:'80 cu ft',mfr:'Catalina',model:'S80',spec:'DOT-3AL 3000',psi:3000,status:'In Service'};
   const fld=(f,ph,extra)=>`<label class="f">${CYL_NAMES[f]}</label><input class="in" data-k="${f}" value="${esc(x[f]??'')}" placeholder="${esc(ph||'')}" ${extra||''}>`;
-  openSheet(`<h3>${n?'Add cylinder':'Edit '+esc(c.label)}</h3>${fld('id','e.g. 80-7',n?'':'readonly')}${fld('label','e.g. 80 #7')}
+  openSheet(`<h3>${n?'Add cylinder':'Edit '+esc(c.label)}</h3>${fld('id','e.g. 80-7',n||c.status==='Pending'?'':'readonly')}${!n&&c.status==='Pending'?'<p class="muted" style="font-size:12.5px;margin:4px 0 0">Give it its permanent number here, set Status to In Service, then print its QR label. The ID is locked after that.</p>':''}${fld('label','e.g. 80 #7')}
     <label class="f">Type</label><select class="in" data-k="type">${['Primary','Pony'].map(t=>`<option ${x.type===t?'selected':''}>${t}</option>`).join('')}</select>
     ${fld('color')}${fld('cap')}${fld('mfr')}${fld('model')}${fld('spec')}${fld('psi','',`inputmode="numeric"`)}${fld('serial')}${fld('hydro','MM/YYYY')}${fld('visual','MM/YYYY')}${fld('insp')}${fld('inspNo')}
     <label class="f">Status</label><select class="in" data-k="status">${STATUSES.map(t=>`<option ${x.status===t?'selected':''}>${t}</option>`).join('')}</select>${fld('loc','e.g. Dive trailer, Rack A')}${fld('notes')}

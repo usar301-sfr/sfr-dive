@@ -14,7 +14,7 @@ async def main():
         await pg.screenshot(path=SHOTS + "/1_home.png", full_page=True)
         assert await pg.locator(".cyl").count() == 0
         await pg.evaluate("go('cyls')"); await pg.wait_for_timeout(200)
-        n = await pg.locator(".cyl").count(); assert n == 12, n
+        n = await pg.locator(".cyl").count(); assert n == 15, n
         await pg.screenshot(path=SHOTS + "/2_cyls.png", full_page=True)
         await pg.click('[data-cyl="80-1"]'); await pg.wait_for_timeout(200)
         await pg.screenshot(path=SHOTS + "/3_one.png", full_page=True)
@@ -49,9 +49,15 @@ async def main():
         await pg.evaluate("go('log')"); await pg.wait_for_timeout(200)
         await pg.screenshot(path=SHOTS + "/8_log.png", full_page=True)
         await pg.evaluate("go('print')"); await pg.wait_for_timeout(200)
+        assert 'Pending' not in await pg.inner_text('table.osha')
+        await pg.evaluate("go('one','PEND-2')"); await pg.click('#aFill'); await pg.wait_for_timeout(150)
+        assert 'pending' in (await pg.inner_text('#sheet')).lower(); await pg.evaluate('closeSheet()')
+        await pg.evaluate("S.cf='Pend'; go('cyls')"); await pg.wait_for_timeout(200); assert await pg.locator('.cyl').count() == 3
+        await pg.screenshot(path=SHOTS + '/12_pending.png', full_page=True)
+        await pg.evaluate("go('print')"); await pg.wait_for_timeout(200)
         await pg.screenshot(path=SHOTS + "/9_print.png", full_page=True)
         await pg.evaluate("go('labels')"); await pg.wait_for_timeout(300)
-        assert await pg.locator(".lbl img.q[src^='data:image']").count() == 12
+        assert await pg.locator(".lbl img.q[src^='data:image']").count() == 12  # pending cylinders get no label yet
         await pg.screenshot(path=SHOTS + "/10_labels.png", full_page=True)
         # admin: unlock with practice PIN, add a cylinder
         await pg.evaluate("go('admin')"); await pg.fill("#admPin", "0000"); await pg.click("#admGo"); await pg.wait_for_timeout(200)

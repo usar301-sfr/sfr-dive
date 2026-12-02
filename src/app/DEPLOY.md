@@ -26,7 +26,7 @@ The real cylinder list (with serial numbers) is in **Dive_Cylinders_Import.csv**
 1. Open the **Cylinders** tab and click cell **A2**.
 2. **File ▸ Import ▸ Upload** ▸ pick `Dive_Cylinders_Import.csv`.
 3. Import location: **Replace data at selected cell**. Uncheck **Convert text to numbers, dates, and formulas** if you see that box. Click **Import data**.
-4. Check: 12 rows, and the **Next Hydro** / **Next Visual** columns at the far right fill in on their own.
+4. Check: 15 rows (12 active + 3 Pending), and the **Next Hydro** / **Next Visual** columns at the far right fill in on their own.
 
 ## 5. Set your admin PIN
 On the **Admins** tab, type a PIN in column B next to your name. Add more admins as new rows (name exactly as it shows in the app). Admins can add, edit and remove cylinders in the app.
