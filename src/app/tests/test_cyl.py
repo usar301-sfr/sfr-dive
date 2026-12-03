@@ -5,7 +5,18 @@ SHOTS = os.environ.get('SHOTS', '/tmp/sfrdive_shots'); os.makedirs(SHOTS, exist_
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path="/usr/bin/google-chrome")
-        pg = await b.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=2)
+        ctx = await b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, geolocation={"latitude": 33.2012, "longitude": -80.0123}, permissions=["geolocation"])
+        import json as _j, datetime as _dt
+        obs_ts = (_dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(minutes=10)).isoformat()
+        async def fake(route):
+            u = route.request.url
+            body = ({"properties": {"observationStations": "https://api.weather.gov/gridpoints/CHS/1,1/stations"}} if "/points/" in u else
+                    {"features": [{"properties": {"stationIdentifier": "KMKS", "name": "Berkeley County Airport"}}]} if "/gridpoints/" in u else
+                    {"features": [{"properties": {"timestamp": obs_ts, "textDescription": "Partly Cloudy", "temperature": {"value": 25}, "windSpeed": {"value": 29}}}]} if "/observations" in u else
+                    {"name": "Pinopolis Boat Ramp", "address": {"road": "Pinopolis Rd", "town": "Moncks Corner"}})
+            await route.fulfill(status=200, content_type="application/json", headers={"Access-Control-Allow-Origin": "*"}, body=_j.dumps(body))
+        await ctx.route("https://api.weather.gov/**", fake); await ctx.route("https://nominatim.openstreetmap.org/**", fake)
+        pg = await ctx.new_page()
         errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
         await pg.goto("file://" + os.getcwd() + "/Index.html"); await pg.wait_for_timeout(700)
         await pg.screenshot(path=SHOTS + "/0_signin.png")
@@ -85,28 +96,49 @@ async def main():
         await pg.screenshot(path=SHOTS + '/17_issue.png', full_page=True)
         await pg.evaluate("go('due')"); await pg.wait_for_timeout(200)
         assert 'Service' in await pg.inner_text('#view')
-        # ---- team dive log ----
+        # ---- team dive log (SFR Dive Log form fields) ----
         await pg.evaluate("go('dives')"); await pg.wait_for_timeout(200)
         assert await pg.locator('[data-dive]').count() == 3
         await pg.screenshot(path=SHOTS + '/18_dives.png', full_page=True)
         await pg.click('#dvNew'); await pg.wait_for_timeout(200)
         assert await pg.locator('.pcard').count() == 1   # signed-in diver pre-filled
-        await pg.select_option('#dfType', 'Call'); await pg.fill('#dfSite', 'Test pond'); await pg.fill('#dfInc', '26-1234'); await pg.fill('#dfTemp', '68')
-        await pg.locator('.pcard [data-p="depth"]').first.fill('18'); await pg.locator('.pcard [data-p="bottom"]').first.fill('22')
-        await pg.click('#dfAdd'); await pg.locator('.pcard [data-p="role"]').nth(1).select_option('Backup diver'); await pg.locator('.pcard [data-p="diver"]').nth(1).select_option('James Maloney')
-        assert (await pg.locator('.pcard [data-p="cyl"]').nth(1).input_value()) == 'P-5'   # his pony filled in
-        await pg.click('#dfAdd'); await pg.locator('.pcard [data-p="diver"]').nth(2).select_option('__other'); await pg.locator('.pcard [data-p="other"]').nth(2).fill('Mutual Aid Diver')
+        await pg.click('#dfGps'); await pg.wait_for_timeout(1500)
+        assert 'Pinopolis Boat Ramp' in await pg.input_value('#dfSite'), await pg.input_value('#dfSite')
+        assert await pg.input_value('#dfAir') == '77'
+        on = await pg.evaluate("[...document.querySelectorAll('[data-set=weather] .chip.on')].map(b=>b.dataset.v)")
+        assert on == ['Partly sunny', 'Windy'], on
+        assert 'Berkeley County Airport' in await pg.inner_text('#dfWxSrc')
+        S = lambda k, v: pg.click(f'#sheet > [data-set="{k}"] .chip[data-v="{v}"], #sheet [data-set="{k}"]:not(.pcard [data-set]) .chip[data-v="{v}"]')
+        await pg.click('[data-set="purpose"] .chip[data-v="Mission"]'); await pg.click('[data-set="goals"] .chip[data-v="Rescue"]')
+        await pg.fill('#dfInc', '26-1234'); await pg.click('[data-set="water"] .chip[data-v="Fresh water"]'); await pg.click('[data-set="entry"] .chip[data-v="Boat"]')
+        await pg.fill('#dfWater', '68'); await pg.fill('#dfCur', '0'); await pg.fill('#dfVis', '5')
+        c0 = pg.locator('.pcard').nth(0)
+        await c0.locator('[data-p="depth"]').fill('18'); await c0.locator('[data-p="bottom"]').fill('0:22'); await c0.locator('[data-p="cyl"]').select_option('80-6')
+        await c0.locator('[data-p="gasUsed"]').fill('1200'); await c0.locator('[data-p="egsUsed"]').fill('0')
+        await c0.locator('[data-set="equip"] .chip[data-v="FFM"]').click(); await c0.locator('[data-set="equip"] .chip[data-v="Comms"]').click(); await c0.locator('[data-set="exposure"] .chip[data-v="No"]').click()
+        await pg.click('#dfAdd'); c1 = pg.locator('.pcard').nth(1)
+        await c1.locator('[data-p="role"]').select_option('Backup diver'); await c1.locator('[data-p="diver"]').select_option('James Maloney')
+        assert (await c1.locator('[data-p="egsCyl"]').input_value()) == 'P-5'   # his pony filled in as EGS
+        await pg.click('#dfAdd'); c2 = pg.locator('.pcard').nth(2)
+        await c2.locator('[data-p="role"]').select_option('Tender'); await c2.locator('[data-p="diver"]').select_option('__other'); await c2.locator('[data-p="other"]').fill('Mutual Aid Diver')
+        await pg.click('[data-set="risks"] .chip[data-v="Water Movement"]'); await pg.click('[data-set="tested"] .chip[data-v="No"]'); await pg.click('[data-set="prevIssues"] .chip[data-v="None/Unknown"]')
+        await pg.fill('#dfNotes', 'Test mission: vehicle check.')
+        await pg.click('#dfSave'); await pg.wait_for_timeout(300)
+        assert 'certify' in (await pg.inner_text('#toast')).lower()   # must tick the certification box
         await pg.screenshot(path=SHOTS + '/19_diveform.png', full_page=False)
-        await pg.click('#dfSave'); await pg.wait_for_timeout(400)
-        dv = await pg.evaluate("S.dives.find(d=>d.site==='Test pond')")
-        assert dv and len(dv['people']) == 3 and dv['people'][0]['depth'] == 18 and dv['people'][2]['diver'] == 'Mutual Aid Diver', dv
+        await pg.check('#dfCert'); await pg.click('#dfSave'); await pg.wait_for_timeout(500)
+        dv = await pg.evaluate("S.dives.find(d=>d.incident==='26-1234')")
+        assert dv and dv['purpose'] == 'Mission' and dv['goals'] == ['Rescue'] and dv['lat'] == 33.2012 and dv['weather'] == ['Partly sunny', 'Windy'], dv
+        assert len(dv['people']) == 3 and dv['people'][0]['bottom'] == 22 and dv['people'][0]['equip'] == ['FFM', 'Comms'] and dv['people'][2]['diver'] == 'Mutual Aid Diver', dv['people']
+        assert dv['people'][1]['egsCyl'] == '' and dv['people'][1]['depth'] == '', dv['people'][1]   # backup never went in: no air fields kept
         await pg.click(f'[data-dive="{dv["id"]}"]'); await pg.wait_for_timeout(200)
-        await pg.screenshot(path=SHOTS + '/20_divesheet.png')
-        await pg.click('#dsEdit'); await pg.fill('#dfSite', 'Test pond (east)'); await pg.click('#dfSave'); await pg.wait_for_timeout(400)
+        await pg.screenshot(path=SHOTS + '/20_divesheet.png', full_page=False)
+        await pg.click('#dsEdit'); await pg.fill('#dfSite', 'Test pond (east)'); await pg.check('#dfCert'); await pg.click('#dfSave'); await pg.wait_for_timeout(500)
         assert (await pg.evaluate(f"diveById('{dv['id']}').site")) == 'Test pond (east)'
-        await pg.evaluate("go('diver','Kevin Pool')"); await pg.wait_for_timeout(200)
-        assert 'Last 12 months' in await pg.inner_text('#view')
-        await pg.screenshot(path=SHOTS + '/21_diver_dives.png', full_page=True)
+        await pg.evaluate("go('divestats')"); await pg.wait_for_timeout(200)
+        rep = (await pg.inner_text('#view')).lower(); assert 'chris savage' in rep and 'special equipment' in rep and 'cylinder use' in rep, rep[:400]
+        await pg.screenshot(path=SHOTS + '/21_report.png', full_page=True)
+        u = await pg.evaluate("gearUse(S.gear.find(g=>g.diver==='Ethan Woods'&&g.cat==='Full-face mask'))"); assert u['n'] == 1 and u['m'] == 8, u
         # admin: unlock with practice PIN, add a cylinder
         await pg.evaluate("go('admin')"); await pg.fill("#admPin", "0000"); await pg.click("#admGo"); await pg.wait_for_timeout(200)
         await pg.click("#admAdd"); await pg.fill('[data-k="id"]', "80-7"); await pg.fill('[data-k="label"]', "80 #7"); await pg.fill('[data-k="serial"]', "TEST123")

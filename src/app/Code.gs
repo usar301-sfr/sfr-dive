@@ -17,10 +17,13 @@ const GEAR_HEADERS = ['ID', 'Diver', 'Category', 'Item', 'Make', 'Model', 'Size'
 const GCOL = GEAR_HEADERS.length; // 16; column Q is a formula column (Next Service)
 const DIVER_HEADERS = ['Name', 'Notes'];
 const DIVES = 'Dives';
-// one row per person per dive; the dive's own fields repeat on each of its rows
-const DIVE_HEADERS = ['Dive ID', 'Date', 'Type', 'Incident #', 'Site', 'Water', 'Water Temp (F)', 'Visibility (ft)', 'Current', 'Notes',
-  'Person', 'Role', 'Max Depth (ft)', 'Bottom Time (min)', 'Cylinder', 'Start PSI', 'End PSI', 'Logged By', 'Last Updated', 'Updated By'];
-const DCOL = DIVE_HEADERS.length; // 20
+// one row per person per dive (same questions as the SFR Dive Log Google Form); the dive's own fields repeat on each of its rows
+const DIVE_HEADERS = ['Dive ID', 'Date', 'Start Time', 'Purpose', 'Goal / Skills', 'Incident #', 'Dive Location', 'Latitude', 'Longitude', 'Water Type', 'Entry',
+  'Weather', 'Weather Source', 'Air Temp (F)', 'Water Temp (F)', 'Current (kts)', 'Visibility (ft)', 'Risks Present', 'Water Tested', 'Water Test Results',
+  'Previous Water Quality Issues', 'Narrative', 'Certified By', 'Certified At',
+  'Person', 'Role', 'Max Depth (ft)', 'Dive Time (min)', 'Surface Interval (min)', 'Primary Cylinder', 'Primary Gas Used (PSI)', 'EGS Cylinder', 'EGS Gas Used (PSI)',
+  'Special Equipment', 'Exposure', 'How Exposure Occurred', 'Logged By', 'Last Updated', 'Updated By'];
+const DCOL = DIVE_HEADERS.length; // 39 = 24 dive fields + 12 person fields + 3
 const SEED_DIVERS = ['Chad Lobo', 'Chris Savage', 'David Hanley', 'Ethan Woods', 'James Maloney', 'Kevin Pool', 'Ryan Howlett'];
 const CYL_HEADERS = ['ID', 'Name', 'Type', 'Color', 'Capacity', 'Mfr', 'Model', 'DOT Spec', 'Service PSI', 'Serial',
   'Last Hydro', 'Last Visual', 'Visual Inspector', 'Inspector #', 'Status', 'Location', 'Notes', 'Assigned To', 'Last Updated', 'Updated By'];
@@ -29,7 +32,7 @@ const LOG_HEADERS = ['Timestamp', 'Action', 'Item ID', 'Item', 'Serial', 'Result
 const CREW_HEADERS = ['Shift', 'Unit', 'Position', 'Name'];
 const ADMIN_HEADERS = ['Name', 'PIN'];
 const SEED_ADMINS = ['Chris Savage'];
-const API_VERSION = 3;
+const API_VERSION = 4;
 
 
 /* ---------- setup (Run ▸ setup – it is the first function in the Run list) ---------- */
@@ -72,10 +75,11 @@ function setup() {
   }
   let dives = ss.getSheetByName(DIVES);
   if (!dives) dives = ss.insertSheet(DIVES);
-  if (dives.getLastRow() === 0) {
+  if (dives.getLastRow() <= 1) {   // new tab, or an older header with no dives yet
+    dives.clear();
     dives.getRange(1, 1, 1, DCOL).setValues([DIVE_HEADERS]);
-    dives.getRange('B:B').setNumberFormat('@');
-    dives.getRange('D:D').setNumberFormat('@');
+    dives.getRange('B:C').setNumberFormat('@');
+    dives.getRange('F:F').setNumberFormat('@');
     styleHead_(dives, DCOL);
   }
   let crew = ss.getSheetByName(CREW);
@@ -135,7 +139,8 @@ const API_FNS = {
   deleteGear: (auth, id) => deleteGear(auth, id),
   saveDiver: (auth, x) => saveDiver(auth, x),
   saveDive: (entry) => saveDive(entry),
-  deleteDive: (auth, id) => deleteDive(auth, id)
+  deleteDive: (auth, id) => deleteDive(auth, id),
+  lookupConditions: (lat, lng, whenIso) => lookupConditions(lat, lng, whenIso)
 };
 function api_(fn, args) {
   let out;
@@ -193,19 +198,29 @@ function dayText_(v) {
 function readDives_() {
   const sh = SpreadsheetApp.getActive().getSheetByName(DIVES);
   if (!sh || sh.getLastRow() < 2) return [];
-  const byId = {}, order = [];
+  const nd = DIVE_FIELDS.length, np = PERSON_FIELDS.length, byId = {}, order = [];
+  const val = (f, v, lists) => lists.indexOf(f) >= 0 ? cleanList(v) : (v instanceof Date ? v.toISOString() : (v === null || v === undefined ? '' : v));
   sh.getRange(2, 1, sh.getLastRow() - 1, DCOL).getValues().forEach(r => {
     const id = String(r[0]).trim(); if (!id) return;
     if (!byId[id]) {
-      const d = { id: id, date: dayText_(r[1]), type: String(r[2]), incident: String(r[3]), site: String(r[4]), water: String(r[5]),
-        temp: r[6] === '' ? '' : Number(r[6]), vis: r[7] === '' ? '' : Number(r[7]), current: String(r[8]), notes: String(r[9]), people: [],
-        loggedBy: String(r[17]), updated: r[18] instanceof Date ? r[18].toISOString() : String(r[18] || ''), updatedBy: String(r[19]) };
+      const d = { people: [] };
+      DIVE_FIELDS.forEach((f, i) => { d[f] = val(f, r[i], DIVE_LISTS); });
+      d.id = id; d.date = dayText_(r[1]); d.time = hmText_(r[2]);
+      d.loggedBy = String(r[nd + np]); d.updated = r[nd + np + 1] instanceof Date ? r[nd + np + 1].toISOString() : String(r[nd + np + 1] || ''); d.updatedBy = String(r[nd + np + 2]);
       byId[id] = d; order.push(id);
     }
-    if (String(r[10]).trim()) byId[id].people.push({ diver: String(r[10]).trim(), role: String(r[11]), depth: r[12] === '' ? '' : Number(r[12]),
-      bottom: r[13] === '' ? '' : Number(r[13]), cyl: String(r[14]), psiStart: r[15] === '' ? '' : Number(r[15]), psiEnd: r[16] === '' ? '' : Number(r[16]) });
+    if (String(r[nd]).trim()) {
+      const p = {};
+      PERSON_FIELDS.forEach((f, i) => { p[f] = val(f, r[nd + i], PERSON_LISTS); });
+      p.diver = String(p.diver).trim();
+      byId[id].people.push(p);
+    }
   });
   return order.map(id => byId[id]).reverse();
+}
+function hmText_(v) {
+  if (v instanceof Date) return String(v.getHours()).padStart(2, '0') + ':' + String(v.getMinutes()).padStart(2, '0');
+  return String(v || '').trim();
 }
 function readLog_(limit) {
   const sh = SpreadsheetApp.getActive().getSheetByName(LOG);
@@ -346,8 +361,9 @@ function saveDiver(a, x) {
 
 /* ---------- team dive log ---------- */
 function diveRows_(d, now) {
-  const head = [d.id, d.date, d.type, clean_(d.incident, 40), clean_(d.site, 120), d.water, d.temp, d.vis, d.current, clean_(d.notes, 1000)];
-  return d.people.map(p => head.concat([clean_(p.diver, 60), p.role, p.depth, p.bottom, p.cyl, p.psiStart, p.psiEnd, clean_(d.loggedBy, 100), now, clean_(d.updatedBy, 100)]));
+  const cell = (f, v, lists, max) => lists.indexOf(f) >= 0 ? clean_(v.join(', '), 500) : (typeof v === 'number' ? v : clean_(v, max || 200));
+  const head = DIVE_FIELDS.map(f => cell(f, d[f], DIVE_LISTS, f === 'notes' ? 5000 : 200));
+  return d.people.map(p => head.concat(PERSON_FIELDS.map(f => cell(f, p[f], PERSON_LISTS, 80)), [clean_(d.loggedBy, 100), now, clean_(d.updatedBy, 100)]));
 }
 /** entry = {dive:{id?, date:'YYYY-MM-DD', type, site, …, people:[…]}, name, unit} – new when dive.id is empty, else replaces that dive's rows. */
 function saveDive(entry) {
@@ -357,6 +373,7 @@ function saveDive(entry) {
     const sh = SpreadsheetApp.getActive().getSheetByName(DIVES);
     const all = readDives_(), now = new Date();
     const d = cleanDive(entry.dive || {}, readCyls_().map(c => c.id));
+    d.certBy = name; d.certAt = now.toISOString();   // whoever saves certifies it
     const id = String((entry.dive && entry.dive.id) || '');
     if (id) {
       const old = all.find(x => x.id === id);
@@ -374,6 +391,44 @@ function saveDive(entry) {
   });
   return getData();
 }
+/** Weather (National Weather Service, nearest station reading to the dive time) and a place name (OpenStreetMap) for a GPS point.
+ *  Run here, not on the phone: the Weather Service asks for a User-Agent that names the app. whenIso is the dive start as an ISO time. */
+const UA = '(SFR Dive Team gear app, https://usar301-sfr.github.io/sfr-dive/)';
+function getJson_(url) {
+  const r = UrlFetchApp.fetch(url, { headers: { 'User-Agent': UA, 'Accept': 'application/geo+json, application/json' }, muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) throw new Error('Weather Service error ' + r.getResponseCode());
+  return JSON.parse(r.getContentText());
+}
+function lookupConditions(lat, lng, whenIso) {
+  lat = Number(lat); lng = Number(lng);
+  if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) throw new Error('Bad GPS position');
+  const out = {}, whenMs = Date.parse(whenIso);
+  try {
+    if (!isFinite(whenMs)) throw new Error('Set the date and start time first');
+    if (Date.now() - whenMs > 7 * 864e5) throw new Error('The Weather Service only keeps 7 days – pick the weather by hand');
+    const pt = getJson_('https://api.weather.gov/points/' + lat.toFixed(4) + ',' + lng.toFixed(4));
+    const st = getJson_(pt.properties.observationStations);
+    const feats = (st.features || []).slice(0, 3);
+    for (let i = 0; i < feats.length; i++) {
+      const id = feats[i].properties.stationIdentifier;
+      const ob = getJson_('https://api.weather.gov/stations/' + id + '/observations?start=' + new Date(whenMs - 2 * 3600e3).toISOString() +
+        '&end=' + new Date(Math.min(Date.now(), whenMs + 2 * 3600e3)).toISOString());
+      const p = pickObs(ob.features, whenMs);
+      if (p) { Object.assign(out, obsToConditions(p, feats[i].properties.name || id)); break; }
+    }
+    if (!out.wxSource) out.wxError = 'No weather station reading near that time – pick the weather by hand';
+  } catch (e) { out.wxError = String((e && e.message) || e); }
+  try {
+    const key = 'place_' + lat.toFixed(3) + '_' + lng.toFixed(3), cache = CacheService.getScriptCache(), hit = cache.get(key);
+    if (hit !== null) out.place = hit;
+    else {
+      const r = UrlFetchApp.fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&lat=' + lat + '&lon=' + lng, { headers: { 'User-Agent': UA }, muteHttpExceptions: true });
+      if (r.getResponseCode() === 200) { out.place = placeFromOsm(JSON.parse(r.getContentText())); cache.put(key, out.place, 21600); }
+    }
+  } catch (e) {}
+  return out;
+}
+
 /** Admin only – for dives entered by mistake. */
 function deleteDive(a, id) {
   const who = auth_(a);
@@ -544,39 +599,82 @@ function applyGear(g, e, now, divers){
   g.updated=now; g.updatedBy=e.name+(e.unit?' – '+e.unit:'');
   return row; }
 
-/* ---------- team dive log: one dive = date/site/conditions + a line per person ---------- */
-const DIVE_TYPES = ['Training','Call','Recovery','Search','Check-out / skills','Other'];
+/* ---------- team dive log – fields follow the SFR Dive Log Google Form ---------- */
+const DIVE_PURPOSES = ['Training','Mission'];
+const DIVE_GOALS = ['AT/FP Sweep','Evidence Search','Body Recovery','Rescue'];
+const WATER_TYPES = ['Fresh water','Brackish water','Saltwater'];
+const ENTRIES = ['Boat','Shore'];
+const WEATHER = ['Sunny','Partly sunny','Cloudy','Rainy','Windy','Ice/Snow'];
+const RISKS = ['None','Dangerous Marine Life','Safe Entries/Exits','Visible Pollution','Water Quality','Water Movement','Overheads','Site History','Entanglements'];
+const WQ_ISSUES = ['None/Unknown','Bacteriological','Viral','Chemical','Radiological'];
+const EQUIPMENT = ['None','FFM','EGS','Rigging','Lift Bags','Comms','Tether','Dry Suit','Nitrox'];
+const EXPOSURE_HOW = ['Puncture of suit','Seal leak','Zipper failure','Pinholes in suit','Inhalation','Skin absorption','Ingestion','Splashing face'];
 const DIVE_ROLES = ['Primary diver','Backup diver','90% diver','Tender','Dive supervisor','Safety / EMS','Other'];
-const WATER_TYPES = ['Pond / lake','River / creek','Harbor / marsh','Ocean','Pool','Quarry','Other'];
-const CURRENTS = ['None','Light','Moderate','Strong'];
-const DIVE_FIELDS = ['id','date','type','incident','site','water','temp','vis','current','notes'];
-const PERSON_FIELDS = ['diver','role','depth','bottom','cyl','psiStart','psiEnd'];
+const DIVE_FIELDS = ['id','date','time','purpose','goals','incident','site','lat','lng','water','entry','weather','wxSource','airTemp','waterTemp','current','vis','risks','tested','testResults','prevIssues','notes','certBy','certAt'];
+const PERSON_FIELDS = ['diver','role','depth','bottom','surfInt','cyl','gasUsed','egsCyl','egsUsed','equip','exposure','exposureHow'];
+const DIVE_LISTS = ['goals','weather','risks','prevIssues'], PERSON_LISTS = ['equip','exposureHow'];
+const WET_FIELDS = ['depth','bottom','surfInt','cyl','gasUsed','egsCyl','egsUsed','equip','exposure','exposureHow'];
 const inWater = p => p.depth!=='' || p.bottom!=='';
 function isoDay(s){ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s||'').trim()); if(!m) return null; const d=new Date(+m[1], +m[2]-1, +m[3]); return d.getMonth()===+m[2]-1? d : null; }
-function numIn(v, lo, hi, name){ const t=String(v??'').trim(); if(t==='') return ''; const n=Number(t); if(!isFinite(n)||n<lo||n>hi) throw new Error(name+': '+lo+'–'+hi); return Math.round(n*10)/10; }
+function numIn(v, lo, hi, name){ const t=String(v??'').trim(); if(t==='') return ''; const n=Number(t); if(!isFinite(n)||n<lo||n>hi) throw new Error(name+': '+lo+' to '+hi); return Math.round(n*10)/10; }
+/* "45", "1:05" (h:mm) or "1:05:30" (h:mm:ss) → minutes */
+function minutesIn(v, hi, name){ const t=String(v??'').trim(); if(t==='') return ''; const m=/^(\d+):(\d{1,2})(?::(\d{1,2}))?$/.exec(t);
+  const n = m? (+m[1])*60 + (+m[2]) + (+(m[3]||0))/60 : Number(t); if(!isFinite(n)||n<0||n>hi) throw new Error(name+': 0 to '+hi+' minutes'); return Math.round(n*10)/10; }
+function cleanList(v, max){ const a=Array.isArray(v)? v : String(v||'').split(','); const out=[]; a.forEach(x=>{ const t=String(x).trim().replace(/[,;]+/g,' ').slice(0,40); if(t && out.indexOf(t)<0) out.push(t); }); return out.slice(0, max||12); }
+const need = (ok, msg) => { if(!ok) throw new Error(msg); };
 /* checks one dive (on the phone and in Code.gs); cylIds = the cylinder IDs that exist. Returns a clean copy. */
 function cleanDive(x, cylIds){
-  const o={}; DIVE_FIELDS.forEach(f=>o[f]=String(x[f]??'').trim());
-  const d=isoDay(o.date); if(!d) throw new Error('Pick the dive date');
-  if(d > today()) throw new Error('That date is in the future');
-  if(DIVE_TYPES.indexOf(o.type)<0) throw new Error('Pick the dive type');
-  if(!o.site) throw new Error('Enter the site / location');
-  if(o.water && WATER_TYPES.indexOf(o.water)<0) o.water='Other';
-  if(o.current && CURRENTS.indexOf(o.current)<0) o.current='';
-  o.temp=numIn(o.temp,28,110,'Water temp (°F)'); o.vis=numIn(o.vis,0,200,'Visibility (ft)');
-  const seen={}; o.people=(x.people||[]).map(p=>{ const q={}; PERSON_FIELDS.forEach(f=>q[f]=String(p[f]??'').trim()); return q; }).filter(q=>q.diver);
-  if(!o.people.length) throw new Error('Add at least one person');
-  o.people.forEach(q=>{ const k=q.diver.toLowerCase(); if(seen[k]) throw new Error(q.diver+' is listed twice'); seen[k]=1;
+  const o={}; DIVE_FIELDS.forEach(f=>o[f]= DIVE_LISTS.indexOf(f)>=0? cleanList(x[f]) : String(x[f]??'').trim());
+  const d=isoDay(o.date); need(d, 'Pick the dive date'); need(d <= today(), 'That date is in the future');
+  need(/^([01]?\d|2[0-3]):[0-5]\d$/.test(o.time), 'Enter the start time'); o.time=o.time.padStart(5,'0');
+  need(DIVE_PURPOSES.indexOf(o.purpose)>=0, 'Pick the purpose: Training or Mission');
+  need(o.goals.length, 'Pick at least one goal / skill'); need(o.site, 'Enter the dive location');
+  const gps=(v,lim)=>{ const t=String(v).trim(), n=Number(t); return t!==''&&isFinite(n)&&Math.abs(n)<=lim? Number(n.toFixed(5)) : ''; }; o.lat=gps(o.lat,90); o.lng=gps(o.lng,180); if(o.lat===''||o.lng==='') o.lat=o.lng='';
+  need(WATER_TYPES.indexOf(o.water)>=0, 'Pick the water type'); need(o.entry, 'Pick the entry: boat or shore');
+  need(o.weather.length, 'Pick the weather');
+  need(String(x.airTemp??'').trim()!=='', 'Enter the air temp'); o.airTemp=numIn(o.airTemp,-20,130,'Air temp (°F)');
+  need(String(x.waterTemp??'').trim()!=='', 'Enter the water temp'); o.waterTemp=numIn(o.waterTemp,28,110,'Water temp (°F)');
+  need(String(x.current??'').trim()!=='', 'Enter the current in knots (0 if none)'); o.current=numIn(o.current,0,10,'Current (kts)');
+  need(String(x.vis??'').trim()!=='', 'Enter the visibility'); o.vis=numIn(o.vis,0,200,'Visibility (ft)');
+  need(o.risks.length, 'Pick the risks present (or None)'); if(o.risks.length>1) o.risks=o.risks.filter(r=>r!=='None');
+  need(o.tested==='Yes'||o.tested==='No', 'Was the water tested for contamination?');
+  if(o.tested==='Yes') need(o.testResults, 'Enter the water test results'); else o.testResults=o.testResults||'N/A';
+  need(o.prevIssues.length, 'Pick previous water quality issues (or None/Unknown)'); if(o.prevIssues.length>1) o.prevIssues=o.prevIssues.filter(r=>r!=='None/Unknown');
+  need(o.notes, 'Add a brief narrative of the dive'); need(o.certBy, 'Check the box to certify the information is true and accurate');
+  const seen={}; o.people=(x.people||[]).map(p=>{ const q={}; PERSON_FIELDS.forEach(f=>q[f]= PERSON_LISTS.indexOf(f)>=0? cleanList(p[f]) : String(p[f]??'').trim()); return q; }).filter(q=>q.diver);
+  need(o.people.length, 'Add at least one person');
+  o.people.forEach(q=>{ const k=q.diver.toLowerCase(); need(!seen[k], q.diver+' is listed twice'); seen[k]=1;
     if(DIVE_ROLES.indexOf(q.role)<0) q.role='Other';
-    q.depth=numIn(q.depth,0,300,q.diver+' – max depth (ft)'); q.bottom=numIn(q.bottom,0,600,q.diver+' – bottom time (min)');
-    q.psiStart=numIn(q.psiStart,0,4500,q.diver+' – start psi'); q.psiEnd=numIn(q.psiEnd,0,4500,q.diver+' – end psi');
-    if(q.psiStart!==''&&q.psiEnd!==''&&q.psiEnd>q.psiStart) throw new Error(q.diver+' – end psi is higher than start');
-    if(q.cyl && cylIds && cylIds.indexOf(q.cyl)<0) throw new Error(q.diver+' – unknown cylinder '+q.cyl); });
+    const n=q.diver+' – ';
+    q.depth=numIn(q.depth,0,300,n+'max depth (ft)'); q.bottom=minutesIn(q.bottom,600,n+'dive time');
+    if(!inWater(q)){ WET_FIELDS.forEach(f=>q[f]= PERSON_LISTS.indexOf(f)>=0? [] : ''); return; }
+    need(q.depth!=='', n+'enter max depth'); need(q.bottom!=='', n+'enter dive time');
+    q.surfInt=minutesIn(q.surfInt,1440,n+'surface interval');
+    need(q.gasUsed!=='', n+'enter primary tank gas used (psi)'); q.gasUsed=numIn(q.gasUsed,0,4500,n+'primary gas used (psi)');
+    need(q.egsUsed!=='', n+'enter emergency gas used (psi, 0 if none)'); q.egsUsed=numIn(q.egsUsed,0,4500,n+'EGS gas used (psi)');
+    [['cyl','primary cylinder'],['egsCyl','EGS cylinder']].forEach(([f,lab])=>{ if(q[f] && cylIds && cylIds.indexOf(q[f])<0) throw new Error(n+'unknown '+lab+' '+q[f]); });
+    need(q.equip.length, n+'pick special equipment (or None)'); if(q.equip.length>1) q.equip=q.equip.filter(e=>e!=='None');
+    need(q.exposure==='Yes'||q.exposure==='No', n+'did exposure occur? Yes or No');
+    if(q.exposure==='Yes') need(q.exposureHow.length, n+'how did the exposure occur?'); else q.exposureHow=[]; });
+  need(o.people.some(inWater), 'At least one person needs a max depth and dive time');
   return o; }
 function nextDiveId(ids){ let n=0; ids.forEach(i=>{ const m=/^DV-(\d+)$/.exec(i); if(m) n=Math.max(n,+m[1]); }); return 'DV-'+String(n+1).padStart(4,'0'); }
-const diveLabel = d => d.type+' – '+d.site;
-function diveSummary(d){ const w=d.people.filter(inWater); return d.people.length+' on scene'+(w.length?', '+w.length+' in the water, max '+Math.max(...w.map(p=>Number(p.depth)||0))+' ft':''); }
-function diveLogRow(d, action, name, unit, now, notes){ return {ts:now, action, id:d.id, cyl:diveLabel(d), serial:'', result:d.type, date:'', by:'', name, unit:unit||'', notes:notes||diveSummary(d)}; }
+const diveLabel = d => d.purpose+' – '+d.site;
+function diveSummary(d){ const w=d.people.filter(inWater); return d.goals.join(', ')+'. '+d.people.length+' on scene, '+w.length+' in the water, max '+Math.max(0,...w.map(p=>Number(p.depth)||0))+' ft'; }
+function diveLogRow(d, action, name, unit, now, notes){ return {ts:now, action, id:d.id, cyl:diveLabel(d), serial:'', result:d.purpose, date:'', by:'', name, unit:unit||'', notes:notes||diveSummary(d)}; }
+/* National Weather Service observation → the form's weather boxes */
+function nwsToWeather(text, windMph){ const t=String(text||'').toLowerCase(), w=[];
+  if(/snow|ice|sleet|freezing|hail/.test(t)) w.push('Ice/Snow'); else if(/rain|shower|drizzle|thunder|storm/.test(t)) w.push('Rainy');
+  if(/partly|mostly sunny|mostly clear|few clouds|scattered/.test(t)) w.push('Partly sunny'); else if(/cloud|overcast|fog|haze|mist/.test(t)) w.push('Cloudy'); else if(/clear|sunny|fair/.test(t)) w.push('Sunny');
+  if(Number(windMph)>=15 || /wind|breezy/.test(t)) w.push('Windy'); return w; }
+const cToF = c => c==null? '' : Math.round(c*9/5+32);
+const kmhToMph = k => k==null? null : Math.round(k*0.621371);
+function pickObs(features, whenMs){ let best=null, bd=Infinity; (features||[]).forEach(f=>{ const p=f.properties||{}; if(!p.timestamp||!p.temperature||p.temperature.value==null) return;
+  const dd=Math.abs(Date.parse(p.timestamp)-whenMs); if(dd<bd){ bd=dd; best=p; } }); return bd<=2*3600e3? best : null; }
+function obsToConditions(p, station){ const mph=kmhToMph(p.windSpeed&&p.windSpeed.value);
+  return {weather:nwsToWeather(p.textDescription, mph), airTemp:cToF(p.temperature.value),
+    wxSource:'NWS '+station+', '+new Date(p.timestamp).toLocaleString('en-US',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/New_York'})+': '+(p.textDescription||'—')+(mph!=null?', wind '+mph+' mph':'')}; }
+function placeFromOsm(j){ const a=(j&&j.address)||{}, out=[]; [j&&j.name, a.road, a.city||a.town||a.village||a.hamlet||a.county].forEach(v=>{ if(v && out.indexOf(v)<0) out.push(v); }); return out.join(', '); }
 
 
 const SEED_CREW = [{"shift":"Staff","unit":"Fire Chief","pos":"Chief","name":"Brent Melcher"},{"shift":"Staff","unit":"Deputy Chief of Operations","pos":"DC","name":"Richie Evangelista"},{"shift":"Staff","unit":"Deputy Chief of Administration","pos":"DC","name":"Tony Failla"},{"shift":"Staff","unit":"Deputy Chief of Training","pos":"DC","name":"Christopher Tennyson"},{"shift":"Staff","unit":"Battalion Chief of EMS","pos":"BC","name":"Jen Jaggers"},{"shift":"Staff","unit":"Special Operations","pos":"Chief","name":"Chris Savage"},{"shift":"Staff","unit":"Training Captain","pos":"CAPT","name":"Johnathan Knapp"},{"shift":"A","unit":"Battalion Chief","pos":"BC","name":"John Kahler"},{"shift":"A","unit":"Eng. 301","pos":"CAPT","name":"Brett Medlock"},{"shift":"A","unit":"Eng. 301","pos":"ENG","name":"Marion Gibbs"},{"shift":"A","unit":"Eng. 301","pos":"FF","name":"William Porter"},{"shift":"A","unit":"Eng. 301","pos":"PFF","name":"Moses Rathbun"},{"shift":"A","unit":"Eng. 302","pos":"CAPT","name":"David Hanley"},{"shift":"A","unit":"Eng. 302","pos":"ENG","name":"Ethen Woods"},{"shift":"A","unit":"Eng. 302","pos":"PFF","name":"Alex (Tommy) Thompson"},{"shift":"A","unit":"Eng. 302","pos":"PFF","name":"Jonathan Marrero"},{"shift":"A","unit":"Eng. 303","pos":"CAPT","name":"Beau Archambeau"},{"shift":"A","unit":"Eng. 303","pos":"ENG","name":"Dusty McLendon"},{"shift":"A","unit":"Eng. 303","pos":"FF","name":"Eric McGee"},{"shift":"A","unit":"Eng. 303","pos":"PFF","name":"Tyler Harp"},{"shift":"A","unit":"Eng. 304","pos":"CAPT","name":"David Fuseler"},{"shift":"A","unit":"Eng. 304","pos":"ENG-TDA","name":"David Bruce"},{"shift":"A","unit":"Eng. 304","pos":"PFF","name":"Alexander Pabrezis"},{"shift":"A","unit":"Eng. 304","pos":"PFF","name":"Nick Quattlebaum"},{"shift":"A","unit":"Eng. 305","pos":"CAPT","name":"Brandon Browder"},{"shift":"A","unit":"Eng. 305","pos":"ENG","name":"Joseph DeRocker"},{"shift":"A","unit":"Eng. 305","pos":"FF","name":"Andi Zuniga"},{"shift":"A","unit":"Eng. 305","pos":"PFF","name":"Luke Gerber"},{"shift":"A","unit":"Eng. 306","pos":"CAPT","name":"Caleb Martin"},{"shift":"A","unit":"Eng. 306","pos":"ENG","name":"Zach Thomas"},{"shift":"A","unit":"Eng. 306","pos":"FF","name":"Logan Brudzinski"},{"shift":"A","unit":"Eng. 306","pos":"PFF","name":"Brandon Smith"},{"shift":"A","unit":"Lad. 301","pos":"CAPT","name":"Jonathan Amrhein"},{"shift":"A","unit":"Lad. 301","pos":"ENG-TDA","name":"Aaron Parry"},{"shift":"A","unit":"Lad. 301","pos":"TD-ETDA","name":"Chris Becker"},{"shift":"A","unit":"Lad. 301","pos":"TD-ENG","name":"Alec Rowe"},{"shift":"A","unit":"Lad. 302","pos":"CAPT","name":"Chad Lobo"},{"shift":"A","unit":"Lad. 302","pos":"ENG-TDA","name":"Trey Burdette"},{"shift":"A","unit":"Lad. 302","pos":"TD-TDA","name":"Parker Warder"},{"shift":"A","unit":"Lad. 302","pos":"TD-E","name":"Alex Brooks"},{"shift":"B","unit":"Battalion Chief","pos":"BC","name":"Andrew Quattlebaum"},{"shift":"B","unit":"Eng. 301","pos":"CAPT","name":"Glen McLendon"},{"shift":"B","unit":"Eng. 301","pos":"ENG","name":"Jalin Strickland"},{"shift":"B","unit":"Eng. 301","pos":"PFF","name":"Carson Hedrick"},{"shift":"B","unit":"Eng. 301","pos":"PFF","name":"Brandon Zuvala"},{"shift":"B","unit":"Eng. 302","pos":"CAPT","name":"Tom Harrell"},{"shift":"B","unit":"Eng. 302","pos":"ENG","name":"Ben Doss"},{"shift":"B","unit":"Eng. 302","pos":"FF","name":"Chandler Ward"},{"shift":"B","unit":"Eng. 302","pos":"FF","name":"AJ Kovacs"},{"shift":"B","unit":"Eng. 303","pos":"CAPT","name":"Ryan Howlett"},{"shift":"B","unit":"Eng. 303","pos":"ENG-TDA","name":"Brandon Bangsund"},{"shift":"B","unit":"Eng. 303","pos":"FF","name":"Sean Doyle"},{"shift":"B","unit":"Eng. 303","pos":"PFF","name":"Devon Johnson"},{"shift":"B","unit":"Eng. 304","pos":"CAPT","name":"Jason Lindner"},{"shift":"B","unit":"Eng. 304","pos":"ENG","name":"Matthew Cavall"},{"shift":"B","unit":"Eng. 304","pos":"TD-E","name":"Alex Baum"},{"shift":"B","unit":"Eng. 304","pos":"PFF","name":"Lucas Smith"},{"shift":"B","unit":"Eng. 305","pos":"CAPT","name":"Michael Hunt"},{"shift":"B","unit":"Eng. 305","pos":"ENG","name":"Michael Garofolo"},{"shift":"B","unit":"Eng. 305","pos":"FF","name":"Shawn Kemp"},{"shift":"B","unit":"Eng. 305","pos":"PFF","name":"Jordan Oliver"},{"shift":"B","unit":"Eng. 306","pos":"CAPT","name":"Connor Warren"},{"shift":"B","unit":"Eng. 306","pos":"TD-E","name":"Eliezer Velez"},{"shift":"B","unit":"Eng. 306","pos":"TD-E","name":"Christian Woods"},{"shift":"B","unit":"Eng. 306","pos":"FF","name":"Richard Rea"},{"shift":"B","unit":"Lad. 301","pos":"CAPT","name":"Kevin Pool"},{"shift":"B","unit":"Lad. 301","pos":"ENG-TDA","name":"Joey Walsh"},{"shift":"B","unit":"Lad. 301","pos":"TD-TDA","name":"Brandon Webber"},{"shift":"B","unit":"Lad. 301","pos":"TM","name":"Jamie Rowe"},{"shift":"B","unit":"Lad. 302","pos":"CAPT","name":"James Chappell"},{"shift":"B","unit":"Lad. 302","pos":"TD-TDAE","name":"Garrett Black"},{"shift":"B","unit":"Lad. 302","pos":"TD-TDA","name":"Wyatt Rowland"},{"shift":"B","unit":"Lad. 302","pos":"PFF","name":"David Bailey"},{"shift":"C","unit":"Battalion Chief","pos":"BC","name":"Phillip Judge"},{"shift":"C","unit":"Eng. 301","pos":"CAPT","name":"Travis Long"},{"shift":"C","unit":"Eng. 301","pos":"ENG","name":"Jason Varella"},{"shift":"C","unit":"Eng. 301","pos":"FF","name":"Ryan Freeland"},{"shift":"C","unit":"Eng. 301","pos":"PFF","name":"Stephen Brandt"},{"shift":"C","unit":"Eng. 302","pos":"CAPT","name":"Cory Merritt"},{"shift":"C","unit":"Eng. 302","pos":"ENG","name":"Oliver McNeil"},{"shift":"C","unit":"Eng. 302","pos":"TD-E","name":"Cecilio Ojeda"},{"shift":"C","unit":"Eng. 302","pos":"PFF","name":"Connor Button"},{"shift":"C","unit":"Eng. 303","pos":"CAPT","name":"Alex Mitchum"},{"shift":"C","unit":"Eng. 303","pos":"ENG","name":"James Kerr-Simmons"},{"shift":"C","unit":"Eng. 303","pos":"PFF","name":"Korvic Giddings"},{"shift":"C","unit":"Eng. 303","pos":"PFF","name":"Michael Sabo"},{"shift":"C","unit":"Eng. 304","pos":"CAPT","name":"Brian McLendon"},{"shift":"C","unit":"Eng. 304","pos":"ENG","name":"Aaron Johnston"},{"shift":"C","unit":"Eng. 304","pos":"PFF","name":"John Kahler IV"},{"shift":"C","unit":"Eng. 304","pos":"PFF","name":"Dillion Johnson"},{"shift":"C","unit":"Eng. 305","pos":"CAPT","name":"TJ Carroll"},{"shift":"C","unit":"Eng. 305","pos":"TD-E","name":"Jerrell Lawrence"},{"shift":"C","unit":"Eng. 305","pos":"PFF","name":"Jackson Callaghan"},{"shift":"C","unit":"Eng. 306","pos":"CAPT","name":"Joey Fougerousse"},{"shift":"C","unit":"Eng. 306","pos":"FF","name":"James Boshell"},{"shift":"C","unit":"Eng. 306","pos":"PFF","name":"Mia Rogers"},{"shift":"C","unit":"Eng. 306","pos":"PFF","name":"Jacquel Winfield"},{"shift":"C","unit":"Lad. 301","pos":"CAPT","name":"James Maloney"},{"shift":"C","unit":"Lad. 301","pos":"ENG-TDA","name":"Henry Black"},{"shift":"C","unit":"Lad. 301","pos":"TD-ETDA","name":"Brock Patterson"},{"shift":"C","unit":"Lad. 301","pos":"FF","name":"Joshua Glick"},{"shift":"C","unit":"Lad. 302","pos":"CAPT","name":"Wesley Specht"},{"shift":"C","unit":"Lad. 302","pos":"ENG-TDA","name":"Joseph Ferraro"},{"shift":"C","unit":"Lad. 302","pos":"TD-ETM","name":"Brandon Banks"},{"shift":"C","unit":"Lad. 302","pos":"FF","name":"Logan Gilder"}];

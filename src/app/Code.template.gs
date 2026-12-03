@@ -17,10 +17,13 @@ const GEAR_HEADERS = ['ID', 'Diver', 'Category', 'Item', 'Make', 'Model', 'Size'
 const GCOL = GEAR_HEADERS.length; // 16; column Q is a formula column (Next Service)
 const DIVER_HEADERS = ['Name', 'Notes'];
 const DIVES = 'Dives';
-// one row per person per dive; the dive's own fields repeat on each of its rows
-const DIVE_HEADERS = ['Dive ID', 'Date', 'Type', 'Incident #', 'Site', 'Water', 'Water Temp (F)', 'Visibility (ft)', 'Current', 'Notes',
-  'Person', 'Role', 'Max Depth (ft)', 'Bottom Time (min)', 'Cylinder', 'Start PSI', 'End PSI', 'Logged By', 'Last Updated', 'Updated By'];
-const DCOL = DIVE_HEADERS.length; // 20
+// one row per person per dive (same questions as the SFR Dive Log Google Form); the dive's own fields repeat on each of its rows
+const DIVE_HEADERS = ['Dive ID', 'Date', 'Start Time', 'Purpose', 'Goal / Skills', 'Incident #', 'Dive Location', 'Latitude', 'Longitude', 'Water Type', 'Entry',
+  'Weather', 'Weather Source', 'Air Temp (F)', 'Water Temp (F)', 'Current (kts)', 'Visibility (ft)', 'Risks Present', 'Water Tested', 'Water Test Results',
+  'Previous Water Quality Issues', 'Narrative', 'Certified By', 'Certified At',
+  'Person', 'Role', 'Max Depth (ft)', 'Dive Time (min)', 'Surface Interval (min)', 'Primary Cylinder', 'Primary Gas Used (PSI)', 'EGS Cylinder', 'EGS Gas Used (PSI)',
+  'Special Equipment', 'Exposure', 'How Exposure Occurred', 'Logged By', 'Last Updated', 'Updated By'];
+const DCOL = DIVE_HEADERS.length; // 39 = 24 dive fields + 12 person fields + 3
 const SEED_DIVERS = ['Chad Lobo', 'Chris Savage', 'David Hanley', 'Ethan Woods', 'James Maloney', 'Kevin Pool', 'Ryan Howlett'];
 const CYL_HEADERS = ['ID', 'Name', 'Type', 'Color', 'Capacity', 'Mfr', 'Model', 'DOT Spec', 'Service PSI', 'Serial',
   'Last Hydro', 'Last Visual', 'Visual Inspector', 'Inspector #', 'Status', 'Location', 'Notes', 'Assigned To', 'Last Updated', 'Updated By'];
@@ -29,7 +32,7 @@ const LOG_HEADERS = ['Timestamp', 'Action', 'Item ID', 'Item', 'Serial', 'Result
 const CREW_HEADERS = ['Shift', 'Unit', 'Position', 'Name'];
 const ADMIN_HEADERS = ['Name', 'PIN'];
 const SEED_ADMINS = ['Chris Savage'];
-const API_VERSION = 3;
+const API_VERSION = 4;
 
 
 /* ---------- setup (Run ▸ setup – it is the first function in the Run list) ---------- */
@@ -72,10 +75,11 @@ function setup() {
   }
   let dives = ss.getSheetByName(DIVES);
   if (!dives) dives = ss.insertSheet(DIVES);
-  if (dives.getLastRow() === 0) {
+  if (dives.getLastRow() <= 1) {   // new tab, or an older header with no dives yet
+    dives.clear();
     dives.getRange(1, 1, 1, DCOL).setValues([DIVE_HEADERS]);
-    dives.getRange('B:B').setNumberFormat('@');
-    dives.getRange('D:D').setNumberFormat('@');
+    dives.getRange('B:C').setNumberFormat('@');
+    dives.getRange('F:F').setNumberFormat('@');
     styleHead_(dives, DCOL);
   }
   let crew = ss.getSheetByName(CREW);
@@ -135,7 +139,8 @@ const API_FNS = {
   deleteGear: (auth, id) => deleteGear(auth, id),
   saveDiver: (auth, x) => saveDiver(auth, x),
   saveDive: (entry) => saveDive(entry),
-  deleteDive: (auth, id) => deleteDive(auth, id)
+  deleteDive: (auth, id) => deleteDive(auth, id),
+  lookupConditions: (lat, lng, whenIso) => lookupConditions(lat, lng, whenIso)
 };
 function api_(fn, args) {
   let out;
@@ -193,19 +198,29 @@ function dayText_(v) {
 function readDives_() {
   const sh = SpreadsheetApp.getActive().getSheetByName(DIVES);
   if (!sh || sh.getLastRow() < 2) return [];
-  const byId = {}, order = [];
+  const nd = DIVE_FIELDS.length, np = PERSON_FIELDS.length, byId = {}, order = [];
+  const val = (f, v, lists) => lists.indexOf(f) >= 0 ? cleanList(v) : (v instanceof Date ? v.toISOString() : (v === null || v === undefined ? '' : v));
   sh.getRange(2, 1, sh.getLastRow() - 1, DCOL).getValues().forEach(r => {
     const id = String(r[0]).trim(); if (!id) return;
     if (!byId[id]) {
-      const d = { id: id, date: dayText_(r[1]), type: String(r[2]), incident: String(r[3]), site: String(r[4]), water: String(r[5]),
-        temp: r[6] === '' ? '' : Number(r[6]), vis: r[7] === '' ? '' : Number(r[7]), current: String(r[8]), notes: String(r[9]), people: [],
-        loggedBy: String(r[17]), updated: r[18] instanceof Date ? r[18].toISOString() : String(r[18] || ''), updatedBy: String(r[19]) };
+      const d = { people: [] };
+      DIVE_FIELDS.forEach((f, i) => { d[f] = val(f, r[i], DIVE_LISTS); });
+      d.id = id; d.date = dayText_(r[1]); d.time = hmText_(r[2]);
+      d.loggedBy = String(r[nd + np]); d.updated = r[nd + np + 1] instanceof Date ? r[nd + np + 1].toISOString() : String(r[nd + np + 1] || ''); d.updatedBy = String(r[nd + np + 2]);
       byId[id] = d; order.push(id);
     }
-    if (String(r[10]).trim()) byId[id].people.push({ diver: String(r[10]).trim(), role: String(r[11]), depth: r[12] === '' ? '' : Number(r[12]),
-      bottom: r[13] === '' ? '' : Number(r[13]), cyl: String(r[14]), psiStart: r[15] === '' ? '' : Number(r[15]), psiEnd: r[16] === '' ? '' : Number(r[16]) });
+    if (String(r[nd]).trim()) {
+      const p = {};
+      PERSON_FIELDS.forEach((f, i) => { p[f] = val(f, r[nd + i], PERSON_LISTS); });
+      p.diver = String(p.diver).trim();
+      byId[id].people.push(p);
+    }
   });
   return order.map(id => byId[id]).reverse();
+}
+function hmText_(v) {
+  if (v instanceof Date) return String(v.getHours()).padStart(2, '0') + ':' + String(v.getMinutes()).padStart(2, '0');
+  return String(v || '').trim();
 }
 function readLog_(limit) {
   const sh = SpreadsheetApp.getActive().getSheetByName(LOG);
@@ -346,8 +361,9 @@ function saveDiver(a, x) {
 
 /* ---------- team dive log ---------- */
 function diveRows_(d, now) {
-  const head = [d.id, d.date, d.type, clean_(d.incident, 40), clean_(d.site, 120), d.water, d.temp, d.vis, d.current, clean_(d.notes, 1000)];
-  return d.people.map(p => head.concat([clean_(p.diver, 60), p.role, p.depth, p.bottom, p.cyl, p.psiStart, p.psiEnd, clean_(d.loggedBy, 100), now, clean_(d.updatedBy, 100)]));
+  const cell = (f, v, lists, max) => lists.indexOf(f) >= 0 ? clean_(v.join(', '), 500) : (typeof v === 'number' ? v : clean_(v, max || 200));
+  const head = DIVE_FIELDS.map(f => cell(f, d[f], DIVE_LISTS, f === 'notes' ? 5000 : 200));
+  return d.people.map(p => head.concat(PERSON_FIELDS.map(f => cell(f, p[f], PERSON_LISTS, 80)), [clean_(d.loggedBy, 100), now, clean_(d.updatedBy, 100)]));
 }
 /** entry = {dive:{id?, date:'YYYY-MM-DD', type, site, …, people:[…]}, name, unit} – new when dive.id is empty, else replaces that dive's rows. */
 function saveDive(entry) {
@@ -357,6 +373,7 @@ function saveDive(entry) {
     const sh = SpreadsheetApp.getActive().getSheetByName(DIVES);
     const all = readDives_(), now = new Date();
     const d = cleanDive(entry.dive || {}, readCyls_().map(c => c.id));
+    d.certBy = name; d.certAt = now.toISOString();   // whoever saves certifies it
     const id = String((entry.dive && entry.dive.id) || '');
     if (id) {
       const old = all.find(x => x.id === id);
@@ -374,6 +391,44 @@ function saveDive(entry) {
   });
   return getData();
 }
+/** Weather (National Weather Service, nearest station reading to the dive time) and a place name (OpenStreetMap) for a GPS point.
+ *  Run here, not on the phone: the Weather Service asks for a User-Agent that names the app. whenIso is the dive start as an ISO time. */
+const UA = '(SFR Dive Team gear app, https://usar301-sfr.github.io/sfr-dive/)';
+function getJson_(url) {
+  const r = UrlFetchApp.fetch(url, { headers: { 'User-Agent': UA, 'Accept': 'application/geo+json, application/json' }, muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) throw new Error('Weather Service error ' + r.getResponseCode());
+  return JSON.parse(r.getContentText());
+}
+function lookupConditions(lat, lng, whenIso) {
+  lat = Number(lat); lng = Number(lng);
+  if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) throw new Error('Bad GPS position');
+  const out = {}, whenMs = Date.parse(whenIso);
+  try {
+    if (!isFinite(whenMs)) throw new Error('Set the date and start time first');
+    if (Date.now() - whenMs > 7 * 864e5) throw new Error('The Weather Service only keeps 7 days – pick the weather by hand');
+    const pt = getJson_('https://api.weather.gov/points/' + lat.toFixed(4) + ',' + lng.toFixed(4));
+    const st = getJson_(pt.properties.observationStations);
+    const feats = (st.features || []).slice(0, 3);
+    for (let i = 0; i < feats.length; i++) {
+      const id = feats[i].properties.stationIdentifier;
+      const ob = getJson_('https://api.weather.gov/stations/' + id + '/observations?start=' + new Date(whenMs - 2 * 3600e3).toISOString() +
+        '&end=' + new Date(Math.min(Date.now(), whenMs + 2 * 3600e3)).toISOString());
+      const p = pickObs(ob.features, whenMs);
+      if (p) { Object.assign(out, obsToConditions(p, feats[i].properties.name || id)); break; }
+    }
+    if (!out.wxSource) out.wxError = 'No weather station reading near that time – pick the weather by hand';
+  } catch (e) { out.wxError = String((e && e.message) || e); }
+  try {
+    const key = 'place_' + lat.toFixed(3) + '_' + lng.toFixed(3), cache = CacheService.getScriptCache(), hit = cache.get(key);
+    if (hit !== null) out.place = hit;
+    else {
+      const r = UrlFetchApp.fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&lat=' + lat + '&lon=' + lng, { headers: { 'User-Agent': UA }, muteHttpExceptions: true });
+      if (r.getResponseCode() === 200) { out.place = placeFromOsm(JSON.parse(r.getContentText())); cache.put(key, out.place, 21600); }
+    }
+  } catch (e) {}
+  return out;
+}
+
 /** Admin only – for dives entered by mistake. */
 function deleteDive(a, id) {
   const who = auth_(a);

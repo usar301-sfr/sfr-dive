@@ -17,7 +17,7 @@ function makeSheet(name) {
       };
       return rng;
     },
-    setFrozenRows(n) { this.frozen = n; }, deleteRow(r) { this.data.splice(r - 1, 1); }
+    setFrozenRows(n) { this.frozen = n; }, deleteRow(r) { this.data.splice(r - 1, 1); }, clear() { this.data = []; }
   };
   return sh;
 }
@@ -25,14 +25,17 @@ const sheets = [makeSheet('Sheet1')];
 const ss = { getSheetByName: n => sheets.find(s => s.name === n) || null, insertSheet: n => { const s = makeSheet(n); sheets.push(s); return s; },
   getSheets: () => sheets, deleteSheet: s => sheets.splice(sheets.indexOf(s), 1) };
 const cache = {};
+const fetchLog = []; let fetchRoutes = () => null;
 const ctx = { console, Date, JSON, Math, String, Number, Object, Array, RegExp, Error,
   SpreadsheetApp: { getActive: () => ss },
   LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
   CacheService: { getScriptCache: () => ({ get: k => cache[k] || null, put: (k, v) => { cache[k] = v; }, remove: k => { delete cache[k]; } }) },
   ContentService: { createTextOutput: t => ({ t, setMimeType() { return this; } }), MimeType: { JSON: 'json' } },
-  HtmlService: {} };
+  HtmlService: {},
+  UrlFetchApp: { fetch: (url, opt) => { fetchLog.push({ url, ua: opt && opt.headers && opt.headers['User-Agent'] }); const j = fetchRoutes(url);
+    return { getResponseCode: () => (j ? 200 : 404), getContentText: () => JSON.stringify(j || {}) }; } } };
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync('Code.gs', 'utf8') + '\nthis.__t={setup,getData,logEntry,adminLogin,saveCyl,deleteCyl,api_,readCyls_,gearEntry,deleteGear,saveDiver,saveDive,deleteDive};', ctx);
+vm.runInContext(fs.readFileSync('Code.gs', 'utf8') + '\nthis.__t={setup,getData,logEntry,adminLogin,saveCyl,deleteCyl,api_,readCyls_,gearEntry,deleteGear,saveDiver,saveDive,deleteDive,lookupConditions};', ctx);
 const G = ctx.__t, cyl = () => ss.getSheetByName('Cylinders');
 const err = (f, re) => { try { f(); } catch (e) { assert.match(e.message, re); return; } assert.fail('expected error ' + re); };
 
@@ -134,39 +137,68 @@ err(() => G.saveDiver(A, { name: 'New Diver' }), /Already/);
 d = G.saveDiver(A, { name: 'New Diver', remove: true }); assert.ok(!d.divers.includes('New Diver'));
 err(() => G.saveDiver({ name: 'Chris Savage', pin: 'bad' }, { name: 'Y' }), /Wrong PIN/);
 d = G.deleteGear(A, 'G-0002'); assert.strictEqual(d.gear.length, 1); assert.match(d.log[0].notes, /Deleted/);
-// ---- team dive log ----
+const J = (a, b) => assert.strictEqual(JSON.stringify(a), JSON.stringify(b));
+// ---- team dive log (SFR Dive Log form fields) ----
 const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const td = iso(new Date());
 const SD = (dive) => G.saveDive({ name: 'Chris Savage', unit: 'Special Operations', dive });
-const base = { date: td, type: 'Training', site: 'Test lake', water: 'Pond / lake', temp: '72', vis: '4', current: 'None', notes: 'Search patterns',
-  people: [{ diver: 'Kevin Pool', role: 'Primary diver', depth: '32', bottom: '25', cyl: '80-1', psiStart: '3000', psiEnd: '1500' },
-           { diver: 'Ryan Howlett', role: 'Tender' }, { diver: 'Mutual Aid Diver', role: 'Backup diver', depth: '20', bottom: '5' }] };
+const wet = (diver, role, depth, bottom, extra) => Object.assign({ diver, role, depth, bottom, surfInt: '', cyl: '80-1', gasUsed: '1500', egsCyl: 'P-1', egsUsed: '0', equip: ['FFM', 'EGS', 'Dry Suit'], exposure: 'No', exposureHow: [] }, extra || {});
+const base = { date: td, time: '9:15', purpose: 'Training', goals: ['Evidence Search', 'Lost-diver drill'], site: 'Test lake', lat: '32.987654321', lng: '-80.123456789',
+  water: 'Fresh water', entry: 'Shore', weather: ['Sunny', 'Windy'], wxSource: 'NWS test', airTemp: '84', waterTemp: '72', current: '0', vis: '4',
+  risks: ['None', 'Overheads'], tested: 'No', testResults: '', prevIssues: ['None/Unknown'], notes: 'Search patterns', certBy: 'Chris Savage',
+  people: [wet('Kevin Pool', 'Primary diver', '32', '1:05'), { diver: 'Ryan Howlett', role: 'Tender', depth: '', bottom: '', gasUsed: '999', equip: ['FFM'] }, wet('Mutual Aid Diver', 'Backup diver', '20', '5', { cyl: '', egsCyl: '' })] };
 d = SD(base);
 let dv = d.dives[0];
-assert.strictEqual(dv.id, 'DV-0001'); assert.strictEqual(dv.people.length, 3); assert.strictEqual(dv.people[0].depth, 32); assert.strictEqual(dv.temp, 72);
-assert.strictEqual(dv.loggedBy, 'Chris Savage – Special Operations'); assert.strictEqual(d.log[0].action, 'DIVE'); assert.match(d.log[0].notes, /3 on scene, 2 in the water, max 32 ft/);
-assert.strictEqual(ss.getSheetByName('Dives').data.length, 4);   // header + 3 people
-err(() => SD(Object.assign({}, base, { date: '2099-01-01' })), /future/);
-err(() => SD(Object.assign({}, base, { date: '2026-02-30' })), /date/);
-err(() => SD(Object.assign({}, base, { site: '' })), /site/);
-err(() => SD(Object.assign({}, base, { type: 'Party' })), /type/);
-err(() => SD(Object.assign({}, base, { people: [] })), /at least one/);
-err(() => SD(Object.assign({}, base, { people: [{ diver: 'A', role: 'Tender' }, { diver: 'a', role: 'Tender' }] })), /twice/);
-err(() => SD(Object.assign({}, base, { people: [{ diver: 'A', role: 'Primary diver', depth: '400' }] })), /max depth/);
-err(() => SD(Object.assign({}, base, { people: [{ diver: 'A', role: 'Primary diver', psiStart: '1000', psiEnd: '2000' }] })), /end psi/);
-err(() => SD(Object.assign({}, base, { people: [{ diver: 'A', role: 'Primary diver', cyl: 'NOPE' }] })), /unknown cylinder/);
+assert.strictEqual(dv.id, 'DV-0001'); assert.strictEqual(dv.time, '09:15'); assert.strictEqual(dv.people.length, 3);
+assert.strictEqual(dv.people[0].bottom, 65); assert.strictEqual(dv.people[0].depth, 32); J(dv.people[0].equip, ['FFM', 'EGS', 'Dry Suit']);
+J(dv.goals, ['Evidence Search', 'Lost-diver drill']); J(dv.risks, ['Overheads']);   // "None" dropped when a risk is picked
+assert.strictEqual(dv.lat, 32.98765); assert.strictEqual(dv.lng, -80.12346); assert.strictEqual(dv.testResults, 'N/A');
+assert.strictEqual(dv.people[1].gasUsed, ''); J(dv.people[1].equip, []);   // tender: in-water fields cleared
+assert.strictEqual(dv.certBy, 'Chris Savage'); assert.ok(dv.certAt);
+assert.strictEqual(dv.loggedBy, 'Chris Savage – Special Operations'); assert.strictEqual(d.log[0].action, 'DIVE');
+assert.match(d.log[0].notes, /Evidence Search, Lost-diver drill\. 3 on scene, 2 in the water, max 32 ft/);
+const drows = ss.getSheetByName('Dives').data;
+assert.strictEqual(drows.length, 4); assert.strictEqual(drows[0].length, 39); assert.strictEqual(drows[1][4], 'Evidence Search, Lost-diver drill'); assert.strictEqual(drows[1][33], 'FFM, EGS, Dry Suit');
+const bad = (patch, re) => err(() => SD(Object.assign({}, base, patch)), re);
+bad({ date: '2099-01-01' }, /future/); bad({ date: '2026-02-30' }, /date/); bad({ time: '25:00' }, /start time/); bad({ purpose: 'Party' }, /purpose/);
+bad({ goals: [] }, /goal/); bad({ site: '' }, /location/); bad({ water: 'Lava' }, /water type/); bad({ entry: '' }, /entry/); bad({ weather: [] }, /weather/);
+bad({ airTemp: '' }, /air temp/); bad({ waterTemp: '' }, /water temp/); bad({ current: '' }, /current/); bad({ vis: '' }, /visibility/); bad({ risks: [] }, /risks/);
+bad({ tested: '' }, /tested/); bad({ tested: 'Yes', testResults: '' }, /results/); bad({ prevIssues: [] }, /water quality/); bad({ notes: '' }, /narrative/); bad({ certBy: '' }, /certify/);
+bad({ people: [] }, /at least one/); bad({ people: [{ diver: 'A', role: 'Tender' }] }, /max depth and dive time/);
+bad({ people: [wet('A', 'Primary diver', '30', '20'), wet('a', 'Backup diver', '10', '5')] }, /twice/);
+bad({ people: [wet('A', 'Primary diver', '400', '20')] }, /max depth/); bad({ people: [wet('A', 'Primary diver', '30', '')] }, /dive time/);
+bad({ people: [wet('A', 'Primary diver', '30', '20', { gasUsed: '' })] }, /primary tank gas/); bad({ people: [wet('A', 'Primary diver', '30', '20', { egsUsed: '' })] }, /emergency gas/);
+bad({ people: [wet('A', 'Primary diver', '30', '20', { cyl: 'NOPE' })] }, /unknown primary cylinder/); bad({ people: [wet('A', 'Primary diver', '30', '20', { equip: [] })] }, /special equipment/);
+bad({ people: [wet('A', 'Primary diver', '30', '20', { exposure: '' })] }, /exposure occur\?/); bad({ people: [wet('A', 'Primary diver', '30', '20', { exposure: 'Yes' })] }, /how did the exposure/);
 err(() => G.saveDive({ dive: base }), /Sign in/);
-// second dive, then edit the first: its rows are replaced, ID and logger kept
-d = SD(Object.assign({}, base, { type: 'Call', incident: '26-0001', site: 'River' }));
-assert.strictEqual(d.dives.find(x => x.type === 'Call').id, 'DV-0002');
+d = SD(Object.assign({}, base, { people: [wet('A', 'Primary diver', '30', '20', { exposure: 'Yes', exposureHow: ['Seal leak'] })], purpose: 'Mission', incident: '26-0001', site: 'River' }));
+assert.strictEqual(d.dives.find(x => x.purpose === 'Mission').id, 'DV-0002'); J(d.dives.find(x => x.id === 'DV-0002').people[0].exposureHow, ['Seal leak']);
 d = G.saveDive({ name: 'Kevin Pool', unit: '', dive: Object.assign({}, base, { id: 'DV-0001', site: 'Test lake (north)', people: [base.people[0]] }) });
 dv = d.dives.find(x => x.id === 'DV-0001');
 assert.strictEqual(dv.site, 'Test lake (north)'); assert.strictEqual(dv.people.length, 1); assert.strictEqual(dv.loggedBy, 'Chris Savage – Special Operations');
-assert.strictEqual(dv.updatedBy, 'Kevin Pool'); assert.strictEqual(d.log[0].action, 'DIVEEDIT');
+assert.strictEqual(dv.updatedBy, 'Kevin Pool'); assert.strictEqual(dv.certBy, 'Kevin Pool'); assert.strictEqual(d.log[0].action, 'DIVEEDIT');
 assert.strictEqual(ss.getSheetByName('Dives').data.filter(r => r[0] === 'DV-0001').length, 1);
 err(() => SD(Object.assign({}, base, { id: 'DV-0099' })), /not found/);
 err(() => G.deleteDive({ name: 'Chris Savage', pin: 'bad' }, 'DV-0002'), /Wrong PIN/);
 d = G.deleteDive(A, 'DV-0002'); assert.strictEqual(d.dives.length, 1); assert.match(d.log[0].notes, /Deleted/);
+// setup on an older empty Dives tab rewrites its header; with dives in it, leaves it alone
+G.setup(); assert.strictEqual(ss.getSheetByName('Dives').data[0][2], 'Start Time'); assert.strictEqual(ss.getSheetByName('Dives').data.length, 2);
+// weather + place lookup with a stand-in Weather Service and OpenStreetMap
+const nowIso = new Date(Date.now() - 20 * 60e3).toISOString();
+fetchLog.length = 0;
+fetchRoutes = (url) => {
+  if (url.includes('/points/')) return { properties: { observationStations: 'https://api.weather.gov/gridpoints/CHS/1,1/stations' } };
+  if (url.includes('/gridpoints/')) return { features: [{ properties: { stationIdentifier: 'KJZI', name: 'Charleston Exec' } }] };
+  if (url.includes('/observations')) return { features: [{ properties: { timestamp: nowIso, textDescription: 'Partly Cloudy', temperature: { value: 25 }, windSpeed: { value: 29 } } }] };
+  if (url.includes('nominatim')) return { name: 'Pinopolis Boat Ramp', address: { road: 'Pinopolis Rd', town: 'Moncks Corner' } };
+};
+let c = G.lookupConditions(33.2, -80.0, new Date().toISOString());
+J(c.weather, ['Partly sunny', 'Windy']); assert.strictEqual(c.airTemp, 77); assert.match(c.wxSource, /NWS Charleston Exec, .*Partly Cloudy, wind 18 mph/);
+assert.strictEqual(c.place, 'Pinopolis Boat Ramp, Pinopolis Rd, Moncks Corner');
+assert.ok(fetchLog.every(f => /SFR Dive Team/.test(f.ua)), 'User-Agent names the app');
+c = G.lookupConditions(33.2, -80.0, new Date(Date.now() - 9 * 864e5).toISOString()); assert.match(c.wxError, /7 days/);
+err(() => G.lookupConditions(200, 0, nowIso), /GPS/);
+assert.ok(JSON.parse(G.api_('lookupConditions', [33.2, -80.0, nowIso]).t).result.airTemp === 77);
 // PIN lockout after 5 wrong tries
 for (let i = 0; i < 5; i++) err(() => G.adminLogin({ name: 'Chris Savage', pin: '1' }), /Wrong PIN/);
 err(() => G.adminLogin(A), /Too many/);
