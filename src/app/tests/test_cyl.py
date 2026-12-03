@@ -8,14 +8,19 @@ async def main():
         ctx = await b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, geolocation={"latitude": 33.2012, "longitude": -80.0123}, permissions=["geolocation"])
         import json as _j, datetime as _dt
         obs_ts = (_dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(minutes=10)).isoformat()
+        stamp = lambda d: d.strftime('%Y-%m-%d %H:%M')
+        now_utc = _dt.datetime.now(_dt.timezone.utc)
         async def fake(route):
             u = route.request.url
-            body = ({"properties": {"observationStations": "https://api.weather.gov/gridpoints/CHS/1,1/stations"}} if "/points/" in u else
+            body = ({"stations": [{"id": "8664999", "name": "Test Cooper River Station", "state": "SC", "lat": 33.17, "lng": -80.0}]} if "stations.json" in u else
+                    {"data": [{"t": stamp(now_utc - _dt.timedelta(minutes=8)), "v": "61.3"}]} if "product=water_temperature" in u else
+                    {"predictions": [{"t": stamp(now_utc - _dt.timedelta(hours=2)), "v": "5.20", "type": "H"}, {"t": stamp(now_utc + _dt.timedelta(hours=4)), "v": "0.30", "type": "L"}]} if "product=predictions" in u else
+                    {"properties": {"observationStations": "https://api.weather.gov/gridpoints/CHS/1,1/stations"}} if "/points/" in u else
                     {"features": [{"properties": {"stationIdentifier": "KMKS", "name": "Berkeley County Airport"}}]} if "/gridpoints/" in u else
                     {"features": [{"properties": {"timestamp": obs_ts, "textDescription": "Partly Cloudy", "temperature": {"value": 25}, "windSpeed": {"value": 29}}}]} if "/observations" in u else
                     {"name": "Pinopolis Boat Ramp", "address": {"road": "Pinopolis Rd", "town": "Moncks Corner"}})
             await route.fulfill(status=200, content_type="application/json", headers={"Access-Control-Allow-Origin": "*"}, body=_j.dumps(body))
-        await ctx.route("https://api.weather.gov/**", fake); await ctx.route("https://nominatim.openstreetmap.org/**", fake)
+        await ctx.route("https://api.weather.gov/**", fake); await ctx.route("https://nominatim.openstreetmap.org/**", fake); await ctx.route("https://api.tidesandcurrents.noaa.gov/**", fake)
         pg = await ctx.new_page()
         errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
         await pg.goto("file://" + os.getcwd() + "/Index.html"); await pg.wait_for_timeout(700)
@@ -108,10 +113,13 @@ async def main():
         on = await pg.evaluate("[...document.querySelectorAll('[data-set=weather] .chip.on')].map(b=>b.dataset.v)")
         assert on == ['Partly sunny', 'Windy'], on
         assert 'Berkeley County Airport' in await pg.inner_text('#dfWxSrc')
+        assert await pg.input_value('#dfWater') == '61', await pg.input_value('#dfWater')
+        tide = await pg.inner_text('#dfTide'); assert 'Falling (ebb)' in tide and 'Test Cooper River Station' in tide and '2.3 mi' in tide, tide
+        await pg.locator('#dfTide').scroll_into_view_if_needed(); await pg.evaluate("document.getElementById('sheet').scrollTop+=160"); await pg.screenshot(path=SHOTS + '/23_conditions.png')
         S = lambda k, v: pg.click(f'#sheet > [data-set="{k}"] .chip[data-v="{v}"], #sheet [data-set="{k}"]:not(.pcard [data-set]) .chip[data-v="{v}"]')
         await pg.click('[data-set="purpose"] .chip[data-v="Mission"]'); await pg.click('[data-set="goals"] .chip[data-v="Rescue"]')
         await pg.fill('#dfInc', '26-1234'); await pg.click('[data-set="water"] .chip[data-v="Fresh water"]'); await pg.click('[data-set="entry"] .chip[data-v="Boat"]')
-        await pg.fill('#dfWater', '68'); await pg.fill('#dfCur', '0'); await pg.fill('#dfVis', '5')
+        await pg.fill('#dfCur', '0'); await pg.fill('#dfVis', '5')
         c0 = pg.locator('.pcard').nth(0)
         await c0.locator('[data-p="depth"]').fill('18'); await c0.locator('[data-p="bottom"]').fill('0:22'); await c0.locator('[data-p="cyl"]').select_option('80-6')
         await c0.locator('[data-p="gasUsed"]').fill('1200'); await c0.locator('[data-p="egsUsed"]').fill('0')
@@ -134,6 +142,7 @@ async def main():
         phs = await pg.evaluate(f"photosOf('{dv['id']}')"); assert len(phs) == 1, phs   # uploaded after the save
         w = await pg.evaluate(f"api.getPhoto(photosOf('{dv['id']}')[0].id).then(r=>new Promise(ok=>{{ const i=new Image(); i.onload=()=>ok([i.naturalWidth,i.naturalHeight]); i.src='data:image/jpeg;base64,'+r.data; }}))")
         assert w == [1600, 1067], w   # shrunk from 3000 x 2000
+        assert dv['waterTemp'] == 61 and 'Falling (ebb)' in dv['tide'] and dv['wtSource'].startswith('NOAA Test Cooper River Station'), dv
         assert dv and dv['purpose'] == 'Mission' and dv['goals'] == ['Rescue'] and dv['lat'] == 33.2012 and dv['weather'] == ['Partly sunny', 'Windy'], dv
         assert len(dv['people']) == 3 and dv['people'][0]['bottom'] == 22 and dv['people'][0]['equip'] == ['FFM', 'Comms'] and dv['people'][2]['diver'] == 'Mutual Aid Diver', dv['people']
         assert dv['people'][1]['egsCyl'] == '' and dv['people'][1]['depth'] == '', dv['people'][1]   # backup never went in: no air fields kept

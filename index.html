@@ -181,7 +181,7 @@ table.osha td.over{background:#fbe3e1;font-weight:700}table.osha td.soon{backgro
 <div class="toast" id="toast"></div>
 
 <script src="config.js"></script>
-<script>window.SFRDIVE_BUILD="1796325115";
+<script>window.SFRDIVE_BUILD="1796327013";
 (function(){ // auto-update: if a newer version is on GitHub, load it (skips while a pop-up is open)
   function chk(){ try{ if(location.protocol!=='https:'||document.querySelector('#sheet.open')) return; var u=location.pathname;
     fetch(u+'?nc='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(t){ var m=t.match(/SFRDIVE_BUILD="(\d+)"/);
@@ -2714,6 +2714,7 @@ function cleanDive(x, cylIds){
   need(o.tested==='Yes'||o.tested==='No', 'Was the water tested for contamination?');
   if(o.tested==='Yes') need(o.testResults, 'Enter the water test results'); else o.testResults=o.testResults||'N/A';
   need(o.prevIssues.length, 'Pick previous water quality issues (or None/Unknown)'); if(o.prevIssues.length>1) o.prevIssues=o.prevIssues.filter(r=>r!=='None/Unknown');
+  EXTRA_DIVE_FIELDS.forEach(f=>o[f]=String(x[f]??'').trim().slice(0,300));
   need(o.notes, 'Add a brief narrative of the dive'); need(o.certBy, 'Check the box to certify the information is true and accurate');
   const seen={}; o.people=(x.people||[]).map(p=>{ const q={}; PERSON_FIELDS.forEach(f=>q[f]= PERSON_LISTS.indexOf(f)>=0? cleanList(p[f]) : String(p[f]??'').trim()); return q; }).filter(q=>q.diver);
   need(o.people.length, 'Add at least one person');
@@ -2748,6 +2749,24 @@ function pickObs(features, whenMs){ let best=null, bd=Infinity; (features||[]).f
 function obsToConditions(p, station){ const mph=kmhToMph(p.windSpeed&&p.windSpeed.value);
   return {weather:nwsToWeather(p.textDescription, mph), airTemp:cToF(p.temperature.value),
     wxSource:'NWS '+station+', '+new Date(p.timestamp).toLocaleString('en-US',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/New_York'})+': '+(p.textDescription||'—')+(mph!=null?', wind '+mph+' mph':'')}; }
+/* ---------- NOAA Tides & Currents (CO-OPS): nearest station's water temperature and tide at the dive time ---------- */
+const NOAA_APP = 'SFR_Dive_Team_App';
+const NOAA_MAX_MI = 25;
+const EXTRA_DIVE_FIELDS = ['tide','wtSource'];   // added later: stored after Updated By so older Sheets keep their columns
+function gpsMiles(a,b,c,d){ const r=x=>x*Math.PI/180, R=3958.8, dl=r(c-a), dn=r(d-b); const h=Math.sin(dl/2)**2+Math.cos(r(a))*Math.cos(r(c))*Math.sin(dn/2)**2; return 2*R*Math.asin(Math.sqrt(h)); }
+function nearestStation(j, lat, lng, maxMi){ let best=null; ((j&&(j.stations||j.stationList))||[]).forEach(s=>{ const m=gpsMiles(lat,lng,Number(s.lat),Number(s.lng)); if(m<=maxMi && (!best||m<best.mi)) best={id:String(s.id), name:String(s.name)+(s.state?', '+s.state:''), mi:Math.round(m*10)/10}; }); return best; }
+const noaaStamp = ms => { const d=new Date(ms), p=n=>String(n).padStart(2,'0'); return d.getUTCFullYear()+p(d.getUTCMonth()+1)+p(d.getUTCDate())+' '+p(d.getUTCHours())+':'+p(d.getUTCMinutes()); };
+const noaaMs = t => Date.parse(String(t).replace(' ','T')+':00Z');
+const eastern = (ms, withDay) => new Date(ms).toLocaleString('en-US', withDay? {month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/New_York'} : {hour:'numeric',minute:'2-digit',timeZone:'America/New_York'});
+function noaaUrl(station, product, fromMs, toMs, extra){ return 'https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?station='+station+'&product='+product+'&begin_date='+encodeURIComponent(noaaStamp(fromMs))+'&end_date='+encodeURIComponent(noaaStamp(toMs))+'&units=english&time_zone=gmt&format=json&application='+NOAA_APP+(extra||''); }
+/* water temperature reading closest to the dive time (within 90 min) */
+function noaaWaterTemp(j, whenMs, st){ let best=null, bd=Infinity; ((j&&j.data)||[]).forEach(r=>{ const v=parseFloat(r.v), dd=Math.abs(noaaMs(r.t)-whenMs); if(isFinite(v) && dd<bd){ bd=dd; best={v, t:noaaMs(r.t)}; } });
+  return best && bd<=90*60e3? {waterTemp:Math.round(best.v), wtSource:'NOAA '+st.name+' ('+st.mi+' mi), '+eastern(best.t,true)+': '+best.v.toFixed(1)+' °F'} : null; }
+/* tide state at the dive time from the high/low predictions */
+function noaaTide(j, whenMs, st){ const ev=((j&&j.predictions)||[]).map(p=>({t:noaaMs(p.t), v:parseFloat(p.v), type:p.type})).filter(e=>isFinite(e.t)).sort((a,b)=>a.t-b.t);
+  let prev=null, next=null; ev.forEach(e=>{ if(e.t<=whenMs) prev=e; else if(!next) next=e; }); if(!prev||!next) return null;
+  const nm=t=>t==='H'?'high':'low', ft=v=>(Math.round(v*10)/10).toFixed(1)+' ft';
+  return (next.type==='H'? 'Rising (flood)' : 'Falling (ebb)')+' – '+nm(prev.type)+' '+eastern(prev.t)+' '+ft(prev.v)+', next '+nm(next.type)+' '+eastern(next.t)+' '+ft(next.v)+' · NOAA '+st.name+' ('+st.mi+' mi), MLLW'; }
 function placeFromOsm(j){ const a=(j&&j.address)||{}, out=[]; [j&&j.name, a.road, a.city||a.town||a.village||a.hamlet||a.county].forEach(v=>{ if(v && out.indexOf(v)<0) out.push(v); }); return out.join(', '); }
 /*</SHARED>*/
 const adminRow = (ts,who,c,notes) => ({ts, action:'ADMIN', id:c.id, cyl:c.label, serial:c.serial, result:'', date:'', by:'', name:who, unit:'Admin', notes});
@@ -3166,7 +3185,6 @@ function diveCard(d){ const tr=isTraining(d); return `<button class="cyl" data-d
   <div class="dues">${d.people.map(personChip).join('')}${(n=>n?`<span class="due">📷 ${n}</span>`:'')(photosOf(d.id).length)}</div></div></button>`; }
 function bindDive(){ $$('[data-dive]').forEach(b=>b.onclick=e=>{ e.preventDefault(); diveSheet(diveById(b.dataset.dive)); }); }
 /* miles between two GPS points */
-function gpsMiles(a,b,c,d){ const r=x=>x*Math.PI/180, R=3958.8, dl=r(c-a), dn=r(d-b); const h=Math.sin(dl/2)**2+Math.cos(r(a))*Math.cos(r(c))*Math.sin(dn/2)**2; return 2*R*Math.asin(Math.sqrt(h)); }
 function nearSite(lat,lng){ let best=null, bd=0.25; S.dives.forEach(d=>{ if(d.lat===''||d.lat==null) return; const m=gpsMiles(lat,lng,Number(d.lat),Number(d.lng)); if(m<bd){ bd=m; best=d.site; } }); return best; }
 /* weather + place name for a spot and time: the Sheet's script does it when live (Weather Service needs a User-Agent); the browser tries in preview */
 async function getConditions(lat, lng, whenIso){ if(LIVE) return gas('lookupConditions', lat, lng, whenIso); return browserConditions(lat, lng, whenIso); }
@@ -3178,7 +3196,13 @@ async function browserConditions(lat, lng, whenIso){ const out={}, whenMs=Date.p
       const p=pickObs(ob.features, whenMs); if(p){ Object.assign(out, obsToConditions(p, f.properties.name||id)); break; } }
     if(!out.wxSource) out.wxError='No weather station reading near that time – pick the weather by hand'; }
   catch(e){ out.wxError=e.message||'Weather lookup failed – pick the weather by hand'; }
+  try{ Object.assign(out, await noaaBrowser(lat, lng, whenMs)); }catch(e){}
   try{ out.place=placeFromOsm(await J('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&lat='+lat+'&lon='+lng)); }catch(e){}
+  return out; }
+async function noaaBrowser(lat, lng, whenMs){ const out={}, J=async u=>{ const r=await fetch(u); if(!r.ok) throw new Error('NOAA error '+r.status); return r.json(); }, MD='https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations.json?type=';
+  const now=Date.now();
+  try{ const st=nearestStation(await J(MD+'watertemp'), lat, lng, NOAA_MAX_MI); if(st){ const w=noaaWaterTemp(await J(noaaUrl(st.id,'water_temperature',whenMs-90*60e3,Math.min(now,whenMs+90*60e3))), whenMs, st); if(w) Object.assign(out,w); } }catch(e){}
+  try{ const st=nearestStation(await J(MD+'tidepredictions'), lat, lng, NOAA_MAX_MI); if(st){ const t=noaaTide(await J(noaaUrl(st.id,'predictions',whenMs-14*3600e3,whenMs+14*3600e3,'&interval=hilo&datum=MLLW')), whenMs, st); if(t) out.tide=t; } }catch(e){}
   return out; }
 
 VIEWS.dives = () => { const yr=today().getFullYear(), q=S.dq.trim().toLowerCase();
@@ -3201,7 +3225,7 @@ function diveSheet(d){ if(!d) return; const hist=S.log.filter(l=>l.id===d.id), L
   openSheet(`<h3>${esc(d.site)}</h3><p class="sub">${niceDay(d.date)} ${niceTime(d.time)} · <span class="badge ${isTraining(d)?'b-pend':'b-over'}">${esc(d.purpose)}</span>${d.incident?' · Incident '+esc(d.incident):''}</p>
     <div class="card kv"><span>Goal / skills</span><div>${L(d.goals)}</div><span>Location</span><div>${esc(d.site)}${d.lat!==''?` · <a href="https://maps.google.com/?q=${d.lat},${d.lng}" target="_blank" rel="noopener">map</a>`:''}</div>
      <span>Water / entry</span><div>${esc(d.water)} · ${esc(d.entry)}</div><span>Weather</span><div>${L(d.weather)}${d.wxSource?`<div class="muted" style="font-size:12px">${esc(d.wxSource)}</div>`:''}</div>
-     <span>Air / water</span><div>${V(d.airTemp,' °F')} / ${V(d.waterTemp,' °F')}</div><span>Current · vis</span><div>${V(d.current,' kts')} · ${V(d.vis,' ft')}</div></div>
+     <span>Air / water</span><div>${V(d.airTemp,' °F')} / ${V(d.waterTemp,' °F')}${d.wtSource?`<div class="muted" style="font-size:12px">${esc(d.wtSource)}</div>`:''}</div>${d.tide?`<span>Tide</span><div>${esc(d.tide)}</div>`:''}<span>Current · vis</span><div>${V(d.current,' kts')} · ${V(d.vis,' ft')}</div></div>
     <h2>People</h2>${d.people.map(p=>`<div class="card" style="padding:10px 12px"><b>${esc(p.diver)}</b> <span class="muted">· ${esc(p.role)}</span>
       ${inWater(p)?`<div class="kv" style="margin-top:6px;font-size:13.5px"><span>Depth / time</span><div>${esc(p.depth)} ft · ${esc(p.bottom)} min${p.surfInt!==''?' · SI '+esc(p.surfInt)+' min':''}</div>
        <span>Primary gas</span><div>${cl(p.cyl)} ${V(p.gasUsed,' psi used')}</div><span>EGS</span><div>${cl(p.egsCyl)} ${V(p.egsUsed,' psi used')}</div>
@@ -3215,7 +3239,7 @@ function diveSheet(d){ if(!d) return; const hist=S.log.filter(l=>l.id===d.id), L
     <h2>History</h2><div class="card" style="padding:4px 14px">${hist.map(l=>logLine(l,false)).join('')||'<div class="empty">—</div>'}</div>
     ${isAdmin()?'<button class="btn danger block" id="dsDel" style="margin-top:10px">Delete this dive (admin – for mistakes)</button>':''}`, ()=>{
     $('#dsEdit').onclick=()=>diveForm(d); loadThumbs($('#dsPh')); $('#dsAddPh').onclick=()=>photoPicker(d);
-    $('#dsCopy').onclick=()=>diveForm(Object.assign({}, d, {id:'', date:todayIso(), time:nowHm(), incident:'', notes:'', weather:[], wxSource:'', airTemp:'', certBy:'', certAt:'',
+    $('#dsCopy').onclick=()=>diveForm(Object.assign({}, d, {id:'', date:todayIso(), time:nowHm(), incident:'', notes:'', weather:[], wxSource:'', tide:'', wtSource:'', airTemp:'', waterTemp:'', certBy:'', certAt:'',
       people:d.people.map(p=>({diver:p.diver, role:p.role, depth:'', bottom:'', surfInt:'', cyl:'', gasUsed:'', egsCyl:p.egsCyl, egsUsed:'', equip:p.equip.slice(), exposure:'', exposureHow:[]}))}));
     $('#dsDel')&&($('#dsDel').onclick=async()=>{ const b=$('#dsDel'); if(!b.dataset.sure){ b.dataset.sure='1'; b.textContent='Tap again to delete for good'; return; }
       try{ take(await api.deleteDive({name:S.adm.n,pin:S.adm.pin}, d.id)); closeSheet(); toast('Deleted'); render(); }catch(err){ toast(err.message); } }); });
@@ -3238,7 +3262,7 @@ function diveForm(d){
   const n=!d||!d.id, blank={date:todayIso(), time:nowHm(), purpose:'Training', goals:[], incident:'', site:'', lat:'', lng:'', water:'', entry:'', weather:[], wxSource:'', airTemp:'', waterTemp:'', current:'', vis:'', risks:[], tested:'', testResults:'', prevIssues:[], notes:'', people:[]};
   const x=Object.assign({}, blank, d||{});
   const newP=(diver,role)=>({diver:diver||'', role:role||'Primary diver', depth:'', bottom:'', surfInt:'', cyl:'', gasUsed:'', egsCyl:(diver&&ponyOf(diver)[0]||{}).id||'', egsUsed:'', equip:[], exposure:'', exposureHow:[]});
-  const st={lat:x.lat, lng:x.lng, wxSource:x.wxSource, people: x.people.length? x.people.map(p=>JSON.parse(JSON.stringify(p))) : (S.divers.includes(S.me.name)? [newP(S.me.name)] : [])};
+  const st={lat:x.lat, lng:x.lng, wxSource:x.wxSource, tide:x.tide||'', wtSource:x.wtSource||'', people: x.people.length? x.people.map(p=>JSON.parse(JSON.stringify(p))) : (S.divers.includes(S.me.name)? [newP(S.me.name)] : [])};
   const WET=['Primary diver','Backup diver','90% diver','Other'];
   const cylOpts=(sel, pony)=>S.cyls.filter(c=>(c.status==='In Service'||c.id===sel) && (pony? c.type==='Pony' : c.type!=='Pony' || c.id===sel)).map(c=>`<option value="${esc(c.id)}" ${c.id===sel?'selected':''}>${esc(c.label)}${c.diver?' ('+esc(c.diver.split(' ')[0])+')':''}</option>`).join('');
   const sel=(id,list,v,blankLbl)=>`<select class="in" id="${id}">${blankLbl?`<option value="">${blankLbl}</option>`:''}${list.map(o=>`<option ${o===v?'selected':''}>${esc(o)}</option>`).join('')}</select>`;
@@ -3267,12 +3291,13 @@ function diveForm(d){
     <label class="f">Goal / skills</label>${chipSet('goals',DIVE_GOALS,x.goals,true)}
     <label class="f">Incident # (missions)</label><input class="in" id="dfInc" value="${esc(x.incident)}">
     <label class="f">Dive location</label><input class="in" id="dfSite" value="${esc(x.site)}" placeholder="e.g. Lake Moultrie – Pinopolis boat ramp">
-    <div class="row" style="margin-top:6px"><button class="btn" id="dfGps" type="button" style="flex:1">📍 Use my location</button><button class="btn" id="dfWx" type="button" style="flex:1">🌤 Get weather</button></div>
+    <div class="row" style="margin-top:6px"><button class="btn" id="dfGps" type="button" style="flex:1">📍 Use my location</button><button class="btn" id="dfWx" type="button" style="flex:1">🌤 Weather & tides</button></div>
     <div id="dfGeo" class="muted" style="font-size:12.5px;margin-top:6px"></div>
     <label class="f">Water type</label>${chipSet('water',WATER_TYPES,x.water,false,true)}
     <label class="f">Entry</label>${chipSet('entry',ENTRIES,x.entry,true,true)}
     ${hdr('Conditions')}<label class="f">Weather</label>${chipSet('weather',WEATHER,x.weather,true)}<div id="dfWxSrc" class="muted" style="font-size:12px;margin-top:4px"></div>
     <div class="row"><div style="flex:1"><label class="f">Air °F</label><input class="in" id="dfAir" inputmode="numeric" value="${esc(x.airTemp)}"></div><div style="flex:1"><label class="f">Water °F</label><input class="in" id="dfWater" inputmode="numeric" value="${esc(x.waterTemp)}"></div></div>
+    <div id="dfWtSrc" class="muted" style="font-size:12px;margin-top:4px"></div><div id="dfTide" style="font-size:13px;margin-top:6px"></div>
     <div class="row"><div style="flex:1"><label class="f">Current (kts)</label><input class="in" id="dfCur" inputmode="decimal" value="${esc(x.current)}" placeholder="0 if none"></div><div style="flex:1"><label class="f">Visibility (ft)</label><input class="in" id="dfVis" inputmode="numeric" value="${esc(x.vis)}"></div></div>
     ${hdr('People & dive profile')}<div id="dfPeople"></div><button class="btn block" id="dfAdd" type="button">＋ Add a person (buddy, tender, supervisor…)</button>
     ${hdr('Risk assessment')}<label class="f">Risks present</label>${chipSet('risks',RISKS,x.risks,true)}
@@ -3286,7 +3311,7 @@ function diveForm(d){
     <button class="btn primary block" id="dfSave">Save dive</button>`, ()=>{
     const sheet=$('#sheet');
     const showGeo=()=>{ $('#dfGeo').innerHTML= st.lat!==''&&st.lat!=null? `📍 ${Number(st.lat).toFixed(5)}, ${Number(st.lng).toFixed(5)} · <a href="https://maps.google.com/?q=${st.lat},${st.lng}" target="_blank" rel="noopener">map</a> · <a href="#" id="dfGeoClr">clear</a>` : '';
-      $('#dfGeoClr')&&($('#dfGeoClr').onclick=e=>{ e.preventDefault(); st.lat=st.lng=''; showGeo(); }); $('#dfWxSrc').textContent=st.wxSource||''; };
+      $('#dfGeoClr')&&($('#dfGeoClr').onclick=e=>{ e.preventDefault(); st.lat=st.lng=''; showGeo(); }); $('#dfWxSrc').textContent=st.wxSource||''; $('#dfTide').innerHTML=st.tide? '🌊 <b>Tide:</b> '+esc(st.tide) : ''; $('#dfWtSrc').textContent=st.wtSource||''; };
     const draw=()=>{ $('#dfPeople').innerHTML=people()||'<div class="muted" style="margin:4px 0 8px">No one added yet.</div>'; bindChips($('#dfPeople'));
       $$('[data-rm]').forEach(b=>b.onclick=()=>{ collect(); st.people.splice(+b.dataset.rm,1); draw(); });
       $$('.pcard [data-p="role"]').forEach(s=>s.onchange=()=>{ if(WET.includes(s.value)) s.closest('.pcard').querySelector('.wet').style.display='block'; });
@@ -3299,13 +3324,18 @@ function diveForm(d){
     sheet.querySelector('[data-set="tested"]').addEventListener('change',e=>{ $('#dfTestBox').style.display=chipVal(e.currentTarget,true)==='Yes'?'block':'none'; });
     $('#dfAdd').onclick=()=>{ collect(); st.people.push(newP('', st.people.length?'Backup diver':'Primary diver')); draw(); };
     const applyWx=c=>{ if(c.place && !$('#dfSite').value.trim()) $('#dfSite').value=c.place;
-      if(c.wxSource){ st.wxSource=c.wxSource; const set=sheet.querySelector('[data-set="weather"]'); set.querySelectorAll('.chip').forEach(b=>b.classList.toggle('on', c.weather.indexOf(b.dataset.v)>=0)); if(c.airTemp!=='') $('#dfAir').value=c.airTemp; showGeo(); toast('Weather filled in – check it'); }
-      else toast(c.wxError||'No weather found – pick it by hand'); };
+      const got=[];
+      if(c.wxSource){ st.wxSource=c.wxSource; const set=sheet.querySelector('[data-set="weather"]'); set.querySelectorAll('.chip').forEach(b=>b.classList.toggle('on', c.weather.indexOf(b.dataset.v)>=0)); if(c.airTemp!=='') $('#dfAir').value=c.airTemp; got.push('weather'); }
+      if(c.wtSource){ st.wtSource=c.wtSource; $('#dfWater').value=c.waterTemp; got.push('water temp'); }
+      if(c.tide){ st.tide=c.tide; got.push('tide'); }
+      showGeo();
+      toast(got.length? got.join(', ').replace(/, ([^,]*)$/,' and $1')+' filled in – check it' : (c.wxError||'Nothing found – fill in by hand'));
+      if(got.length && !c.wxSource && c.wxError) setTimeout(()=>toast(c.wxError), 3000); };
     const fetchWx=async()=>{ if(st.lat===''||st.lat==null){ toast('Tap “Use my location” first'); return; }
       const when=new Date($('#dfDate').value+'T'+($('#dfTime').value||'12:00')); if(isNaN(when)){ toast('Set the date and start time first'); return; }
-      const b=$('#dfWx'); b.disabled=true; b.textContent='Getting weather…';
+      const b=$('#dfWx'); b.disabled=true; b.textContent='Getting weather & tides…';
       try{ applyWx(await getConditions(Number(st.lat), Number(st.lng), when.toISOString())); }catch(err){ toast('Weather lookup failed: '+err.message); }
-      b.disabled=false; b.textContent='🌤 Get weather'; };
+      b.disabled=false; b.textContent='🌤 Weather & tides'; };
     $('#dfWx').onclick=fetchWx;
     $('#dfGps').onclick=()=>{ if(!navigator.geolocation){ toast('This phone can’t share its location'); return; }
       const b=$('#dfGps'); b.disabled=true; b.textContent='Finding you…';
@@ -3316,7 +3346,7 @@ function diveForm(d){
         {enableHighAccuracy:true, timeout:20000, maximumAge:60000}); };
     $('#dfSave').onclick=async()=>{ collect(); const cs=k=>chipVal(sheet.querySelector('.sheet [data-set="'+k+'"]')||sheet.querySelector('[data-set="'+k+'"]'), ['purpose','water','entry','tested'].includes(k));
       const v={id:n?'':x.id, date:$('#dfDate').value, time:$('#dfTime').value, purpose:cs('purpose'), goals:cs('goals'), incident:$('#dfInc').value, site:$('#dfSite').value, lat:st.lat, lng:st.lng,
-        water:cs('water'), entry:cs('entry'), weather:cs('weather'), wxSource:st.wxSource, airTemp:$('#dfAir').value, waterTemp:$('#dfWater').value, current:$('#dfCur').value, vis:$('#dfVis').value,
+        water:cs('water'), entry:cs('entry'), weather:cs('weather'), wxSource:st.wxSource, tide:st.tide, wtSource:st.wtSource, airTemp:$('#dfAir').value, waterTemp:$('#dfWater').value, current:$('#dfCur').value, vis:$('#dfVis').value,
         risks:cs('risks'), tested:cs('tested'), testResults:$('#dfTest').value, prevIssues:cs('prevIssues'), notes:$('#dfNotes').value, certBy:$('#dfCert').checked? S.me.name : '', people:st.people};
       try{ cleanDive(v, S.cyls.map(c=>c.id)); }catch(err){ toast(err.message); return; }
       const b=$('#dfSave'); b.disabled=true; b.textContent='Saving…'; setStatus('saving','Saving…');

@@ -17,7 +17,8 @@ function makeSheet(name) {
       };
       return rng;
     },
-    setFrozenRows(n) { this.frozen = n; }, deleteRow(r) { this.data.splice(r - 1, 1); }, clear() { this.data = []; }
+    setFrozenRows(n) { this.frozen = n; }, deleteRow(r) { this.data.splice(r - 1, 1); }, clear() { this.data = []; },
+    getMaxColumns() { return Math.max(26, ...this.data.map(r => r.length)); }, insertColumnsAfter() {}
   };
   return sh;
 }
@@ -158,7 +159,7 @@ const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, 
 const td = iso(new Date());
 const SD = (dive) => G.saveDive({ name: 'Chris Savage', unit: 'Special Operations', dive });
 const wet = (diver, role, depth, bottom, extra) => Object.assign({ diver, role, depth, bottom, surfInt: '', cyl: '80-1', gasUsed: '1500', egsCyl: 'P-1', egsUsed: '0', equip: ['FFM', 'EGS', 'Dry Suit'], exposure: 'No', exposureHow: [] }, extra || {});
-const base = { date: td, time: '9:15', purpose: 'Training', goals: ['Evidence Search', 'Lost-diver drill'], site: 'Test lake', lat: '32.987654321', lng: '-80.123456789',
+const base = { tide: 'Rising (flood) – test', wtSource: 'NOAA test', date: td, time: '9:15', purpose: 'Training', goals: ['Evidence Search', 'Lost-diver drill'], site: 'Test lake', lat: '32.987654321', lng: '-80.123456789',
   water: 'Fresh water', entry: 'Shore', weather: ['Sunny', 'Windy'], wxSource: 'NWS test', airTemp: '84', waterTemp: '72', current: '0', vis: '4',
   risks: ['None', 'Overheads'], tested: 'No', testResults: '', prevIssues: ['None/Unknown'], notes: 'Search patterns', certBy: 'Chris Savage',
   people: [wet('Kevin Pool', 'Primary diver', '32', '1:05'), { diver: 'Ryan Howlett', role: 'Tender', depth: '', bottom: '', gasUsed: '999', equip: ['FFM'] }, wet('Mutual Aid Diver', 'Backup diver', '20', '5', { cyl: '', egsCyl: '' })] };
@@ -167,13 +168,13 @@ let dv = d.dives[0];
 assert.strictEqual(dv.id, 'DV-0001'); assert.strictEqual(dv.time, '09:15'); assert.strictEqual(dv.people.length, 3);
 assert.strictEqual(dv.people[0].bottom, 65); assert.strictEqual(dv.people[0].depth, 32); J(dv.people[0].equip, ['FFM', 'EGS', 'Dry Suit']);
 J(dv.goals, ['Evidence Search', 'Lost-diver drill']); J(dv.risks, ['Overheads']);   // "None" dropped when a risk is picked
-assert.strictEqual(dv.lat, 32.98765); assert.strictEqual(dv.lng, -80.12346); assert.strictEqual(dv.testResults, 'N/A');
+assert.strictEqual(dv.tide, 'Rising (flood) – test'); assert.strictEqual(dv.wtSource, 'NOAA test'); assert.strictEqual(dv.lat, 32.98765); assert.strictEqual(dv.lng, -80.12346); assert.strictEqual(dv.testResults, 'N/A');
 assert.strictEqual(dv.people[1].gasUsed, ''); J(dv.people[1].equip, []);   // tender: in-water fields cleared
 assert.strictEqual(dv.certBy, 'Chris Savage'); assert.ok(dv.certAt);
 assert.strictEqual(dv.loggedBy, 'Chris Savage – Special Operations'); assert.strictEqual(d.log[0].action, 'DIVE');
 assert.match(d.log[0].notes, /Evidence Search, Lost-diver drill\. 3 on scene, 2 in the water, max 32 ft/);
 const drows = ss.getSheetByName('Dives').data;
-assert.strictEqual(drows.length, 4); assert.strictEqual(drows[0].length, 39); assert.strictEqual(drows[1][4], 'Evidence Search, Lost-diver drill'); assert.strictEqual(drows[1][33], 'FFM, EGS, Dry Suit');
+assert.strictEqual(drows.length, 4); assert.strictEqual(drows[0].length, 41); assert.strictEqual(drows[0][39], 'Tide'); assert.strictEqual(drows[1][4], 'Evidence Search, Lost-diver drill'); assert.strictEqual(drows[1][33], 'FFM, EGS, Dry Suit');
 const bad = (patch, re) => err(() => SD(Object.assign({}, base, patch)), re);
 bad({ date: '2099-01-01' }, /future/); bad({ date: '2026-02-30' }, /date/); bad({ time: '25:00' }, /start time/); bad({ purpose: 'Party' }, /purpose/);
 bad({ goals: [] }, /goal/); bad({ site: '' }, /location/); bad({ water: 'Lava' }, /water type/); bad({ entry: '' }, /entry/); bad({ weather: [] }, /weather/);
@@ -206,14 +207,25 @@ fetchRoutes = (url) => {
   if (url.includes('/gridpoints/')) return { features: [{ properties: { stationIdentifier: 'KJZI', name: 'Charleston Exec' } }] };
   if (url.includes('/observations')) return { features: [{ properties: { timestamp: nowIso, textDescription: 'Partly Cloudy', temperature: { value: 25 }, windSpeed: { value: 29 } } }] };
   if (url.includes('nominatim')) return { name: 'Pinopolis Boat Ramp', address: { road: 'Pinopolis Rd', town: 'Moncks Corner' } };
+  if (url.includes('stations.json?type=watertemp')) return { count: 2, stations: [{ id: '8665530', name: 'Charleston, Cooper River Entrance', state: 'SC', lat: 32.7808, lng: -79.9236 }, { id: '8720030', name: 'Fernandina Beach', state: 'FL', lat: 30.67, lng: -81.46 }] };
+  if (url.includes('stations.json?type=tidepredictions')) return { count: 1, stationList: [{ id: '8665530', name: 'Charleston, Cooper River Entrance', state: 'SC', lat: 32.7808, lng: -79.9236 }] };
+  if (url.includes('product=water_temperature')) { const t = new Date(Date.parse(nowIso) - 4 * 60e3); return { data: [{ t: stamp(t), v: '58.6' }, { t: stamp(new Date(t - 3600e3)), v: '57.9' }] }; }
+  if (url.includes('product=predictions')) { const w = Date.parse(nowIso); return { predictions: [{ t: stamp(new Date(w - 3 * 3600e3)), v: '0.42', type: 'L' }, { t: stamp(new Date(w + 3 * 3600e3)), v: '5.61', type: 'H' }, { t: stamp(new Date(w + 9 * 3600e3)), v: '0.1', type: 'L' }] }; }
 };
-let c = G.lookupConditions(33.2, -80.0, new Date().toISOString());
+const stamp = (d) => d.toISOString().slice(0, 16).replace('T', ' ');
+let c = G.lookupConditions(32.79, -79.94, nowIso);
 J(c.weather, ['Partly sunny', 'Windy']); assert.strictEqual(c.airTemp, 77); assert.match(c.wxSource, /NWS Charleston Exec, .*Partly Cloudy, wind 18 mph/);
 assert.strictEqual(c.place, 'Pinopolis Boat Ramp, Pinopolis Rd, Moncks Corner');
+assert.strictEqual(c.waterTemp, 59); assert.match(c.wtSource, /^NOAA Charleston, Cooper River Entrance, SC \(1\.1 mi\), .*: 58\.6 °F$/);
+assert.match(c.tide, /^Rising \(flood\) – low .* 0\.4 ft, next high .* 5\.6 ft · NOAA Charleston, Cooper River Entrance, SC \(1\.1 mi\), MLLW$/);
+assert.ok(fetchLog.some(f => /application=SFR_Dive_Team_App/.test(f.url)), 'NOAA application name sent');
+// far inland (no NOAA station within 25 mi): weather still works, no tide or water temp
+const fl = fetchLog.length; c = G.lookupConditions(34.5, -82.0, nowIso);
+assert.ok(c.wxSource && !c.tide && !c.wtSource);
 assert.ok(fetchLog.every(f => /SFR Dive Team/.test(f.ua)), 'User-Agent names the app');
-c = G.lookupConditions(33.2, -80.0, new Date(Date.now() - 9 * 864e5).toISOString()); assert.match(c.wxError, /7 days/);
+c = G.lookupConditions(32.79, -79.94, new Date(Date.now() - 9 * 864e5).toISOString()); assert.match(c.wxError, /7 days/);   // NWS too old; NOAA still tried
 err(() => G.lookupConditions(200, 0, nowIso), /GPS/);
-assert.ok(JSON.parse(G.api_('lookupConditions', [33.2, -80.0, nowIso]).t).result.airTemp === 77);
+assert.ok(JSON.parse(G.api_('lookupConditions', [32.79, -79.94, nowIso]).t).result.airTemp === 77);
 // ---- photos & diagrams ----
 const jpg = (n) => 'data:image/jpeg;base64,' + Buffer.alloc(n, 7).toString('base64');
 const SP = (e) => G.savePhoto(Object.assign({ name: 'Kevin Pool', unit: 'Eng. 306', dive: 'DV-0001', caption: 'Search pattern diagram', fileName: 'IMG_0042.jpg', data: jpg(300000), thumb: jpg(15000) }, e));
