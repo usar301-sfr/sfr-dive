@@ -2,6 +2,7 @@
 
 Gear app for the **Summerville Fire & Rescue Dive Team** (Special Operations). Owner: Specialized Chief Chris Savage. Admins and PINs live only in the Google Sheet's Admins tab – never read, print or commit them.
 
+- Repo: `usar301-sfr/sfr-dive` (GitHub Pages from main, root). Google side (Sheet + Apps Script) is owned by a dedicated Dive Team Gmail account.
 - Live: https://usar301-sfr.github.io/sfr-dive/ · Sandbox (practice, never touches the Sheet): https://usar301-sfr.github.io/sfr-dive/sandbox/
 - **This repo is public.** Nothing private goes here: no PINs, no cylinder serial numbers or inspector numbers in seed data (the sandbox uses `DEMO-…` serials; real records are imported into the Sheet from a CSV kept outside the repo).
 - Built as a **separate, lean app** modeled on the USAR 301 Logistics app (repo `usar301-sfr/usar301`): same look, roster sign-in, Apps Script + Sheet backend, sandbox/ copy, auto-update and QR sharing. Decided 12/1/2026: separate app (not a shared code base) in its own repo.
@@ -35,8 +36,9 @@ cp github/index.html ../../index.html && cp github/sandbox/* ../../sandbox/   # 
 ## Backend changes
 Claude cannot deploy Apps Script. After changing `Code.template.gs` or a SHARED block, rebuild and send `src/app/Code.gs` to the Chief with: **paste into Apps Script ▸ Deploy ▸ Manage deployments ▸ ✏️ ▸ New version** (never "New deployment" – that changes the URL). Bump `API_VERSION` when the page needs a new server function; only functions in `API_FNS` are callable.
 
-## Data (Sheet tabs: Cylinders, Log, Crew, Admins)
-- Cylinders columns A–S = `CYL_FIELDS` order + Last Updated, Updated By. Columns T–U are header-row ARRAYFORMULAs (Next Hydro, Next Visual). K, L, N are plain-text format.
+## Data (Sheet tabs: Cylinders, Log, Gear, Divers, Crew, Admins)
+- Cylinders columns A–T = `CYL_FIELDS` order (R = Assigned To) + Last Updated, Updated By. Columns U–V are header-row ARRAYFORMULAs (Next Hydro, Next Visual). K, L, N are plain-text format.
+- Log columns: Timestamp, Action, Item ID, Item, Serial, Result, Date Done, Done By / Inspector, Name, Unit, Notes – shared by cylinders and gear (gear IDs are G-0001…).
 - Dates are **MM/YYYY** strings (like the cylinder tags). `monthText_()` turns a Sheet-converted Date back into MM/YYYY.
 - Due rules: hydro every 60 months (DOT-3AL), visual every 12 months (industry/team practice, not DOT); due at the **end** of that month; "due soon" = within 60 days.
 - Log actions: FILL, VISUAL, HYDRO, OOS (out of service), RIS (back in service), NOTE, ADMIN. Rules live in `applyEntry()`:
@@ -58,4 +60,4 @@ Claude cannot deploy Apps Script. After changing `Code.template.gs` or a SHARED 
 - Issue sheet (route `issue`): printable record of a diver's team and personal gear with signature lines.
 
 ## Roadmap (from the project brief)
-Next: storage spots, pre-dive and monthly checks, regulator / full-face mask service and drysuit inspection due dates, simple dive log.
+Next: storage spots, pre-dive and monthly checks, simple dive log. (Regulator / full-face mask / drysuit service dates are covered by gear service intervals.)
