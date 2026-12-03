@@ -32,18 +32,19 @@ const ctx = { console, Date, JSON, Math, String, Number, Object, Array, RegExp, 
   ContentService: { createTextOutput: t => ({ t, setMimeType() { return this; } }), MimeType: { JSON: 'json' } },
   HtmlService: {} };
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync('Code.gs', 'utf8') + '\nthis.__t={setup,getData,logEntry,adminLogin,saveCyl,deleteCyl,api_,readCyls_};', ctx);
+vm.runInContext(fs.readFileSync('Code.gs', 'utf8') + '\nthis.__t={setup,getData,logEntry,adminLogin,saveCyl,deleteCyl,api_,readCyls_,gearEntry,deleteGear,saveDiver};', ctx);
 const G = ctx.__t, cyl = () => ss.getSheetByName('Cylinders');
 const err = (f, re) => { try { f(); } catch (e) { assert.match(e.message, re); return; } assert.fail('expected error ' + re); };
 
 G.setup();
-assert.deepStrictEqual(sheets.map(s => s.name), ['Cylinders', 'Log', 'Crew', 'Admins']);
-assert.match(cyl().data[0][19], /Next Hydro/); assert.match(cyl().data[0][20], /Next Visual/);
+assert.deepStrictEqual(sheets.map(s => s.name), ['Cylinders', 'Log', 'Gear', 'Divers', 'Crew', 'Admins']);
+assert.match(cyl().data[0][20], /Next Hydro/); assert.match(cyl().data[0][21], /Next Visual/);
+assert.match(ss.getSheetByName('Gear').data[0][16], /Next Service/);
 assert.ok(ss.getSheetByName('Crew').getLastRow() > 50);
 // simulate the CSV import: one row where the Sheet turned "06/2024" into a real date
-const pony = ['P-1', 'Pony #1', 'Pony', 'Black', '19 cu ft', 'Catalina', 'S19', 'DOT-3AL 3000', 3000, 'TEST-P1', '09/2022', '04/2026', 'David Hanley', '1234567', 'In Service', '', '', '', ''];
-const p80 = ['80-1', '80 #1', 'Primary', 'Yellow', '80 cu ft', 'Catalina', 'S80', 'DOT-3AL 3000', 3000, 'TEST-801', new Date(2024, 5, 1), '04/2026', 'David Hanley', '1234567', 'In Service', '', '', '', ''];
-cyl().getRange(2, 1, 2, 19).setValues([pony, p80]);
+const pony = ['P-1', 'Pony #1', 'Pony', 'Black', '19 cu ft', 'Catalina', 'S19', 'DOT-3AL 3000', 3000, 'TEST-P1', '09/2022', '04/2026', 'David Hanley', '1234567', 'In Service', '', '', '', '', ''];
+const p80 = ['80-1', '80 #1', 'Primary', 'Yellow', '80 cu ft', 'Catalina', 'S80', 'DOT-3AL 3000', 3000, 'TEST-801', new Date(2024, 5, 1), '04/2026', 'David Hanley', '1234567', 'In Service', '', '', '', '', ''];
+cyl().getRange(2, 1, 2, 20).setValues([pony, p80]);
 ss.getSheetByName('Admins').getRange(2, 2).setValue('4321');
 let d = G.getData();
 assert.strictEqual(d.cyls.length, 2); assert.strictEqual(d.cyls[1].hydro, '06/2024'); assert.strictEqual(d.admins[0], 'Chris Savage');
@@ -79,7 +80,7 @@ assert.strictEqual(d.cyls.length, 3); assert.strictEqual(d.cyls[2].hydro, '01/20
 err(() => G.saveCyl(A, { id: '80-7', label: 'dup' }), /already used/);
 err(() => G.saveCyl(A, { id: '80 7' }), /letters, numbers/);
 d = G.saveCyl(A, Object.assign({}, d.cyls[2], { origId: '80-7', loc: 'Dive trailer' }));
-assert.strictEqual(d.cyls[2].loc, 'Dive trailer'); assert.match(d.log[0].notes, /Location \/ assigned — → Dive trailer/);
+assert.strictEqual(d.cyls[2].loc, 'Dive trailer'); assert.match(d.log[0].notes, /Location — → Dive trailer/);
 d = G.deleteCyl(A, '80-7'); assert.strictEqual(d.cyls.length, 2); assert.match(d.log[0].notes, /Removed/);
 // pending cylinder: not fillable, can't go in/out of service by log, ID can change once (history follows)
 d = G.saveCyl(A, { id: 'PEND-1', label: 'Pending 1', type: 'Primary', serial: 'TEST-PEND', hydro: '08/2024', status: 'Pending' });
@@ -93,6 +94,46 @@ assert.ok(d.log.filter(l => l.id === '80-7').some(l => l.notes === 'Checked mark
 d = G.saveCyl(A, Object.assign({}, d.cyls.find(c => c.id === '80-7'), { origId: '80-7', id: '80-9' }));
 assert.ok(d.cyls.some(c => c.id === '80-7'), 'ID locked once in service');
 G.deleteCyl(A, '80-7');
+// ---- divers, pony assignment, issued gear ----
+d = G.getData();
+assert.strictEqual(d.divers.length, 7); assert.ok(d.divers.includes('Ryan Howlett'));
+d = G.logEntry({ action: 'ASSIGN', id: 'P-1', name: 'Chris Savage', diver: 'Ryan Howlett' });
+assert.strictEqual(d.cyls.find(c => c.id === 'P-1').diver, 'Ryan Howlett'); assert.strictEqual(d.log[0].result, 'to Ryan Howlett');
+err(() => G.logEntry({ action: 'ASSIGN', id: 'P-1', name: 'X', diver: 'Nobody Here' }), /Unknown diver/);
+err(() => G.logEntry({ action: 'ASSIGN', id: 'P-1', name: 'X', diver: 'Ryan Howlett' }), /No change/);
+const GE = (e) => G.gearEntry(Object.assign({ name: 'Chris Savage', unit: 'Special Operations' }, e));
+d = GE({ action: 'GADD', gear: { diver: 'Ryan Howlett', cat: 'Full-face mask', item: 'AGA mask', size: 'L', serial: 'TEST-FFM', owner: 'Team', issued: '3/2024', lastSvc: '01/2026', every: '12' } });
+let g = d.gear[0];
+assert.strictEqual(g.id, 'G-0001'); assert.strictEqual(g.status, 'In Use'); assert.strictEqual(g.issued, '03/2024'); assert.strictEqual(d.log[0].action, 'GISSUE');
+d = GE({ action: 'GADD', gear: { diver: 'Ryan Howlett', cat: 'Fins', owner: 'Personal' } });
+assert.strictEqual(d.gear[1].id, 'G-0002'); assert.strictEqual(d.gear[1].item, 'Fins'); assert.strictEqual(d.log[0].action, 'GADD');
+err(() => GE({ action: 'GADD', gear: { cat: 'Fins', owner: 'Personal' } }), /needs the diver/);
+err(() => GE({ action: 'GADD', gear: { cat: 'Fins', diver: 'Nobody' } }), /Unknown diver/);
+err(() => GE({ action: 'GADD', gear: { item: 'x' } }), /category/);
+err(() => GE({ action: 'TURNIN', id: 'G-0002' }), /Personal gear/);
+d = GE({ action: 'GSVC', id: 'G-0001', date: mm, by: 'Dive shop', result: 'Pass' });
+assert.strictEqual(d.gear[0].lastSvc, mm);
+d = GE({ action: 'GSVC', id: 'G-0001', date: mm, result: 'Fail', notes: 'Cracked lens' });
+assert.strictEqual(d.gear[0].status, 'Out of Service');
+d = GE({ action: 'GRIS', id: 'G-0001' }); assert.strictEqual(d.gear[0].status, 'In Use');
+d = GE({ action: 'TURNIN', id: 'G-0001', notes: 'Good shape' });
+assert.strictEqual(d.gear[0].diver, ''); assert.strictEqual(d.gear[0].status, 'In Stock'); assert.strictEqual(d.log[0].result, 'from Ryan Howlett');
+d = GE({ action: 'GEDIT', id: 'G-0001', gear: { diver: 'Kevin Pool', size: 'M' } });
+assert.strictEqual(d.gear[0].diver, 'Kevin Pool'); assert.strictEqual(d.gear[0].status, 'In Use'); assert.strictEqual(d.log[0].action, 'GISSUE'); assert.match(d.log[0].notes, /Size L → M/);
+err(() => GE({ action: 'GEDIT', id: 'G-0001', gear: {} }), /No changes/);
+err(() => GE({ action: 'GOOS', id: 'G-0001' }), /wrong/);
+d = GE({ action: 'GRETIRE', id: 'G-0002', notes: 'Worn out' }); assert.strictEqual(d.gear[1].status, 'Retired');
+err(() => GE({ action: 'GSVC', id: 'G-0002', date: mm }), /removed/);
+err(() => G.gearEntry({ action: 'FILL', id: 'G-0001', name: 'X' }), /Unknown/);
+assert.strictEqual(ss.getSheetByName('Gear').data[1][10], mm);   // Last Service column K
+// roster: can't remove someone who still has gear or a pony
+err(() => G.saveDiver(A, { name: 'Kevin Pool', remove: true }), /Turn in/);
+err(() => G.saveDiver(A, { name: 'Ryan Howlett', remove: true }), /Turn in/);
+d = G.saveDiver(A, { name: 'New Diver' }); assert.ok(d.divers.includes('New Diver'));
+err(() => G.saveDiver(A, { name: 'New Diver' }), /Already/);
+d = G.saveDiver(A, { name: 'New Diver', remove: true }); assert.ok(!d.divers.includes('New Diver'));
+err(() => G.saveDiver({ name: 'Chris Savage', pin: 'bad' }, { name: 'Y' }), /Wrong PIN/);
+d = G.deleteGear(A, 'G-0002'); assert.strictEqual(d.gear.length, 1); assert.match(d.log[0].notes, /Deleted/);
 // PIN lockout after 5 wrong tries
 for (let i = 0; i < 5; i++) err(() => G.adminLogin({ name: 'Chris Savage', pin: '1' }), /Wrong PIN/);
 err(() => G.adminLogin(A), /Too many/);

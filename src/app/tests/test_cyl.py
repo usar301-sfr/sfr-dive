@@ -59,6 +59,32 @@ async def main():
         await pg.evaluate("go('labels')"); await pg.wait_for_timeout(300)
         assert await pg.locator(".lbl img.q[src^='data:image']").count() == 12  # pending cylinders get no label yet
         await pg.screenshot(path=SHOTS + "/10_labels.png", full_page=True)
+        # ---- divers & issued gear ----
+        await pg.evaluate("go('divers')"); await pg.wait_for_timeout(200)
+        assert await pg.locator('[data-diver]').count() == 8   # 7 divers + team stock
+        await pg.screenshot(path=SHOTS + '/13_divers.png', full_page=True)
+        await pg.click('[data-diver="Ryan Howlett"]'); await pg.wait_for_timeout(200)
+        assert 'none assigned' in (await pg.inner_text('#view')).lower()
+        await pg.click('#dPony'); await pg.click('[data-pp="P-6"]'); await pg.wait_for_timeout(500)
+        assert (await pg.evaluate("cylById('P-6').diver")) == 'Ryan Howlett'
+        await pg.click('#dAdd'); await pg.click('[data-own="Team"]')
+        await pg.select_option('[data-g="cat"]', 'Regulator')
+        assert (await pg.input_value('[data-g="every"]')) == '12'
+        await pg.fill('[data-g="item"]', 'Primary regulator'); await pg.fill('[data-g="size"]', ''); await pg.fill('[data-g="serial"]', 'TEST-REG-9')
+        await pg.fill('[data-g="lastSvc"]', '1/2026'); await pg.screenshot(path=SHOTS + '/14_addgear.png')
+        await pg.click('#gfSave'); await pg.wait_for_timeout(300)
+        gid = await pg.evaluate("S.gear.find(g=>g.serial==='TEST-REG-9').id")
+        await pg.screenshot(path=SHOTS + '/15_diver.png', full_page=True)
+        await pg.click(f'[data-gear="{gid}"]'); await pg.wait_for_timeout(200)
+        await pg.screenshot(path=SHOTS + '/16_gearsheet.png')
+        await pg.click('#gSvc'); await pg.click('#gGo'); await pg.wait_for_timeout(300)
+        assert (await pg.evaluate(f"gearById('{gid}').lastSvc")) == await pg.evaluate("fm(thisMonth())")
+        await pg.evaluate(f"gearSheet(gearById('{gid}'))"); await pg.click('#gTurn'); await pg.click('#gGo'); await pg.wait_for_timeout(300)
+        assert (await pg.evaluate(f"gearById('{gid}').status")) == 'In Stock'
+        await pg.evaluate("go('issue','Ryan Howlett')"); await pg.wait_for_timeout(200)
+        await pg.screenshot(path=SHOTS + '/17_issue.png', full_page=True)
+        await pg.evaluate("go('due')"); await pg.wait_for_timeout(200)
+        assert 'Service' in await pg.inner_text('#view')
         # admin: unlock with practice PIN, add a cylinder
         await pg.evaluate("go('admin')"); await pg.fill("#admPin", "0000"); await pg.click("#admGo"); await pg.wait_for_timeout(200)
         await pg.click("#admAdd"); await pg.fill('[data-k="id"]', "80-7"); await pg.fill('[data-k="label"]', "80 #7"); await pg.fill('[data-k="serial"]', "TEST123")

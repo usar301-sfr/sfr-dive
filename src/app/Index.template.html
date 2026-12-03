@@ -116,6 +116,10 @@ textarea.in{min-height:70px;resize:vertical}
 .seg .chip.pass.on{background:var(--ok);border-color:var(--ok)}.seg .chip.fail.on{background:var(--over);border-color:var(--over)}
 .wm{position:absolute;left:50%;top:330px;width:min(70vw,300px);transform:translateX(-50%);opacity:.06;pointer-events:none;z-index:0}
 .soonlist .tl{align-items:center}
+.gitem{display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 6px;cursor:pointer}
+.gitem.ret{opacity:.55}.gitem .mid{flex:1;min-width:0}.gitem b{font-size:15px}.gitem .sz{font-size:12.5px;font-weight:800;background:#eef1f5;border-radius:6px;padding:1px 6px}
+.gitem .meta{font-size:12.5px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}.gitem .rt{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}
+.own{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;border-radius:6px;padding:2px 7px}.own.team{background:#e3e9f8;color:#21409a}.own.per{background:#f3e6d6;color:#7a4a12}
 .qrbox{text-align:center}.qrbox img{width:min(80vw,320px);image-rendering:pixelated}
 /* printed cylinder log (OSHA record) and QR labels */
 .printonly{display:none}
@@ -175,6 +179,8 @@ __GH_HEAD__<script>
 <script>
 /* SFR Dive Team Gear app – cylinders first. Source: src/app/Index.template.html (built by build.py). */
 const SEED = __SEED__;
+const GEAR_SEED = __GEAR__;   // practice gear for the sandbox / preview only
+const DIVERS_SEED = __DIVERS__;
 const CREW_SEED = __CREW__;
 const PATCH = 'data:image/webp;base64,__PATCH__';
 const LIVE_URL = 'https://usar301-sfr.github.io/sfr-dive/';
@@ -189,8 +195,9 @@ const HYDRO_MONTHS = 60;   // DOT-3AL: hydrostatic requalification every 5 years
 const VISUAL_MONTHS = 12;  // visual inspection every 12 months (dive-industry / team practice)
 const SOON_DAYS = 60;      // "due soon" window
 const STATUSES = ['In Service', 'Out of Service', 'Condemned', 'Pending'];  // Pending = held for future inventory, not on the OSHA forms yet
-const ACT = {FILL:'Filled', VISUAL:'Visual inspection', HYDRO:'Hydro test', OOS:'Out of service', RIS:'Back in service', NOTE:'Note', ADMIN:'Admin change'};
-const ACT_IC = {FILL:'🫧', VISUAL:'🔍', HYDRO:'💧', OOS:'⛔', RIS:'✅', NOTE:'📝', ADMIN:'🛠'};
+const ACT = {FILL:'Filled', VISUAL:'Visual inspection', HYDRO:'Hydro test', OOS:'Out of service', RIS:'Back in service', NOTE:'Note', ADMIN:'Admin change', ASSIGN:'Assigned',
+  GADD:'Gear added', GISSUE:'Gear issued', GEDIT:'Gear edited', GSVC:'Service / inspection', TURNIN:'Turned in', GOOS:'Gear out of service', GRIS:'Gear back in service', GRETIRE:'Gear removed', GNOTE:'Gear note'};
+const ACT_IC = {FILL:'🫧', VISUAL:'🔍', HYDRO:'💧', OOS:'⛔', RIS:'✅', NOTE:'📝', ADMIN:'🛠', ASSIGN:'👤', GADD:'➕', GISSUE:'🎽', GEDIT:'✏️', GSVC:'🔧', TURNIN:'↩️', GOOS:'⛔', GRIS:'✅', GRETIRE:'🗑', GNOTE:'📝'};
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
 /* ---------- month math: dates are kept as "MM/YYYY" like the tags on the cylinders ---------- */
@@ -242,19 +249,22 @@ function applyEntry(c, e, now){
   else if(e.action==='OOS'){ if(!notes) throw new Error('Say why it is coming out of service'); if(c.status==='Condemned') throw new Error('Already condemned'); c.status='Out of Service'; }
   else if(e.action==='RIS'){ if(c.status==='Condemned') throw new Error('A condemned cylinder can’t go back in service'); if(due(c.hydro,HYDRO_MONTHS).st==='over') throw new Error('Hydro test is out of date – it needs a passing hydro test first'); c.status='In Service'; }
   else if(e.action==='NOTE'){ if(!notes) throw new Error('Type the note'); }
+  else if(e.action==='ASSIGN'){ const to=String(e.diver||'').trim(), was=String(c.diver||''); if(to===was) throw new Error('No change');
+    row.result=to? 'to '+to : 'to team pool'; row.notes=[was?'was '+was:'', notes].filter(Boolean).join(' – '); c.diver=to; }
   else throw new Error('Unknown action');
   c.updated=now; c.updatedBy=e.name+(e.unit?' – '+e.unit:'');
   return row;
 }
 /*</SHARED>*/
-const DEMO_KEY = 'sfrdive_demo_v1';
+const DEMO_KEY = 'sfrdive_demo_v2';
 const demo = {
   load(){ const s=sget(DEMO_KEY); if(s){ try{ return JSON.parse(s); }catch(e){} }
-    return {cyls: SEED.map(c=>({...c, updated:'', updatedBy:'Setup'})), log:[]}; },
+    return {cyls: SEED.map(c=>({...c, updated:'', updatedBy:'Setup'})), gear: GEAR_SEED.map(g=>({...g, updated:'', updatedBy:'Setup'})), divers: DIVERS_SEED.slice(), log:[]}; },
   save(d){ sset(DEMO_KEY, JSON.stringify(d)); },
   auth(a){ if(!a||String(a.name||'').toLowerCase()!=='chris savage'||String(a.pin)!=='0000') throw new Error('Wrong PIN, or not an admin'); return a.name; },
   async getData(){ const d=this.load(); d.admins=['Chris Savage']; return d; },
   async logEntry(e){ const d=this.load(); if(!e.name) throw new Error('Sign in first'); const c=d.cyls.find(x=>x.id===e.id); if(!c) throw new Error('Cylinder not found');
+    if(e.action==='ASSIGN' && e.diver && d.divers.indexOf(e.diver)<0) throw new Error('Unknown diver');
     d.log.unshift(applyEntry(c, e, new Date().toISOString())); this.save(d); return this.getData(); },
   async adminLogin(a){ this.auth(a); return true; },
   async saveCyl(a, x){ const who=this.auth(a); const d=this.load(); const now=new Date().toISOString(); const clean=cleanCyl(x);
@@ -263,11 +273,21 @@ const demo = {
     else { if(d.cyls.some(y=>y.id===clean.id)) throw new Error('That ID is already used'); c={...clean, updated:now, updatedBy:who+' – Admin'}; d.cyls.push(c); d.log.unshift(adminRow(now,who,c,'Added cylinder')); }
     this.save(d); return this.getData(); },
   async deleteCyl(a, id){ const who=this.auth(a); const d=this.load(); const k=d.cyls.findIndex(c=>c.id===id); if(k<0) throw new Error('Cylinder not found');
-    d.log.unshift(adminRow(new Date().toISOString(),who,d.cyls[k],'Removed from the list')); d.cyls.splice(k,1); this.save(d); return this.getData(); }
+    d.log.unshift(adminRow(new Date().toISOString(),who,d.cyls[k],'Removed from the list')); d.cyls.splice(k,1); this.save(d); return this.getData(); },
+  async gearEntry(e){ const d=this.load(); if(!e.name) throw new Error('Sign in first'); const now=new Date().toISOString(); let g;
+    if(e.action==='GADD'){ g=cleanGear(e.gear||{}, d.divers); g.id=nextGearId(d.gear.map(x=>x.id)); d.log.unshift(applyGear(g,e,now,d.divers)); d.gear.push(g); }
+    else { g=d.gear.find(x=>x.id===e.id); if(!g) throw new Error('Item not found'); d.log.unshift(applyGear(g,e,now,d.divers)); }
+    this.save(d); return this.getData(); },
+  async deleteGear(a, id){ const who=this.auth(a); const d=this.load(); const k=d.gear.findIndex(g=>g.id===id); if(k<0) throw new Error('Item not found');
+    const g=d.gear[k]; d.log.unshift({ts:new Date().toISOString(), action:'ADMIN', id:g.id, cyl:gearLabel(g), serial:g.serial, result:'', date:'', by:'', name:who, unit:'Admin', notes:'Deleted gear record'}); d.gear.splice(k,1); this.save(d); return this.getData(); },
+  async saveDiver(a, x){ this.auth(a); const d=this.load(); const n=String(x.name||'').trim(); if(!n) throw new Error('Enter a name');
+    if(x.remove){ if(d.gear.some(g=>g.diver===n&&g.status!=='Retired')||d.cyls.some(c=>c.diver===n)) throw new Error('Turn in or move their gear and pony first'); d.divers=d.divers.filter(v=>v!==n); }
+    else { if(d.divers.indexOf(n)>=0) throw new Error('Already on the team'); d.divers.push(n); d.divers.sort(); }
+    this.save(d); return this.getData(); }
 };
 /*<SHARED>*/
-const CYL_FIELDS = ['id','label','type','color','cap','mfr','model','spec','psi','serial','hydro','visual','insp','inspNo','status','loc','notes'];
-const CYL_NAMES = {id:'ID',label:'Name',type:'Type',color:'Color',cap:'Capacity',mfr:'Mfr',model:'Model',spec:'DOT spec',psi:'Service PSI',serial:'Serial',hydro:'Last hydro',visual:'Last visual',insp:'Inspector',inspNo:'Inspector #',status:'Status',loc:'Location / assigned',notes:'Notes'};
+const CYL_FIELDS = ['id','label','type','color','cap','mfr','model','spec','psi','serial','hydro','visual','insp','inspNo','status','loc','notes','diver'];
+const CYL_NAMES = {id:'ID',label:'Name',type:'Type',color:'Color',cap:'Capacity',mfr:'Mfr',model:'Model',spec:'DOT spec',psi:'Service PSI',serial:'Serial',hydro:'Last hydro',visual:'Last visual',insp:'Inspector',inspNo:'Inspector #',status:'Status',loc:'Location',notes:'Notes',diver:'Assigned to'};
 function cleanCyl(x){ const o={}; CYL_FIELDS.forEach(f=>o[f]=String(x[f]??'').trim()); o.psi=o.psi? Number(o.psi)||o.psi : '';
   if(!o.id) throw new Error('ID is required'); if(!/^[A-Za-z0-9-]{1,12}$/.test(o.id)) throw new Error('ID: letters, numbers and dashes only (e.g. 80-7)');
   if(!o.label) o.label=o.id; if(!STATUSES.includes(o.status)) o.status='In Service';
@@ -277,17 +297,66 @@ function keepId(old, clean, taken){ if(clean.id===old.id) return; if(old.status!
   if(taken(clean.id)) throw new Error('That ID is already used'); }
 function diffCyl(a,b){ return CYL_FIELDS.filter(f=>String(a[f]??'')!==String(b[f]??'')).map(f=>CYL_NAMES[f]+' '+(a[f]||'—')+' → '+(b[f]||'—')).join('; '); }
 /*</SHARED>*/
+/*<SHARED>*/
+/* ---------- issued gear ---------- */
+const GEAR_CATS = [['Full-face mask',12],['Regulator',12],['Pony regulator',12],['BCD / harness',12],['Drysuit',12],['Drysuit undergarment',0],['Wetsuit',0],
+  ['Hood',0],['Gloves',0],['Boots',0],['Fins',0],['Mask (backup)',0],['Dive computer',0],['Comms unit',0],['Knife / cutting tool',0],['Light',0],
+  ['Tether / tending line',0],['Weights / weight harness',0],['Gear bag',0],['Other',0]];   // [category, default service interval in months (0 = none)]
+const GEAR_STATUSES = ['In Use','In Stock','Out of Service','Retired'];
+const GEAR_FIELDS = ['id','diver','cat','item','make','model','size','serial','owner','issued','lastSvc','every','status','notes'];
+const GEAR_NAMES = {id:'ID',diver:'Diver',cat:'Category',item:'Item',make:'Make',model:'Model',size:'Size',serial:'Serial',owner:'Owner',issued:'Issued',lastSvc:'Last service',every:'Service every (months)',status:'Status',notes:'Notes'};
+function cleanGear(x, divers){ const o={}; GEAR_FIELDS.forEach(f=>o[f]=String(x[f]??'').trim());
+  if(!o.cat) throw new Error('Pick a category'); if(!o.item) o.item=o.cat;
+  if(o.diver && divers && divers.indexOf(o.diver)<0) throw new Error('Unknown diver: '+o.diver);
+  o.owner = o.owner==='Personal'? 'Personal' : 'Team';
+  if(o.owner==='Personal' && !o.diver) throw new Error('Personal gear needs the diver who owns it');
+  ['issued','lastSvc'].forEach(f=>{ if(o[f]){ if(!pm(o[f])) throw new Error(GEAR_NAMES[f]+': use MM/YYYY'); o[f]=fm(pm(o[f])); } });
+  if(o.every && !/^\d{1,3}$/.test(o.every)) throw new Error('Service every: number of months'); o.every = o.every? Number(o.every) : '';
+  if(GEAR_STATUSES.indexOf(o.status)<0) o.status = o.diver? 'In Use' : 'In Stock';
+  if(o.status==='In Use' && !o.diver) o.status='In Stock'; if(o.status==='In Stock' && o.diver) o.status='In Use';
+  return o; }
+function gearDue(g){ return g.every && g.status!=='Retired'? due(g.lastSvc, Number(g.every)) : {st:'na', next:null, days:null}; }
+function nextGearId(ids){ let n=0; ids.forEach(i=>{ const m=/^G-(\d+)$/.exec(i); if(m) n=Math.max(n,+m[1]); }); return 'G-'+String(n+1).padStart(4,'0'); }
+function gearLabel(g){ return g.item+(g.size?' ('+g.size+')':''); }
+/* One gear action – same rules on the phone and in Code.gs. g changes in place (for GADD, g is the new item). Returns the log row. */
+function applyGear(g, e, now, divers){
+  const notes=String(e.notes||'').trim();
+  const row={ts:now, action:e.action, id:g.id, cyl:gearLabel(g), serial:g.serial||'', result:'', date:'', by:'', name:e.name, unit:e.unit||'', notes};
+  if(e.action!=='GADD' && e.action!=='GNOTE' && g.status==='Retired') throw new Error('This item was removed from the list');
+  if(e.action==='GADD'){ if(g.diver&&g.owner==='Team') row.action='GISSUE'; row.result = g.diver? (g.owner==='Personal'?'Personal – ':'')+g.diver : 'Team stock'; }
+  else if(e.action==='GEDIT'){ const n=cleanGear(Object.assign({}, g, e.gear||{}, {id:g.id, status:g.status}), divers);
+    const ch=GEAR_FIELDS.filter(f=>String(g[f]??'')!==String(n[f]??'')).map(f=>GEAR_NAMES[f]+' '+(g[f]||'—')+' → '+(n[f]||'—')).join('; ');
+    if(!ch) throw new Error('No changes');
+    if(n.diver!==g.diver){ row.action = n.diver&&n.owner==='Team'? 'GISSUE' : 'GEDIT'; row.result = n.diver||'Team stock'; }
+    Object.assign(g,n); row.cyl=gearLabel(g); row.serial=g.serial; row.notes=[ch,notes].filter(Boolean).join(' – '); }
+  else if(e.action==='GSVC'){ const date=String(e.date||'').trim(), p=pm(date); if(!p) throw new Error('Pick the month and year it was done');
+    const t=thisMonth(); if(p.y*12+p.m > t.y*12+t.m) throw new Error('That date is in the future');
+    const res=e.result==='Fail'?'Fail':'Pass'; row.result=res; row.date=fm(p); row.by=String(e.by||'').trim();
+    if(res==='Pass') g.lastSvc=fm(p); else { if(!notes) throw new Error('Say why it failed'); g.status='Out of Service'; } }
+  else if(e.action==='TURNIN'){ if(g.owner==='Personal') throw new Error('Personal gear isn’t turned in – use Remove instead'); if(!g.diver) throw new Error('Already in team stock');
+    row.result='from '+g.diver; g.diver=''; if(g.status==='In Use') g.status='In Stock'; }
+  else if(e.action==='GOOS'){ if(!notes) throw new Error('Say what’s wrong with it'); g.status='Out of Service'; }
+  else if(e.action==='GRIS'){ if(g.status!=='Out of Service') throw new Error('It isn’t out of service'); g.status = g.diver? 'In Use' : 'In Stock'; }
+  else if(e.action==='GRETIRE'){ if(!notes) throw new Error('Say why (worn out, lost, diver left the team…)'); g.status='Retired'; }
+  else if(e.action==='GNOTE'){ if(!notes) throw new Error('Type the note'); }
+  else throw new Error('Unknown action');
+  g.updated=now; g.updatedBy=e.name+(e.unit?' – '+e.unit:'');
+  return row; }
+/*</SHARED>*/
 const adminRow = (ts,who,c,notes) => ({ts, action:'ADMIN', id:c.id, cyl:c.label, serial:c.serial, result:'', date:'', by:'', name:who, unit:'Admin', notes});
 const api = {
   getData: () => LIVE? gas('getData') : demo.getData(),
   logEntry: e => LIVE? gas('logEntry', e) : demo.logEntry(e),
   adminLogin: a => LIVE? gas('adminLogin', a) : demo.adminLogin(a),
   saveCyl: (a,x) => LIVE? gas('saveCyl', a, x) : demo.saveCyl(a,x),
-  deleteCyl: (a,id) => LIVE? gas('deleteCyl', a, id) : demo.deleteCyl(a,id)
+  deleteCyl: (a,id) => LIVE? gas('deleteCyl', a, id) : demo.deleteCyl(a,id),
+  gearEntry: e => LIVE? gas('gearEntry', e) : demo.gearEntry(e),
+  deleteGear: (a,id) => LIVE? gas('deleteGear', a, id) : demo.deleteGear(a,id),
+  saveDiver: (a,x) => LIVE? gas('saveDiver', a, x) : demo.saveDiver(a,x)
 };
 
 /* ---------- state ---------- */
-const S = { cyls:[], log:[], admins:[], crew:CREW_SEED, route:'home', sel:null, cf:'All', q:'', lq:'', now:null,
+const S = { cyls:[], gear:[], divers:[], log:[], admins:[], showRetired:false, crew:CREW_SEED, route:'home', sel:null, cf:'All', q:'', lq:'', now:null,
   me:(()=>{ try{ return JSON.parse(sget('sfrdive_me')||'null'); }catch(e){ return null; } })(),
   adm:(()=>{ try{ const s=JSON.parse(sessionStorage.getItem('sfrdive_adm')||'null'); return s? {n:s.n, pin:s.p, ok:true} : {}; }catch(e){ return {}; } })() };
 const $ = s => document.querySelector(s);
@@ -296,23 +365,25 @@ const esc = s => String(s??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','
 function toast(m){ const t=$('#toast'); t.textContent=m; t.style.display='block'; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display='none',2800); }
 function setStatus(cls, txt){ const p=$('#status'); p.className='pill '+cls; p.textContent=txt; }
 const cylById = id => S.cyls.find(c=>c.id===id);
+const gearById = id => S.gear.find(g=>g.id===id);
+function take(d){ S.cyls=d.cyls||[]; S.log=d.log||[]; S.gear=d.gear||[]; S.divers=d.divers||[]; if(d.admins) S.admins=d.admins; if(d.crew&&d.crew.length) S.crew=d.crew; }
 const isAdmin = () => !!(S.adm.ok && S.me && S.adm.n===S.me.name);
 
 /* ---------- load / save ---------- */
 async function load(quiet){
   if(!quiet) setStatus(LIVE?'saving':'demo', 'Loading…');
-  try{ const d=await api.getData(); S.cyls=d.cyls||[]; S.log=d.log||[]; S.admins=d.admins||[]; if(d.crew&&d.crew.length) S.crew=d.crew;
+  try{ const d=await api.getData(); take(d);
     setStatus(LIVE?'live':'demo', LIVE?'Live':SANDBOX?'Sandbox':'Preview'); render(); }
   catch(err){ setStatus('off','Offline'); if(!quiet) toast('Could not load: '+err.message); render(); }
 }
 async function send(e){
   e.name=S.me.name; e.unit=S.me.unit||''; setStatus('saving','Saving…');
-  try{ const d=await api.logEntry(e); S.cyls=d.cyls; S.log=d.log; setStatus(LIVE?'live':'demo', LIVE?'Live':SANDBOX?'Sandbox':'Preview'); return true; }
+  try{ const d=await api.logEntry(e); take(d); setStatus(LIVE?'live':'demo', LIVE?'Live':SANDBOX?'Sandbox':'Preview'); return true; }
   catch(err){ setStatus(LIVE?'live':'demo', LIVE?'Live':SANDBOX?'Sandbox':'Preview'); toast(err.message); return false; }
 }
 
 /* ---------- navigation, drawer, sheet ---------- */
-const MENU = [['Dive Team',[['home','🏠','Overview'],['cyls','🤿','Cylinders'],['due','📅','Due list'],['log','📋','Activity log']]],
+const MENU = [['Dive Team',[['home','🏠','Overview'],['cyls','🤿','Cylinders'],['divers','👤','Divers & issued gear'],['due','📅','Due list'],['log','📋','Activity log']]],
   ['Print',[['print','🖨','Cylinder log (OSHA)'],['labels','🏷','Cylinder QR labels']]],
   ['App',[['share','📱','Share the app (QR code)'],['admin','🔒','Admin']]]];
 let navIdx=0;
@@ -369,17 +440,21 @@ function tank(c){ return `<div class="tank ${/yel/i.test(c.color)?'yel':/bla|blk
 function dueChip(lbl, d){ return `<span class="due ${d.st}">${lbl} ${d.next? nice(d.next) : '—'}</span>`; }
 function cylCard(c){ const s=cylState(c);
   return `<button class="cyl ${s.st}" data-cyl="${esc(c.id)}">${tank(c)}<div class="mid"><div class="row" style="justify-content:space-between;align-items:flex-start"><div class="nm">${esc(c.label)}</div><span class="badge b-${s.st}">${esc(stLabel(c,s))}</span></div>
-    <div class="meta">${esc(c.cap)} · ${esc(c.mfr)} ${esc(c.model)} · S/N ${esc(c.serial||'—')}${c.loc?' · '+esc(c.loc):''}</div>
+    <div class="meta">${esc(c.cap)} · ${esc(c.mfr)} ${esc(c.model)} · S/N ${esc(c.serial||'—')}${c.loc?' · '+esc(c.loc):''}${c.diver?' · 👤 '+esc(c.diver):''}</div>
     <div class="dues">${dueChip('Visual',s.v)}${dueChip('Hydro',s.h)}</div></div></button>`; }
 function bindCyl(){ $$('[data-cyl]').forEach(b=>b.onclick=()=>go('one', b.dataset.cyl)); }
 function counts(){ const n={ok:0,soon:0,over:0,oos:0,unk:0,pend:0}; S.cyls.forEach(c=>n[cylState(c).st]++); return n; }
 function ts(t){ const d=new Date(t); if(isNaN(d)) return esc(t); return d.toLocaleDateString('en-US',{month:'short',day:'numeric'})+'<br>'+d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}); }
 function logLine(l, showCyl){ const bits=[l.result, l.date? 'done '+nice(pm(l.date)) : '', l.by].filter(Boolean).join(' · ');
-  return `<div class="tl"><div class="tlt">${ts(l.ts)}</div><div><b class="a">${ACT_IC[l.action]||''} ${esc(ACT[l.action]||l.action)}</b>${showCyl?` – <a href="#" data-cyl="${esc(l.id)}">${esc(l.cyl)}</a>`:''}${bits?' · '+esc(bits):''}
+  return `<div class="tl"><div class="tlt">${ts(l.ts)}</div><div><b class="a">${ACT_IC[l.action]||''} ${esc(ACT[l.action]||l.action)}</b>${showCyl?` – <a href="#" data-${/^G-\d+$/.test(l.id)?'gear':'cyl'}="${esc(l.id)}">${esc(l.cyl)}</a>`:''}${bits?' · '+esc(bits):''}
     ${l.notes?`<div>${esc(l.notes)}</div>`:''}<div class="muted" style="font-size:12.5px">${esc(l.name)}${l.unit?' – '+esc(l.unit):''}</div></div></div>`; }
 /* every due event (visual + hydro) across cylinders, soonest first */
+/* every due date – cylinder visual/hydro and gear service – soonest first */
 function dueEvents(){ const ev=[]; S.cyls.filter(c=>c.status==='In Service').forEach(c=>{ const s=cylState(c);
-  [['Visual',s.v],['Hydro',s.h]].forEach(([k,d])=>{ if(d.next) ev.push({c, k, d}); }); }); return ev.sort((a,b)=>a.d.days-b.d.days); }
+  [['Visual',s.v,'visual inspection'],['Hydro',s.h,'hydro test']].forEach(([k,d,what])=>{ if(d.next) ev.push({kind:'cyl', id:c.id, label:c.label, sub:'S/N '+c.serial, k, what, d}); }); });
+  S.gear.filter(g=>g.status==='In Use'||g.status==='In Stock').forEach(g=>{ const d=gearDue(g); if(d.next) ev.push({kind:'gear', id:g.id, label:gearLabel(g), sub:g.diver||'Team stock', k:'Service', what:'service', d}); });
+  return ev.sort((a,b)=>a.d.days-b.d.days); }
+const evLink = e => `<a href="#" data-${e.kind}="${esc(e.id)}"><b>${esc(e.label)}</b></a>`;
 
 /* ---------- views ---------- */
 const VIEWS = {}, BIND = {};
@@ -390,14 +465,15 @@ VIEWS.home = () => { const n=counts(), ev=dueEvents().filter(e=>e.d.st!=='ok').s
     <button class="tile ${n.over?'over':''}" data-f="Due"><b>${n.over}</b><span>Overdue</span></button>
     <button class="tile ${n.oos?'oos':''}" data-f="Out"><b>${n.oos}</b><span>Out of service</span></button></div>
   ${n.pend?`<button class="card navcard" data-f="Pend" style="background:#eef0fa"><b>${n.pend} pending cylinder${n.pend>1?'s':''}</b> <span class="muted">– held for future inventory, not on the OSHA forms yet. Tap to review.</span></button>`:''}
-  ${ev.length? `<h2>Needs attention</h2><div class="card soonlist" style="padding:4px 14px">${ev.map(e=>`<div class="tl"><div class="tlt"><span class="badge b-${e.d.st}">${e.d.st==='over'?'Overdue':'Soon'}</span></div><div><a href="#" data-cyl="${esc(e.c.id)}"><b>${esc(e.c.label)}</b></a> – ${e.k} ${e.k==='Hydro'?'test':'inspection'} due ${nice(e.d.next)} <span class="muted">(${daysTxt(e.d.days)})</span></div></div>`).join('')}</div>`
-    : nxt? `<div class="card">✅ Everything is current. Next due: <b>${esc(nxt.c.label)}</b> ${nxt.k.toLowerCase()} – ${nice(nxt.d.next)} <span class="muted">(${daysTxt(nxt.d.days)})</span></div>` : ''}
+  ${ev.length? `<h2>Needs attention</h2><div class="card soonlist" style="padding:4px 14px">${ev.map(e=>`<div class="tl"><div class="tlt"><span class="badge b-${e.d.st}">${e.d.st==='over'?'Overdue':'Soon'}</span></div><div>${evLink(e)}${e.kind==='gear'?' <span class="muted">('+esc(e.sub)+')</span>':''} – ${e.what} due ${nice(e.d.next)} <span class="muted">(${daysTxt(e.d.days)})</span></div></div>`).join('')}</div>`
+    : nxt? `<div class="card">✅ Everything is current. Next due: <b>${esc(nxt.label)}</b> ${nxt.what} – ${nice(nxt.d.next)} <span class="muted">(${daysTxt(nxt.d.days)})</span></div>` : ''}
   <h2>Gear</h2>
   <button class="card navcard" data-nav="cyls"><h3>🤿 Cylinders</h3><p>${S.cyls.length} cylinders – 80 cu ft and 19 cu ft pony. Log fills, visual inspections and hydro tests.</p></button>
-  <button class="card navcard" data-nav="due"><h3>📅 Due list</h3><p>Visual and hydro dates for the next 12 months.</p></button>
+  <button class="card navcard" data-nav="divers"><h3>👤 Divers &amp; issued gear</h3><p>${S.divers.length} divers – pony cylinders, team-issued and personal gear, sizes and serials.</p></button>
+  <button class="card navcard" data-nav="due"><h3>📅 Due list</h3><p>Cylinder visual and hydro dates, and gear service, for the next 12 months.</p></button>
   <button class="card navcard" data-nav="log"><h3>📋 Activity log</h3><p>Every fill, inspection and status change, with who logged it.</p></button>
-  <div class="card" style="background:#f6f8fc"><b>Coming next</b><p class="muted" style="margin:4px 0 0;font-size:13.5px">Issued gear by diver (size &amp; serial), turn-ins, pre-dive and monthly checks, regulator / full-face mask / drysuit service dates, and the dive log.</p></div>`; };
-BIND.home = () => { $$('[data-f]').forEach(b=>b.onclick=()=>{ S.cf=b.dataset.f; go('cyls'); }); $$('[data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav)); bindCyl(); };
+  <div class="card" style="background:#f6f8fc"><b>Coming next</b><p class="muted" style="margin:4px 0 0;font-size:13.5px">Storage spots, pre-dive and monthly checks, and the dive log.</p></div>`; };
+BIND.home = () => { $$('[data-f]').forEach(b=>b.onclick=()=>{ S.cf=b.dataset.f; go('cyls'); }); $$('[data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav)); bindCyl(); bindGear(); };
 
 VIEWS.cyls = () => { const q=S.q.trim().toLowerCase();
   const F={All:()=>true, C80:c=>c.type!=='Pony', Pony:c=>c.type==='Pony', Due:c=>['soon','over'].includes(cylState(c).st), Out:c=>c.status==='Out of Service'||c.status==='Condemned', Pend:c=>c.status==='Pending'};
@@ -421,11 +497,12 @@ VIEWS.one = () => { const c=cylById(S.sel); if(!c) return `<div class="empty">Cy
     <button class="btn" id="aNote">📝 Add note</button>${isAdmin()?`<button class="btn" id="aEdit">🛠 Edit details</button>`:`<button class="btn" id="aQr">🏷 QR label</button>`}</div>
    <h2>Details</h2><div class="card kv"><span>Serial</span><b>${esc(c.serial||'—')}</b><span>Size</span><div>${esc(c.cap)} · ${esc(c.color)}</div><span>Make / model</span><div>${esc(c.mfr)} ${esc(c.model)}</div>
     <span>DOT spec</span><div>${esc(c.spec)}</div><span>Service PSI</span><div>${esc(c.psi)}</div><span>Inspector</span><div>${esc(c.insp||'—')}${c.inspNo?' #'+esc(c.inspNo):''}</div>
-    <span>Location</span><div>${esc(c.loc||'—')}</div>${c.notes?`<span>Notes</span><div>${esc(c.notes)}</div>`:''}<span>Updated</span><div class="muted">${c.updated?new Date(c.updated).toLocaleDateString('en-US'):'—'} ${esc(c.updatedBy||'')}</div></div>
+    ${c.type==='Pony'?`<span>Assigned to</span><div>${c.diver?`<a href="#" data-diver-go="${esc(c.diver)}">${esc(c.diver)}</a>`:'Team pool'}</div>`:''}<span>Location</span><div>${esc(c.loc||'—')}</div>${c.notes?`<span>Notes</span><div>${esc(c.notes)}</div>`:''}<span>Updated</span><div class="muted">${c.updated?new Date(c.updated).toLocaleDateString('en-US'):'—'} ${esc(c.updatedBy||'')}</div></div>
    <h2>History</h2><div class="card" style="padding:4px 14px">${hist.length? hist.map(l=>logLine(l,false)).join('') : '<div class="empty">Nothing logged yet.</div>'}</div>`; };
 BIND.one = () => { const c=cylById(S.sel); if(!c) return;
   $('#aFill').onclick=()=>logSheet(c,'FILL'); $('#aVis').onclick=()=>logSheet(c,'VISUAL'); $('#aHyd').onclick=()=>logSheet(c,'HYDRO'); $('#aNote').onclick=()=>logSheet(c,'NOTE');
   $('#aOos')&&($('#aOos').onclick=()=>logSheet(c,'OOS')); $('#aRis')&&($('#aRis').onclick=()=>logSheet(c,'RIS'));
+  $$('[data-diver-go]').forEach(a=>a.onclick=e=>{ e.preventDefault(); go('diver', a.dataset.diverGo); });
   $('#aEdit')&&($('#aEdit').onclick=()=>editCyl(c)); $('#aQr')&&($('#aQr').onclick=()=>{ S.labelOnly=c.id; go('labels'); }); };
 
 /* month + year pickers (work on every phone and computer) */
@@ -465,18 +542,18 @@ function logSheet(c, action){
 VIEWS.due = () => { const ev=dueEvents(), horizon=today().getTime()+366*864e5; const show=ev.filter(e=>endOf(e.d.next).getTime()<=horizon);
   const oos=S.cyls.filter(c=>c.status!=='In Service'&&c.status!=='Pending'), pend=S.cyls.filter(c=>c.status==='Pending'); const g={};
   show.forEach(e=>{ const k=e.d.st==='over'?'Overdue':nice(e.d.next); (g[k]=g[k]||[]).push(e); });
-  return `<h1>Due list</h1><p class="sub">Visual inspections and hydro tests due in the next 12 months. Due dates run to the end of the month shown.</p>
-   ${Object.keys(g).length? Object.entries(g).map(([k,es])=>`<div class="monthhd" ${k==='Overdue'?'style="color:var(--over)"':''}>${k} · ${es.length}</div><div class="card" style="padding:4px 14px">${es.map(e=>`<div class="tl" style="align-items:center"><div style="flex:1"><a href="#" data-cyl="${esc(e.c.id)}"><b>${esc(e.c.label)}</b></a> <span class="muted">S/N ${esc(e.c.serial)}</span></div><span class="due ${e.d.st}">${e.k}</span></div>`).join('')}</div>`).join('')
+  return `<h1>Due list</h1><p class="sub">Cylinder visual inspections, hydro tests and gear service due in the next 12 months. Due dates run to the end of the month shown.</p>
+   ${Object.keys(g).length? Object.entries(g).map(([k,es])=>`<div class="monthhd" ${k==='Overdue'?'style="color:var(--over)"':''}>${k} · ${es.length}</div><div class="card" style="padding:4px 14px">${es.map(e=>`<div class="tl" style="align-items:center"><div style="flex:1">${evLink(e)} <span class="muted">${esc(e.sub)}</span></div><span class="due ${e.d.st}">${e.k}</span></div>`).join('')}</div>`).join('')
      : '<div class="card">Nothing due in the next 12 months.</div>'}
    ${oos.length?`<div class="monthhd" style="color:var(--oos)">Out of service · ${oos.length}</div><div class="card" style="padding:4px 14px">${oos.map(c=>`<div class="tl"><a href="#" data-cyl="${esc(c.id)}"><b>${esc(c.label)}</b></a>&nbsp;– ${esc(c.status)}</div>`).join('')}</div>`:''}
    ${pend.length?`<div class="monthhd" style="color:#2f3f86">Pending – not in service yet · ${pend.length}</div><div class="card" style="padding:4px 14px">${pend.map(c=>`<div class="tl"><a href="#" data-cyl="${esc(c.id)}"><b>${esc(c.label)}</b></a>&nbsp;– hydro ${esc(c.hydro||'—')}, next ${fm(cylState(c).h.next)||'—'}</div>`).join('')}</div>`:''}`; };
-BIND.due = () => bindCyl();
+BIND.due = () => { bindCyl(); bindGear(); };
 
 VIEWS.log = () => { const q=S.lq.trim().toLowerCase(); const list=S.log.filter(l=>!q||[l.cyl,l.serial,ACT[l.action],l.name,l.notes,l.by].join(' ').toLowerCase().includes(q));
   return `<h1>Activity log</h1><p class="sub">Every fill, inspection, hydro test and status change. The Google Sheet's Log tab is the permanent record.</p>
    <input class="search" id="lq" placeholder="Search cylinder, name, action" value="${esc(S.lq)}" autocomplete="off">
    <div class="card" style="padding:4px 14px">${list.slice(0,300).map(l=>logLine(l,true)).join('')||'<div class="empty">Nothing logged yet.</div>'}</div>`; };
-BIND.log = () => { $('#lq').oninput=e=>{ S.lq=e.target.value; const p=e.target.selectionStart; render(); const i=$('#lq'); i.focus(); try{ i.setSelectionRange(p,p); }catch(x){} }; bindCyl(); };
+BIND.log = () => { $('#lq').oninput=e=>{ S.lq=e.target.value; const p=e.target.selectionStart; render(); const i=$('#lq'); i.focus(); try{ i.setSelectionRange(p,p); }catch(x){} }; bindCyl(); bindGear(); };
 
 /* printable cylinder log – same layout as the SFR OSHA cylinder logs, with next-due dates */
 VIEWS.print = () => { const act=S.cyls.filter(c=>c.status!=='Pending'); const groups=[['80 CU FT SCUBA CYLINDER',act.filter(c=>c.type!=='Pony')],['19 CU FT PONY CYLINDER',act.filter(c=>c.type==='Pony')]].filter(g=>g[1].length);
@@ -503,15 +580,15 @@ VIEWS.share = () => { const u=SANDBOX? SANDBOX_URL : LIVE_URL;
    <ol style="text-align:left;line-height:1.6;margin:10px 0 0 18px;padding:0"><li>Open the link in Safari (iPhone) or Chrome (Android).</li><li>Share ▸ <b>Add to Home Screen</b>.</li><li>Tap your name the first time.</li></ol></div>
    ${SANDBOX?'':`<p class="muted" style="font-size:13px">Practice copy (never touches real records): ${esc(SANDBOX_URL)}</p>`}`; };
 
-VIEWS.admin = () => { if(!isAdmin()) return `<h1>Admin</h1><p class="sub">Add, edit or remove cylinders. Admins and PINs are set in the Google Sheet's Admins tab.</p>
+VIEWS.admin = () => { if(!isAdmin()) return `<h1>Admin</h1><p class="sub">Add, edit or remove cylinders and manage the Dive Team roster. Admins and PINs are set in the Google Sheet's Admins tab.</p>
    <div class="card"><label class="f">Admin name</label><div><b>${esc(S.me.name)}</b></div><label class="f">PIN</label><input class="in" id="admPin" type="password" inputmode="numeric" autocomplete="off"><div style="height:12px"></div><button class="btn dark block" id="admGo">Unlock</button>
    ${!LIVE?'<p class="muted" style="font-size:12.5px">Practice copy: sign in as Chris Savage, PIN 0000.</p>':''}</div>`;
-  return `<h1>Admin</h1><p class="sub">Tap a cylinder to edit it. Changes are logged as “Admin change”.</p><button class="btn primary block" id="admAdd">＋ Add a cylinder</button><div style="height:10px"></div>
+  return `<h1>Admin</h1><p class="sub">Tap a cylinder to edit it. Changes are logged as “Admin change”.</p><button class="btn primary block" id="admAdd">＋ Add a cylinder</button><div style="height:8px"></div><button class="btn dark block" id="admDiv">👤 Dive Team roster (${S.divers.length})</button><div style="height:10px"></div>
    ${S.cyls.map(c=>`<button class="card navcard" data-ed="${esc(c.id)}" style="padding:10px 14px"><b>${esc(c.label)}</b> <span class="muted">· ${esc(c.id)} · S/N ${esc(c.serial)}</span></button>`).join('')}
    <button class="btn block" id="admLock" style="margin-top:10px">Lock admin</button>`; };
 BIND.admin = () => { if(!isAdmin()){ $('#admGo').onclick=async()=>{ const a={name:S.me.name, pin:$('#admPin').value.trim()};
     try{ await api.adminLogin(a); S.adm={n:a.name, pin:a.pin, ok:true}; try{ sessionStorage.setItem('sfrdive_adm', JSON.stringify({n:a.name,p:a.pin})); }catch(e){} toast('Admin unlocked'); render(); }catch(err){ toast(err.message); } }; return; }
-  $('#admAdd').onclick=()=>editCyl(null); $$('[data-ed]').forEach(b=>b.onclick=()=>editCyl(cylById(b.dataset.ed)));
+  $('#admAdd').onclick=()=>editCyl(null); $('#admDiv').onclick=diverAdmin; $$('[data-ed]').forEach(b=>b.onclick=()=>editCyl(cylById(b.dataset.ed)));
   $('#admLock').onclick=()=>{ S.adm={}; try{ sessionStorage.removeItem('sfrdive_adm'); }catch(e){} render(); }; };
 function editCyl(c){ const n=!c, x=c||{type:'Primary',color:'Yellow',cap:'80 cu ft',mfr:'Catalina',model:'S80',spec:'DOT-3AL 3000',psi:3000,status:'In Service'};
   const fld=(f,ph,extra)=>`<label class="f">${CYL_NAMES[f]}</label><input class="in" data-k="${f}" value="${esc(x[f]??'')}" placeholder="${esc(ph||'')}" ${extra||''}>`;
@@ -521,10 +598,148 @@ function editCyl(c){ const n=!c, x=c||{type:'Primary',color:'Yellow',cap:'80 cu 
     <label class="f">Status</label><select class="in" data-k="status">${STATUSES.map(t=>`<option ${x.status===t?'selected':''}>${t}</option>`).join('')}</select>${fld('loc','e.g. Dive trailer, Rack A')}${fld('notes')}
     <div style="height:14px"></div><button class="btn primary block" id="eSave">Save</button>${n?'':'<button class="btn danger block" id="eDel" style="margin-top:8px">Remove from list</button>'}`, ()=>{
     $('#eSave').onclick=async()=>{ const o={origId:n?'':c.id}; $$('[data-k]').forEach(i=>o[i.dataset.k]=i.value);
-      try{ const d=await api.saveCyl({name:S.adm.n,pin:S.adm.pin}, o); S.cyls=d.cyls; S.log=d.log; closeSheet(); toast('Saved'); render(); }catch(err){ toast(err.message); } };
+      try{ const d=await api.saveCyl({name:S.adm.n,pin:S.adm.pin}, o); take(d); closeSheet(); toast('Saved'); render(); }catch(err){ toast(err.message); } };
     $('#eDel')&&($('#eDel').onclick=async()=>{ if(!$('#eDel').dataset.sure){ $('#eDel').dataset.sure='1'; $('#eDel').textContent='Tap again to remove '+c.label; return; }
-      try{ const d=await api.deleteCyl({name:S.adm.n,pin:S.adm.pin}, c.id); S.cyls=d.cyls; S.log=d.log; closeSheet(); toast('Removed'); go('cyls'); }catch(err){ toast(err.message); } });
+      try{ const d=await api.deleteCyl({name:S.adm.n,pin:S.adm.pin}, c.id); take(d); closeSheet(); toast('Removed'); go('cyls'); }catch(err){ toast(err.message); } });
   }); }
+
+/* ---------- divers & issued gear ---------- */
+async function sendGear(e){
+  e.name=S.me.name; e.unit=S.me.unit||''; setStatus('saving','Saving…');
+  try{ take(await api.gearEntry(e)); setStatus(LIVE?'live':'demo', LIVE?'Live':SANDBOX?'Sandbox':'Preview'); return true; }
+  catch(err){ setStatus(LIVE?'live':'demo', LIVE?'Live':SANDBOX?'Sandbox':'Preview'); toast(err.message); return false; }
+}
+const STOCK = '__stock';
+const ponies = () => S.cyls.filter(c=>c.type==='Pony' && c.status!=='Pending');
+const ponyOf = n => ponies().filter(c=>c.diver===n);
+const gearOf = n => S.gear.filter(g=>(n===STOCK? !g.diver : g.diver===n));
+const liveGear = list => list.filter(g=>g.status!=='Retired');
+const catDefault = cat => (GEAR_CATS.find(c=>c[0]===cat)||[0,0])[1];
+function gearWorst(list){ let w='ok'; list.forEach(g=>{ const s=g.status==='Out of Service'?'oos':gearDue(g).st; if(s==='over') w='over'; else if(s==='soon'&&w!=='over') w='soon'; else if(s==='oos'&&w==='ok') w='oos'; }); return w; }
+function gearRow(g){ const d=gearDue(g), oos=g.status==='Out of Service', ret=g.status==='Retired';
+  return `<button class="gitem ${ret?'ret':''}" data-gear="${esc(g.id)}"><div class="mid"><b>${esc(g.item)}</b>${g.size?` <span class="sz">${esc(g.size)}</span>`:''}
+    <div class="meta">${esc([[g.make,g.model].filter(Boolean).join(' '), g.serial?'S/N '+g.serial:''].filter(Boolean).join(' · '))}</div></div>
+    <div class="rt"><span class="own ${g.owner==='Personal'?'per':'team'}">${g.owner==='Personal'?'Personal':'Team'}</span>
+    ${ret?'<span class="badge b-unk">Removed</span>': oos?'<span class="badge b-oos">Out of service</span>': d.next?`<span class="due ${d.st}">Svc ${nice(d.next)}</span>`: g.every?'<span class="due">Svc date?</span>':''}</div></button>`; }
+function bindGear(){ $$('[data-gear]').forEach(b=>b.onclick=e=>{ e.preventDefault(); gearSheet(gearById(b.dataset.gear)); }); }
+
+VIEWS.divers = () => { const stock=liveGear(gearOf(STOCK)), free=ponies().filter(c=>!c.diver);
+  return `<h1>Divers &amp; issued gear</h1><p class="sub">Each diver's pony cylinder and gear – team-issued and personal. The 80s are a shared pool, not assigned.</p>
+   ${S.divers.map(n=>{ const g=liveGear(gearOf(n)), p=ponyOf(n), w=gearWorst(g), t=g.filter(x=>x.owner==='Team').length;
+     return `<button class="cyl ${w==='ok'?'':w}" data-diver="${esc(n)}"><div class="mid"><div class="row" style="justify-content:space-between"><div class="nm">${esc(n)}</div>${w!=='ok'?`<span class="badge b-${w}">${w==='over'?'Service overdue':w==='soon'?'Service due soon':'Item out of service'}</span>`:''}</div>
+       <div class="meta">${g.length} item${g.length===1?'':'s'} · ${t} team · ${g.length-t} personal</div>
+       <div class="dues">${p.length? p.map(c=>`<span class="due">🫧 ${esc(c.label)}</span>`).join('') : '<span class="due soon">No pony assigned</span>'}</div></div></button>`; }).join('')}
+   <button class="cyl" data-diver="${STOCK}" style="border-left-color:#8c9bd6"><div class="mid"><div class="nm">Team stock</div><div class="meta">${stock.length} team item${stock.length===1?'':'s'} not issued to anyone${free.length?' · unassigned ponies: '+free.map(c=>esc(c.label)).join(', '):''}</div></div></button>`; };
+BIND.divers = () => { $$('[data-diver]').forEach(b=>b.onclick=()=>go('diver', b.dataset.diver)); };
+
+VIEWS.diver = () => { const n=S.sel, stock=n===STOCK; if(!stock && S.divers.indexOf(n)<0) return '<div class="empty">Diver not found.</div>';
+  const all=gearOf(n), list=S.showRetired? all : liveGear(all), nRet=all.length-liveGear(all).length, groups={};
+  list.forEach(g=>{ (groups[g.cat]=groups[g.cat]||[]).push(g); });
+  const order=GEAR_CATS.map(c=>c[0]); const cats=Object.keys(groups).sort((a,b)=>(order.indexOf(a)+1||99)-(order.indexOf(b)+1||99));
+  const p=stock? [] : ponyOf(n);
+  return `<h1>${stock?'Team stock':esc(n)}</h1><p class="sub">${stock?'Team gear not issued to anyone. Issue an item by editing it and picking a diver.':'Team-issued and personal gear. Tap an item to log service, turn it in, or edit it.'}</p>
+   ${stock?'':`<div class="card row" style="justify-content:space-between"><div><div class="muted" style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.5px">Pony cylinder</div>
+     ${p.length? p.map(c=>{ const s=cylState(c); return `<a href="#" data-cyl="${esc(c.id)}"><b style="font-size:17px">${esc(c.label)}</b></a> <span class="badge b-${s.st}">${esc(stLabel(c,s))}</span>`; }).join(' ') : '<b>None assigned</b>'}</div>
+     <button class="btn" id="dPony">${p.length?'Change':'Assign'}</button></div>`}
+   <div class="btns noprint"><button class="btn primary" id="dAdd">＋ Add gear</button>${stock?'':'<button class="btn dark" id="dPrint">🖨 Issue sheet</button>'}</div>
+   ${cats.length? cats.map(c=>`<h2>${esc(c)}</h2>${groups[c].map(gearRow).join('')}`).join('') : '<div class="card empty">No gear logged yet. Tap “Add gear”.</div>'}
+   ${nRet?`<button class="btn block" id="dRet" style="margin-top:12px">${S.showRetired?'Hide':'Show'} ${nRet} removed item${nRet===1?'':'s'}</button>`:''}`; };
+BIND.diver = () => { const n=S.sel; bindCyl(); bindGear();
+  $('#dAdd').onclick=()=>gearForm(null, n===STOCK?'':n); $('#dPrint')&&($('#dPrint').onclick=()=>go('issue', n));
+  $('#dPony')&&($('#dPony').onclick=()=>ponyPicker(n)); $('#dRet')&&($('#dRet').onclick=()=>{ S.showRetired=!S.showRetired; render(); }); };
+
+function ponyPicker(n){
+  if(!S.me){ signIn(()=>ponyPicker(n)); return; }
+  const cur=ponyOf(n);
+  openSheet(`<h3>Pony for ${esc(n)}</h3><p class="sub">Pick the pony cylinder this diver carries. A pony that belongs to someone else moves to ${esc(n.split(' ')[0])}.</p>
+    ${ponies().map(c=>{ const s=cylState(c); return `<button class="crewbtn" data-pp="${esc(c.id)}"><span>${cur.some(x=>x.id===c.id)?'✓ ':''}<b>${esc(c.label)}</b> <span class="badge b-${s.st}">${esc(stLabel(c,s))}</span></span><span class="pos">${c.diver? esc(c.diver) : 'Unassigned'}</span></button>`; }).join('')}
+    ${cur.length?`<button class="btn block" id="ppNone" style="margin-top:10px">No pony – return ${esc(cur.map(c=>c.label).join(', '))} to the pool</button>`:''}`, ()=>{
+    const run=async(list)=>{ for(const [id,diver] of list){ if(!await send({action:'ASSIGN', id, diver})) return; } closeSheet(); toast('Pony updated'); render(); };
+    $$('[data-pp]').forEach(b=>b.onclick=()=>{ const id=b.dataset.pp; if(cur.length===1&&cur[0].id===id){ closeSheet(); return; }
+      run([[id,n], ...cur.filter(c=>c.id!==id).map(c=>[c.id,''])]); });
+    $('#ppNone')&&($('#ppNone').onclick=()=>run(cur.map(c=>[c.id,'']))); });
+}
+
+function gearSheet(g){ if(!g) return; const d=gearDue(g), hist=S.log.filter(l=>l.id===g.id), ret=g.status==='Retired';
+  openSheet(`<h3>${esc(g.item)}${g.size?' – '+esc(g.size):''}</h3><p class="sub">${esc(g.cat)} · <span class="own ${g.owner==='Personal'?'per':'team'}">${g.owner==='Personal'?'Personal gear':'Team gear'}</span> · ${esc(g.diver||'Team stock')} · ${esc(g.status)}</p>
+    ${g.every?`<div class="duebox" style="grid-template-columns:1fr"><div class="${g.status==='Out of Service'?'none':d.st}"><small>Service due (every ${esc(g.every)} months)</small><b>${d.next?nice(d.next):'—'}</b><em>${d.next?daysTxt(d.days):'No service date on file'}</em><div class="muted" style="font-size:12px;margin-top:3px">Last: ${g.lastSvc?nice(pm(g.lastSvc)):'—'}</div></div></div>`:''}
+    ${ret?'<div class="warn soon">Removed from the list. Kept here for the record.</div>':`<div class="btns"><button class="btn dark" id="gSvc">🔧 Log service</button><button class="btn" id="gEdit">✏️ Edit / reassign</button>
+      ${g.owner==='Team'&&g.diver?'<button class="btn" id="gTurn">↩️ Turn in</button>':''}
+      ${g.status==='Out of Service'?'<button class="btn ok" id="gRis">✅ Back in service</button>':'<button class="btn" id="gOos">⛔ Out of service</button>'}
+      <button class="btn" id="gNote">📝 Note</button><button class="btn" id="gRet">🗑 Remove</button></div>`}
+    <div class="card kv" style="margin-top:12px"><span>Make / model</span><div>${esc([g.make,g.model].filter(Boolean).join(' ')||'—')}</div><span>Size</span><div>${esc(g.size||'—')}</div><span>Serial</span><b>${esc(g.serial||'—')}</b>
+      <span>Issued</span><div>${g.issued?nice(pm(g.issued)):'—'}</div>${g.notes?`<span>Notes</span><div>${esc(g.notes)}</div>`:''}<span>Record</span><div class="muted">${esc(g.id)} · ${g.updated?new Date(g.updated).toLocaleDateString('en-US'):''} ${esc(g.updatedBy||'')}</div></div>
+    <h2>History</h2><div class="card" style="padding:4px 14px">${hist.length? hist.map(l=>logLine(l,false)).join('') : '<div class="empty">Nothing logged yet.</div>'}</div>
+    ${isAdmin()?'<button class="btn danger block" id="gDel" style="margin-top:10px">Delete this record (admin – for mistakes)</button>':''}`, ()=>{
+    const act=(a)=>gearAction(g,a);
+    $('#gSvc')&&($('#gSvc').onclick=()=>act('GSVC')); $('#gEdit')&&($('#gEdit').onclick=()=>gearForm(g)); $('#gTurn')&&($('#gTurn').onclick=()=>act('TURNIN'));
+    $('#gOos')&&($('#gOos').onclick=()=>act('GOOS')); $('#gRis')&&($('#gRis').onclick=()=>act('GRIS')); $('#gNote')&&($('#gNote').onclick=()=>act('GNOTE')); $('#gRet')&&($('#gRet').onclick=()=>act('GRETIRE'));
+    $('#gDel')&&($('#gDel').onclick=async()=>{ const b=$('#gDel'); if(!b.dataset.sure){ b.dataset.sure='1'; b.textContent='Tap again to delete for good'; return; }
+      try{ take(await api.deleteGear({name:S.adm.n,pin:S.adm.pin}, g.id)); closeSheet(); toast('Deleted'); render(); }catch(err){ toast(err.message); } });
+    bindCyl(); });
+}
+function gearAction(g, action){
+  if(!S.me){ signIn(()=>gearAction(g,action)); return; }
+  const st={result:'Pass'};
+  const body={
+    GSVC:`<p class="sub">Service or inspection done on this item.</p><label class="f">Month done</label>${monthPick('gD')}<label class="f">Done by – optional</label><input class="in" id="gBy" placeholder="Shop or technician">
+      <label class="f">Result</label><div class="seg"><button class="chip pass on" data-res="Pass">✓ Pass</button><button class="chip fail" data-res="Fail">✗ Fail</button></div><label class="f">Notes <span id="gReq"></span></label><textarea class="in" id="gNotes"></textarea>`,
+    TURNIN:`<p class="sub">${esc(g.diver)} turns this in. It goes back to team stock.</p><label class="f">Condition / notes – optional</label><textarea class="in" id="gNotes" placeholder="e.g. good condition, washed"></textarea>`,
+    GOOS:`<label class="f">What's wrong?</label><textarea class="in" id="gNotes" placeholder="e.g. torn neck seal"></textarea>`,
+    GRIS:`<label class="f">Notes – optional</label><textarea class="in" id="gNotes" placeholder="e.g. seal replaced"></textarea>`,
+    GNOTE:`<label class="f">Note</label><textarea class="in" id="gNotes"></textarea>`,
+    GRETIRE:`<p class="sub">Takes it off the active list (worn out, lost, diver left and kept personal gear…). The record stays in the history.</p><label class="f">Why?</label><textarea class="in" id="gNotes"></textarea>`
+  }[action];
+  openSheet(`<h3>${ACT_IC[action]} ${ACT[action]}</h3><p class="sub" style="margin-top:-4px"><b>${esc(gearLabel(g))}</b> · ${esc(g.diver||'Team stock')}</p>${body}<div style="height:14px"></div><button class="btn primary block" id="gGo">Save</button>`, ()=>{
+    $$('[data-res]').forEach(b=>b.onclick=()=>{ st.result=b.dataset.res; $$('[data-res]').forEach(x=>x.classList.toggle('on',x===b)); $('#gReq').textContent=st.result==='Fail'?'(required)':''; });
+    $('#gGo').onclick=async()=>{ const e={action, id:g.id, notes:$('#gNotes').value}; if(action==='GSVC'){ e.date=monthVal('gD'); e.by=$('#gBy').value; e.result=st.result; }
+      const b=$('#gGo'); b.disabled=true; b.textContent='Saving…';
+      if(await sendGear(e)){ closeSheet(); toast(ACT[action]+' saved'); render(); } else { b.disabled=false; b.textContent='Save'; } }; });
+}
+function gearForm(g, diver){
+  if(!S.me){ signIn(()=>gearForm(g,diver)); return; }
+  const n=!g, x=g||{diver:diver||'', owner:'Team', cat:'', issued:fm(thisMonth())}, st={owner:x.owner};
+  const fld=(f,ph,extra)=>`<label class="f">${GEAR_NAMES[f]}</label><input class="in" data-g="${f}" value="${esc(x[f]??'')}" placeholder="${esc(ph||'')}" ${extra||''}>`;
+  openSheet(`<h3>${n?'Add gear':'Edit '+esc(g.item)}</h3>
+    <label class="f">Owner</label><div class="seg"><button class="chip ${st.owner==='Team'?'on':''}" data-own="Team">Team issued</button><button class="chip ${st.owner==='Personal'?'on':''}" data-own="Personal">Personal</button></div>
+    <label class="f">Diver</label><select class="in" data-g="diver"><option value="">Team stock (not issued)</option>${S.divers.map(d=>`<option ${x.diver===d?'selected':''}>${esc(d)}</option>`).join('')}</select>
+    <label class="f">Category</label><select class="in" data-g="cat"><option value="">Pick one…</option>${GEAR_CATS.map(c=>`<option ${x.cat===c[0]?'selected':''}>${c[0]}</option>`).join('')}</select>
+    ${fld('item','e.g. Interspiro AGA mask')}<div class="row"><div style="flex:1">${fld('make')}</div><div style="flex:1">${fld('model')}</div></div>
+    <div class="row"><div style="flex:1">${fld('size','e.g. L, 10, XL-T')}</div><div style="flex:1.4">${fld('serial')}</div></div>
+    <div class="row"><div style="flex:1">${fld('issued','MM/YYYY')}</div><div style="flex:1">${fld('lastSvc','MM/YYYY')}</div></div>
+    ${fld('every','blank = no service schedule','inputmode="numeric"')}${fld('notes')}
+    <div style="height:14px"></div><button class="btn primary block" id="gfSave">Save</button>`, ()=>{
+    $$('[data-own]').forEach(b=>b.onclick=()=>{ st.owner=b.dataset.own; $$('[data-own]').forEach(y=>y.classList.toggle('on',y===b)); });
+    const cat=$('[data-g="cat"]'), ev=$('[data-g="every"]');
+    cat.onchange=()=>{ if(n || !ev.value){ const d=catDefault(cat.value); ev.value=d||''; } };
+    $('#gfSave').onclick=async()=>{ const o={owner:st.owner}; $$('[data-g]').forEach(i=>o[i.dataset.g]=i.value);
+      const e=n? {action:'GADD', gear:o} : {action:'GEDIT', id:g.id, gear:o};
+      const b=$('#gfSave'); b.disabled=true; b.textContent='Saving…';
+      if(await sendGear(e)){ closeSheet(); toast(n?'Gear added':'Saved'); render(); } else { b.disabled=false; b.textContent='Save'; } }; });
+}
+
+/* printable issue sheet: the diver signs for team gear */
+VIEWS.issue = () => { const n=S.sel; const list=liveGear(gearOf(n)), team=list.filter(g=>g.owner==='Team'), per=list.filter(g=>g.owner==='Personal'), p=ponyOf(n);
+  const tbl=gs=>`<div class="tblwrap"><table class="osha"><tr><th>Category</th><th>Item</th><th>Make / model</th><th>Size</th><th>Serial</th><th>Issued</th><th>Next service</th><th>Status</th></tr>
+    ${gs.map(g=>{ const d=gearDue(g); return `<tr><td>${esc(g.cat)}</td><td><b>${esc(g.item)}</b></td><td>${esc([g.make,g.model].filter(Boolean).join(' '))}</td><td>${esc(g.size)}</td><td>${esc(g.serial)}</td><td>${esc(g.issued)}</td><td class="${['over','soon'].includes(d.st)?d.st:''}">${d.next?fm(d.next):''}</td><td>${esc(g.status)}</td></tr>`; }).join('')||'<tr><td colspan="8">None</td></tr>'}</table></div>`;
+  return `<div class="noprint"><h1>Issue sheet</h1><p class="sub">${esc(n)}'s gear on one page, with a signature line for team-issued gear. Print or save as PDF.</p><button class="btn primary block" id="isGo">🖨 Print / save as PDF</button></div>
+   <div class="card"><div class="osha-h"><img src="${PATCH}" alt=""><div><b>Summerville Fire &amp; Rescue – Dive Team</b><b style="font-size:16px">ISSUED EQUIPMENT RECORD – ${esc(n.toUpperCase())}</b><div class="muted" style="font-size:12px">Printed ${today().toLocaleDateString('en-US')}</div></div></div>
+   <p style="margin:6px 0"><b>Pony cylinder:</b> ${p.length? p.map(c=>esc(c.label)+' (S/N '+esc(c.serial)+')').join(', ') : 'None assigned'}</p>
+   <h2 style="margin-top:12px">Team-issued equipment</h2>${tbl(team)}
+   <h2>Personal equipment used on the team</h2>${tbl(per)}
+   <p style="font-size:12.5px;margin-top:14px">I acknowledge receipt of the team-issued equipment listed above. I will keep it clean and serviceable, report damage or problems right away, and return it when asked or when I leave the Dive Team.</p>
+   <div class="signline"><div>Diver signature</div><div style="flex:.5">Date</div></div><div class="signline"><div>Issued by</div><div style="flex:.5">Date</div></div></div>`; };
+BIND.issue = () => { $('#isGo').onclick=()=>window.print(); };
+
+/* admin: team roster */
+function diverAdmin(){
+  openSheet(`<h3>Dive Team roster</h3><p class="sub">Divers who get an issued-gear page.</p>
+    ${S.divers.map(d=>`<div class="tl" style="align-items:center"><div style="flex:1"><b>${esc(d)}</b></div><button class="btn" data-rm="${esc(d)}" style="padding:8px 12px">Remove</button></div>`).join('')}
+    <label class="f">Add a diver</label><div class="row"><input class="in" id="dvName" placeholder="First and last name" list="dvList"><button class="btn dark" id="dvAdd">Add</button></div>
+    <datalist id="dvList">${S.crew.map(c=>`<option>${esc(c.name)}</option>`).join('')}</datalist>`, ()=>{
+    const save=async x=>{ try{ take(await api.saveDiver({name:S.adm.n,pin:S.adm.pin}, x)); toast('Roster saved'); diverAdmin(); render(); }catch(err){ toast(err.message); } };
+    $('#dvAdd').onclick=()=>save({name:$('#dvName').value}); $$('[data-rm]').forEach(b=>b.onclick=()=>{ if(!b.dataset.sure){ b.dataset.sure='1'; b.textContent='Sure?'; return; } save({name:b.dataset.rm, remove:true}); }); });
+}
 
 function render(){
   const v=$('#view'), r=S.route;

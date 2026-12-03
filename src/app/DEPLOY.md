@@ -19,7 +19,7 @@ Until step 6 is done, the live link runs in **Preview** mode with practice data.
 ## 3. Run setup
 1. In the toolbar's function list pick **setup**, then **Run**.
 2. Approve the permission prompt: **Review permissions ▸** your account **▸ Advanced ▸ Go to … (unsafe) ▸ Allow**. It's your own script.
-3. The Sheet now has four tabs: **Cylinders**, **Log**, **Crew** and **Admins**.
+3. The Sheet now has six tabs: **Cylinders**, **Log**, **Gear**, **Divers**, **Crew** and **Admins**. The Divers tab already lists the 7 team members.
 
 ## 4. Load the 12 cylinders
 The real cylinder list (with serial numbers) is in **Dive_Cylinders_Import.csv**, which Claude sent you. It is not in this repo, because the repo is public.
@@ -27,6 +27,9 @@ The real cylinder list (with serial numbers) is in **Dive_Cylinders_Import.csv**
 2. **File ▸ Import ▸ Upload** ▸ pick `Dive_Cylinders_Import.csv`.
 3. Import location: **Replace data at selected cell**. Uncheck **Convert text to numbers, dates, and formulas** if you see that box. Click **Import data**.
 4. Check: 15 rows (12 active + 3 Pending), and the **Next Hydro** / **Next Visual** columns at the far right fill in on their own.
+
+## 4b. Pony assignments and issued gear
+Pony cylinders start unassigned. In the app, open **Divers & issued gear**, tap each diver, then **Assign** under Pony cylinder. Add each diver's gear with **Add gear** – mark it **Team issued** or **Personal**. (You can also type rows straight into the Gear tab; leave the ID column for the app to fill, or use G-0001, G-0002 …)
 
 ## 5. Set your admin PIN
 On the **Admins** tab, type a PIN in column B next to your name. Add more admins as new rows (name exactly as it shows in the app). Admins can add, edit and remove cylinders in the app.
@@ -46,5 +49,6 @@ Paste the new `Code.gs`, then **Deploy ▸ Manage deployments ▸** pencil **▸
 - The **Log** tab is the permanent record: date, what was done, cylinder, serial and who did it (29 CFR 1910.430(a)(2)).
 - Dates are kept as **MM/YYYY**, the same as the tags on the cylinders. Hydro is due 5 years after the last test, and the visual 12 months after the last inspection, both at the end of that month.
 - You can fix a record right in the Cylinders tab. Keep the **ID** column as is; the app links to cylinders (and the QR labels point to them) by ID.
+- The **Divers** tab is the Dive Team roster (who gets an issued-gear page). Admins can add or remove divers in the app. The **Gear** tab has one row per item; **Next Service** fills in on its own from Last Service + Service Every.
 - The **Crew** tab is the sign-in list (the department roster from the USAR 301 app). Edit it in the Sheet; phones pick it up on the next refresh.
 - Anyone with the link can view and log. Share it with the team; don't post it publicly.

@@ -11,22 +11,29 @@ const CYL = 'Cylinders';
 const LOG = 'Log';
 const CREW = 'Crew';
 const ADMINS = 'Admins';
+const GEAR = 'Gear';
+const DIVERS = 'Divers';
+const GEAR_HEADERS = ['ID', 'Diver', 'Category', 'Item', 'Make', 'Model', 'Size', 'Serial', 'Owner', 'Issued', 'Last Service', 'Service Every (months)', 'Status', 'Notes', 'Last Updated', 'Updated By'];
+const GCOL = GEAR_HEADERS.length; // 16; column Q is a formula column (Next Service)
+const DIVER_HEADERS = ['Name', 'Notes'];
+const SEED_DIVERS = ['Chad Lobo', 'Chris Savage', 'David Hanley', 'Ethan Woods', 'James Maloney', 'Kevin Pool', 'Ryan Howlett'];
 const CYL_HEADERS = ['ID', 'Name', 'Type', 'Color', 'Capacity', 'Mfr', 'Model', 'DOT Spec', 'Service PSI', 'Serial',
-  'Last Hydro', 'Last Visual', 'Visual Inspector', 'Inspector #', 'Status', 'Location / Assigned', 'Notes', 'Last Updated', 'Updated By'];
-const NCOL = CYL_HEADERS.length; // 19; columns T and U are formula columns (Next Hydro, Next Visual)
-const LOG_HEADERS = ['Timestamp', 'Action', 'Cylinder ID', 'Cylinder', 'Serial', 'Result', 'Date Done', 'Done By / Inspector', 'Name', 'Unit', 'Notes'];
+  'Last Hydro', 'Last Visual', 'Visual Inspector', 'Inspector #', 'Status', 'Location', 'Notes', 'Assigned To', 'Last Updated', 'Updated By'];
+const NCOL = CYL_HEADERS.length; // 20; columns U and V are formula columns (Next Hydro, Next Visual)
+const LOG_HEADERS = ['Timestamp', 'Action', 'Item ID', 'Item', 'Serial', 'Result', 'Date Done', 'Done By / Inspector', 'Name', 'Unit', 'Notes'];
 const CREW_HEADERS = ['Shift', 'Unit', 'Position', 'Name'];
 const ADMIN_HEADERS = ['Name', 'PIN'];
 const SEED_ADMINS = ['Chris Savage'];
-const API_VERSION = 1;
+const API_VERSION = 2;
 
 /* ---------- rules shared with the page (copied in by build.py) ---------- */
 const HYDRO_MONTHS = 60;   // DOT-3AL: hydrostatic requalification every 5 years
 const VISUAL_MONTHS = 12;  // visual inspection every 12 months (dive-industry / team practice)
 const SOON_DAYS = 60;      // "due soon" window
 const STATUSES = ['In Service', 'Out of Service', 'Condemned', 'Pending'];  // Pending = held for future inventory, not on the OSHA forms yet
-const ACT = {FILL:'Filled', VISUAL:'Visual inspection', HYDRO:'Hydro test', OOS:'Out of service', RIS:'Back in service', NOTE:'Note', ADMIN:'Admin change'};
-const ACT_IC = {FILL:'🫧', VISUAL:'🔍', HYDRO:'💧', OOS:'⛔', RIS:'✅', NOTE:'📝', ADMIN:'🛠'};
+const ACT = {FILL:'Filled', VISUAL:'Visual inspection', HYDRO:'Hydro test', OOS:'Out of service', RIS:'Back in service', NOTE:'Note', ADMIN:'Admin change', ASSIGN:'Assigned',
+  GADD:'Gear added', GISSUE:'Gear issued', GEDIT:'Gear edited', GSVC:'Service / inspection', TURNIN:'Turned in', GOOS:'Gear out of service', GRIS:'Gear back in service', GRETIRE:'Gear removed', GNOTE:'Gear note'};
+const ACT_IC = {FILL:'🫧', VISUAL:'🔍', HYDRO:'💧', OOS:'⛔', RIS:'✅', NOTE:'📝', ADMIN:'🛠', ASSIGN:'👤', GADD:'➕', GISSUE:'🎽', GEDIT:'✏️', GSVC:'🔧', TURNIN:'↩️', GOOS:'⛔', GRIS:'✅', GRETIRE:'🗑', GNOTE:'📝'};
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
 /* ---------- month math: dates are kept as "MM/YYYY" like the tags on the cylinders ---------- */
@@ -65,13 +72,15 @@ function applyEntry(c, e, now){
   else if(e.action==='OOS'){ if(!notes) throw new Error('Say why it is coming out of service'); if(c.status==='Condemned') throw new Error('Already condemned'); c.status='Out of Service'; }
   else if(e.action==='RIS'){ if(c.status==='Condemned') throw new Error('A condemned cylinder can’t go back in service'); if(due(c.hydro,HYDRO_MONTHS).st==='over') throw new Error('Hydro test is out of date – it needs a passing hydro test first'); c.status='In Service'; }
   else if(e.action==='NOTE'){ if(!notes) throw new Error('Type the note'); }
+  else if(e.action==='ASSIGN'){ const to=String(e.diver||'').trim(), was=String(c.diver||''); if(to===was) throw new Error('No change');
+    row.result=to? 'to '+to : 'to team pool'; row.notes=[was?'was '+was:'', notes].filter(Boolean).join(' – '); c.diver=to; }
   else throw new Error('Unknown action');
   c.updated=now; c.updatedBy=e.name+(e.unit?' – '+e.unit:'');
   return row;
 }
 
-const CYL_FIELDS = ['id','label','type','color','cap','mfr','model','spec','psi','serial','hydro','visual','insp','inspNo','status','loc','notes'];
-const CYL_NAMES = {id:'ID',label:'Name',type:'Type',color:'Color',cap:'Capacity',mfr:'Mfr',model:'Model',spec:'DOT spec',psi:'Service PSI',serial:'Serial',hydro:'Last hydro',visual:'Last visual',insp:'Inspector',inspNo:'Inspector #',status:'Status',loc:'Location / assigned',notes:'Notes'};
+const CYL_FIELDS = ['id','label','type','color','cap','mfr','model','spec','psi','serial','hydro','visual','insp','inspNo','status','loc','notes','diver'];
+const CYL_NAMES = {id:'ID',label:'Name',type:'Type',color:'Color',cap:'Capacity',mfr:'Mfr',model:'Model',spec:'DOT spec',psi:'Service PSI',serial:'Serial',hydro:'Last hydro',visual:'Last visual',insp:'Inspector',inspNo:'Inspector #',status:'Status',loc:'Location',notes:'Notes',diver:'Assigned to'};
 function cleanCyl(x){ const o={}; CYL_FIELDS.forEach(f=>o[f]=String(x[f]??'').trim()); o.psi=o.psi? Number(o.psi)||o.psi : '';
   if(!o.id) throw new Error('ID is required'); if(!/^[A-Za-z0-9-]{1,12}$/.test(o.id)) throw new Error('ID: letters, numbers and dashes only (e.g. 80-7)');
   if(!o.label) o.label=o.id; if(!STATUSES.includes(o.status)) o.status='In Service';
@@ -80,6 +89,51 @@ function cleanCyl(x){ const o={}; CYL_FIELDS.forEach(f=>o[f]=String(x[f]??'').tr
 function keepId(old, clean, taken){ if(clean.id===old.id) return; if(old.status!=='Pending'){ clean.id=old.id; return; }
   if(taken(clean.id)) throw new Error('That ID is already used'); }
 function diffCyl(a,b){ return CYL_FIELDS.filter(f=>String(a[f]??'')!==String(b[f]??'')).map(f=>CYL_NAMES[f]+' '+(a[f]||'—')+' → '+(b[f]||'—')).join('; '); }
+
+/* ---------- issued gear ---------- */
+const GEAR_CATS = [['Full-face mask',12],['Regulator',12],['Pony regulator',12],['BCD / harness',12],['Drysuit',12],['Drysuit undergarment',0],['Wetsuit',0],
+  ['Hood',0],['Gloves',0],['Boots',0],['Fins',0],['Mask (backup)',0],['Dive computer',0],['Comms unit',0],['Knife / cutting tool',0],['Light',0],
+  ['Tether / tending line',0],['Weights / weight harness',0],['Gear bag',0],['Other',0]];   // [category, default service interval in months (0 = none)]
+const GEAR_STATUSES = ['In Use','In Stock','Out of Service','Retired'];
+const GEAR_FIELDS = ['id','diver','cat','item','make','model','size','serial','owner','issued','lastSvc','every','status','notes'];
+const GEAR_NAMES = {id:'ID',diver:'Diver',cat:'Category',item:'Item',make:'Make',model:'Model',size:'Size',serial:'Serial',owner:'Owner',issued:'Issued',lastSvc:'Last service',every:'Service every (months)',status:'Status',notes:'Notes'};
+function cleanGear(x, divers){ const o={}; GEAR_FIELDS.forEach(f=>o[f]=String(x[f]??'').trim());
+  if(!o.cat) throw new Error('Pick a category'); if(!o.item) o.item=o.cat;
+  if(o.diver && divers && divers.indexOf(o.diver)<0) throw new Error('Unknown diver: '+o.diver);
+  o.owner = o.owner==='Personal'? 'Personal' : 'Team';
+  if(o.owner==='Personal' && !o.diver) throw new Error('Personal gear needs the diver who owns it');
+  ['issued','lastSvc'].forEach(f=>{ if(o[f]){ if(!pm(o[f])) throw new Error(GEAR_NAMES[f]+': use MM/YYYY'); o[f]=fm(pm(o[f])); } });
+  if(o.every && !/^\d{1,3}$/.test(o.every)) throw new Error('Service every: number of months'); o.every = o.every? Number(o.every) : '';
+  if(GEAR_STATUSES.indexOf(o.status)<0) o.status = o.diver? 'In Use' : 'In Stock';
+  if(o.status==='In Use' && !o.diver) o.status='In Stock'; if(o.status==='In Stock' && o.diver) o.status='In Use';
+  return o; }
+function gearDue(g){ return g.every && g.status!=='Retired'? due(g.lastSvc, Number(g.every)) : {st:'na', next:null, days:null}; }
+function nextGearId(ids){ let n=0; ids.forEach(i=>{ const m=/^G-(\d+)$/.exec(i); if(m) n=Math.max(n,+m[1]); }); return 'G-'+String(n+1).padStart(4,'0'); }
+function gearLabel(g){ return g.item+(g.size?' ('+g.size+')':''); }
+/* One gear action – same rules on the phone and in Code.gs. g changes in place (for GADD, g is the new item). Returns the log row. */
+function applyGear(g, e, now, divers){
+  const notes=String(e.notes||'').trim();
+  const row={ts:now, action:e.action, id:g.id, cyl:gearLabel(g), serial:g.serial||'', result:'', date:'', by:'', name:e.name, unit:e.unit||'', notes};
+  if(e.action!=='GADD' && e.action!=='GNOTE' && g.status==='Retired') throw new Error('This item was removed from the list');
+  if(e.action==='GADD'){ if(g.diver&&g.owner==='Team') row.action='GISSUE'; row.result = g.diver? (g.owner==='Personal'?'Personal – ':'')+g.diver : 'Team stock'; }
+  else if(e.action==='GEDIT'){ const n=cleanGear(Object.assign({}, g, e.gear||{}, {id:g.id, status:g.status}), divers);
+    const ch=GEAR_FIELDS.filter(f=>String(g[f]??'')!==String(n[f]??'')).map(f=>GEAR_NAMES[f]+' '+(g[f]||'—')+' → '+(n[f]||'—')).join('; ');
+    if(!ch) throw new Error('No changes');
+    if(n.diver!==g.diver){ row.action = n.diver&&n.owner==='Team'? 'GISSUE' : 'GEDIT'; row.result = n.diver||'Team stock'; }
+    Object.assign(g,n); row.cyl=gearLabel(g); row.serial=g.serial; row.notes=[ch,notes].filter(Boolean).join(' – '); }
+  else if(e.action==='GSVC'){ const date=String(e.date||'').trim(), p=pm(date); if(!p) throw new Error('Pick the month and year it was done');
+    const t=thisMonth(); if(p.y*12+p.m > t.y*12+t.m) throw new Error('That date is in the future');
+    const res=e.result==='Fail'?'Fail':'Pass'; row.result=res; row.date=fm(p); row.by=String(e.by||'').trim();
+    if(res==='Pass') g.lastSvc=fm(p); else { if(!notes) throw new Error('Say why it failed'); g.status='Out of Service'; } }
+  else if(e.action==='TURNIN'){ if(g.owner==='Personal') throw new Error('Personal gear isn’t turned in – use Remove instead'); if(!g.diver) throw new Error('Already in team stock');
+    row.result='from '+g.diver; g.diver=''; if(g.status==='In Use') g.status='In Stock'; }
+  else if(e.action==='GOOS'){ if(!notes) throw new Error('Say what’s wrong with it'); g.status='Out of Service'; }
+  else if(e.action==='GRIS'){ if(g.status!=='Out of Service') throw new Error('It isn’t out of service'); g.status = g.diver? 'In Use' : 'In Stock'; }
+  else if(e.action==='GRETIRE'){ if(!notes) throw new Error('Say why (worn out, lost, diver left the team…)'); g.status='Retired'; }
+  else if(e.action==='GNOTE'){ if(!notes) throw new Error('Type the note'); }
+  else throw new Error('Unknown action');
+  g.updated=now; g.updatedBy=e.name+(e.unit?' – '+e.unit:'');
+  return row; }
 
 
 /* ---------- web app entry ---------- */
@@ -104,7 +158,10 @@ const API_FNS = {
   logEntry: (entry) => logEntry(entry),
   adminLogin: (auth) => adminLogin(auth),
   saveCyl: (auth, cyl) => saveCyl(auth, cyl),
-  deleteCyl: (auth, id) => deleteCyl(auth, id)
+  deleteCyl: (auth, id) => deleteCyl(auth, id),
+  gearEntry: (entry) => gearEntry(entry),
+  deleteGear: (auth, id) => deleteGear(auth, id),
+  saveDiver: (auth, x) => saveDiver(auth, x)
 };
 function api_(fn, args) {
   let out;
@@ -139,6 +196,22 @@ function setup() {
   let log = ss.getSheetByName(LOG);
   if (!log) log = ss.insertSheet(LOG);
   if (log.getLastRow() === 0) { log.getRange(1, 1, 1, LOG_HEADERS.length).setValues([LOG_HEADERS]); log.getRange('G:G').setNumberFormat('@'); styleHead_(log, LOG_HEADERS.length); }
+  let gear = ss.getSheetByName(GEAR);
+  if (!gear) gear = ss.insertSheet(GEAR);
+  if (gear.getLastRow() === 0) {
+    gear.getRange(1, 1, 1, GCOL).setValues([GEAR_HEADERS]);
+    gear.getRange(1, GCOL + 1).setFormula(nextSvcFormula_());
+    gear.getRange('J:K').setNumberFormat('@');
+    gear.getRange('H:H').setNumberFormat('@');
+    styleHead_(gear, GCOL + 1);
+  }
+  let dv = ss.getSheetByName(DIVERS);
+  if (!dv) dv = ss.insertSheet(DIVERS);
+  if (dv.getLastRow() === 0) {
+    dv.getRange(1, 1, 1, 2).setValues([DIVER_HEADERS]);
+    dv.getRange(2, 1, SEED_DIVERS.length, 2).setValues(SEED_DIVERS.map(n => [n, '']));
+    styleHead_(dv, 2);
+  }
   let crew = ss.getSheetByName(CREW);
   if (!crew) crew = ss.insertSheet(CREW);
   if (crew.getLastRow() === 0) {
@@ -157,6 +230,11 @@ function setup() {
   }
   const first = ss.getSheetByName('Sheet1');
   if (first && first.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(first);
+}
+function nextSvcFormula_() {
+  const r = 'K2:K';
+  const d = 'IF(ISNUMBER(' + r + '),' + r + ',DATE(VALUE(REGEXEXTRACT(' + r + '&"","\\d{4}$")),VALUE(REGEXEXTRACT(' + r + '&"","^\\d{1,2}")),1))';
+  return '={"Next Service";ARRAYFORMULA(IF((K2:K="")+(L2:L="")+(M2:M="Retired"),"",IFERROR(TEXT(EDATE(' + d + ',L2:L),"MM/yyyy"),"check date")))}';
 }
 function nextFormula_(col, months, title) {
   const r = col + '2:' + col;
@@ -178,10 +256,29 @@ function readCyls_() {
     c.id = String(c.id).trim(); c.label = String(c.label || c.id); c.serial = String(c.serial);
     c.hydro = monthText_(c.hydro); c.visual = monthText_(c.visual); c.inspNo = String(c.inspNo);
     c.status = STATUSES.indexOf(String(c.status).trim()) >= 0 ? String(c.status).trim() : 'In Service';
-    c.updated = r[17] instanceof Date ? r[17].toISOString() : String(r[17] || '');
-    c.updatedBy = String(r[18] || '');
+    c.diver = String(c.diver || '').trim();
+    c.updated = r[NCOL - 2] instanceof Date ? r[NCOL - 2].toISOString() : String(r[NCOL - 2] || '');
+    c.updatedBy = String(r[NCOL - 1] || '');
     return c;
   });
+}
+function readGear_() {
+  const sh = SpreadsheetApp.getActive().getSheetByName(GEAR);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, GCOL).getValues().filter(r => String(r[0]).trim()).map(r => {
+    const g = {};
+    GEAR_FIELDS.forEach((f, i) => { g[f] = r[i] === null || r[i] === undefined ? '' : String(r[i]).trim(); });
+    g.issued = monthText_(r[9]); g.lastSvc = monthText_(r[10]); g.every = r[11] === '' ? '' : Number(r[11]) || '';
+    if (GEAR_STATUSES.indexOf(g.status) < 0) g.status = g.diver ? 'In Use' : 'In Stock';
+    g.updated = r[GCOL - 2] instanceof Date ? r[GCOL - 2].toISOString() : String(r[GCOL - 2] || '');
+    g.updatedBy = String(r[GCOL - 1] || '');
+    return g;
+  });
+}
+function readDivers_() {
+  const sh = SpreadsheetApp.getActive().getSheetByName(DIVERS);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map(r => String(r[0]).trim()).filter(Boolean).sort();
 }
 function readLog_(limit) {
   const sh = SpreadsheetApp.getActive().getSheetByName(LOG);
@@ -208,7 +305,7 @@ function readAdmins_() {
 }
 /** Everything the page needs in one call. */
 function getData() {
-  return { cyls: readCyls_(), log: readLog_(500), crew: readCrew_(), admins: readAdmins_().map(a => a.name),
+  return { cyls: readCyls_(), gear: readGear_(), divers: readDivers_(), log: readLog_(500), crew: readCrew_(), admins: readAdmins_().map(a => a.name),
     serverTime: new Date().toISOString(), apiVersion: API_VERSION };
 }
 
@@ -216,6 +313,9 @@ function getData() {
 function clean_(s, max) { return String(s == null ? '' : s).replace(/^[=+\-@]/, "'$&").slice(0, max || 200); }
 function cylRow_(c, now, who) {
   return CYL_FIELDS.map(f => f === 'psi' ? c.psi : clean_(c[f], f === 'notes' ? 500 : 120)).concat([now, who]);
+}
+function gearRow_(g, now, who) {
+  return GEAR_FIELDS.map(f => f === 'every' ? g.every : clean_(g[f], f === 'notes' ? 500 : 120)).concat([now, who]);
 }
 function logRow_(l) {
   return [new Date(l.ts), l.action, l.id, clean_(l.cyl, 60), clean_(l.serial, 40), clean_(l.result, 40), l.date, clean_(l.by, 80),
@@ -250,12 +350,69 @@ function logEntry(entry) {
     const sh = SpreadsheetApp.getActive().getSheetByName(CYL);
     const c = readCyls_().find(x => x.id === String(entry.id));
     if (!c) throw new Error('Cylinder not found');
+    if (entry.action === 'ASSIGN' && entry.diver && readDivers_().indexOf(String(entry.diver)) < 0) throw new Error('Unknown diver');
     const e = Object.assign({}, entry, { name: clean_(entry.name, 60), unit: clean_(entry.unit, 40) });
     const now = new Date();
     const row = applyEntry(c, e, now.toISOString());
     const r = findRow_(sh, c.id);
     sh.getRange(r, 1, 1, NCOL).setValues([cylRow_(c, now, c.updatedBy)]);
     appendLog_([row]);
+  });
+  return getData();
+}
+
+/* ---------- issued gear ---------- */
+/** entry = {action:'GADD'|'GEDIT'|'GSVC'|'TURNIN'|'GOOS'|'GRIS'|'GRETIRE'|'GNOTE', id, gear:{…}, name, unit, notes, date, by, result} – same rules as the page (applyGear). */
+function gearEntry(entry) {
+  if (!entry || String(entry.action || '').charAt(0) !== 'G' && entry.action !== 'TURNIN') throw new Error('Unknown action');
+  if (!String(entry.name || '').trim()) throw new Error('Sign in first');
+  withLock_(() => {
+    const sh = SpreadsheetApp.getActive().getSheetByName(GEAR);
+    const divers = readDivers_(), now = new Date();
+    const e = Object.assign({}, entry, { name: clean_(entry.name, 60), unit: clean_(entry.unit, 40) });
+    if (e.action === 'GADD') {
+      const g = cleanGear(e.gear || {}, divers);
+      g.id = nextGearId(readGear_().map(x => x.id));
+      const row = applyGear(g, e, now.toISOString(), divers);
+      sh.getRange(sh.getLastRow() + 1, 1, 1, GCOL).setValues([gearRow_(g, now, g.updatedBy)]);
+      appendLog_([row]);
+    } else {
+      const g = readGear_().find(x => x.id === String(e.id));
+      if (!g) throw new Error('Item not found');
+      const row = applyGear(g, e, now.toISOString(), divers);
+      sh.getRange(findRow_(sh, g.id), 1, 1, GCOL).setValues([gearRow_(g, now, g.updatedBy)]);
+      appendLog_([row]);
+    }
+  });
+  return getData();
+}
+/** Admin only – for records entered by mistake. Normal path is Remove (status Retired), which keeps the record. */
+function deleteGear(a, id) {
+  const who = auth_(a);
+  withLock_(() => {
+    const sh = SpreadsheetApp.getActive().getSheetByName(GEAR);
+    const g = readGear_().find(x => x.id === String(id));
+    if (!g) throw new Error('Item not found');
+    sh.deleteRow(findRow_(sh, g.id));
+    appendLog_([{ ts: new Date().toISOString(), action: 'ADMIN', id: g.id, cyl: gearLabel(g), serial: g.serial, result: '', date: '', by: '', name: who, unit: 'Admin', notes: 'Deleted gear record' }]);
+  });
+  return getData();
+}
+/** Admin: add a diver ({name}) or take one off the roster ({name, remove:true}). */
+function saveDiver(a, x) {
+  auth_(a);
+  const n = String((x && x.name) || '').trim();
+  if (!n) throw new Error('Enter a name');
+  withLock_(() => {
+    const sh = SpreadsheetApp.getActive().getSheetByName(DIVERS), list = readDivers_();
+    if (x.remove) {
+      if (readGear_().some(g => g.diver === n && g.status !== 'Retired') || readCyls_().some(c => c.diver === n)) throw new Error('Turn in or move their gear and pony first');
+      const r = findRow_(sh, n); if (r < 0) throw new Error('Not on the roster');
+      sh.deleteRow(r);
+    } else {
+      if (list.indexOf(n) >= 0) throw new Error('Already on the team');
+      sh.getRange(sh.getLastRow() + 1, 1, 1, 2).setValues([[clean_(n, 60), '']]);
+    }
   });
   return getData();
 }

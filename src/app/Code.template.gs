@@ -11,14 +11,20 @@ const CYL = 'Cylinders';
 const LOG = 'Log';
 const CREW = 'Crew';
 const ADMINS = 'Admins';
+const GEAR = 'Gear';
+const DIVERS = 'Divers';
+const GEAR_HEADERS = ['ID', 'Diver', 'Category', 'Item', 'Make', 'Model', 'Size', 'Serial', 'Owner', 'Issued', 'Last Service', 'Service Every (months)', 'Status', 'Notes', 'Last Updated', 'Updated By'];
+const GCOL = GEAR_HEADERS.length; // 16; column Q is a formula column (Next Service)
+const DIVER_HEADERS = ['Name', 'Notes'];
+const SEED_DIVERS = ['Chad Lobo', 'Chris Savage', 'David Hanley', 'Ethan Woods', 'James Maloney', 'Kevin Pool', 'Ryan Howlett'];
 const CYL_HEADERS = ['ID', 'Name', 'Type', 'Color', 'Capacity', 'Mfr', 'Model', 'DOT Spec', 'Service PSI', 'Serial',
-  'Last Hydro', 'Last Visual', 'Visual Inspector', 'Inspector #', 'Status', 'Location / Assigned', 'Notes', 'Last Updated', 'Updated By'];
-const NCOL = CYL_HEADERS.length; // 19; columns T and U are formula columns (Next Hydro, Next Visual)
-const LOG_HEADERS = ['Timestamp', 'Action', 'Cylinder ID', 'Cylinder', 'Serial', 'Result', 'Date Done', 'Done By / Inspector', 'Name', 'Unit', 'Notes'];
+  'Last Hydro', 'Last Visual', 'Visual Inspector', 'Inspector #', 'Status', 'Location', 'Notes', 'Assigned To', 'Last Updated', 'Updated By'];
+const NCOL = CYL_HEADERS.length; // 20; columns U and V are formula columns (Next Hydro, Next Visual)
+const LOG_HEADERS = ['Timestamp', 'Action', 'Item ID', 'Item', 'Serial', 'Result', 'Date Done', 'Done By / Inspector', 'Name', 'Unit', 'Notes'];
 const CREW_HEADERS = ['Shift', 'Unit', 'Position', 'Name'];
 const ADMIN_HEADERS = ['Name', 'PIN'];
 const SEED_ADMINS = ['Chris Savage'];
-const API_VERSION = 1;
+const API_VERSION = 2;
 
 /* ---------- rules shared with the page (copied in by build.py) ---------- */
 /*__SHARED__*/
@@ -45,7 +51,10 @@ const API_FNS = {
   logEntry: (entry) => logEntry(entry),
   adminLogin: (auth) => adminLogin(auth),
   saveCyl: (auth, cyl) => saveCyl(auth, cyl),
-  deleteCyl: (auth, id) => deleteCyl(auth, id)
+  deleteCyl: (auth, id) => deleteCyl(auth, id),
+  gearEntry: (entry) => gearEntry(entry),
+  deleteGear: (auth, id) => deleteGear(auth, id),
+  saveDiver: (auth, x) => saveDiver(auth, x)
 };
 function api_(fn, args) {
   let out;
@@ -80,6 +89,22 @@ function setup() {
   let log = ss.getSheetByName(LOG);
   if (!log) log = ss.insertSheet(LOG);
   if (log.getLastRow() === 0) { log.getRange(1, 1, 1, LOG_HEADERS.length).setValues([LOG_HEADERS]); log.getRange('G:G').setNumberFormat('@'); styleHead_(log, LOG_HEADERS.length); }
+  let gear = ss.getSheetByName(GEAR);
+  if (!gear) gear = ss.insertSheet(GEAR);
+  if (gear.getLastRow() === 0) {
+    gear.getRange(1, 1, 1, GCOL).setValues([GEAR_HEADERS]);
+    gear.getRange(1, GCOL + 1).setFormula(nextSvcFormula_());
+    gear.getRange('J:K').setNumberFormat('@');
+    gear.getRange('H:H').setNumberFormat('@');
+    styleHead_(gear, GCOL + 1);
+  }
+  let dv = ss.getSheetByName(DIVERS);
+  if (!dv) dv = ss.insertSheet(DIVERS);
+  if (dv.getLastRow() === 0) {
+    dv.getRange(1, 1, 1, 2).setValues([DIVER_HEADERS]);
+    dv.getRange(2, 1, SEED_DIVERS.length, 2).setValues(SEED_DIVERS.map(n => [n, '']));
+    styleHead_(dv, 2);
+  }
   let crew = ss.getSheetByName(CREW);
   if (!crew) crew = ss.insertSheet(CREW);
   if (crew.getLastRow() === 0) {
@@ -98,6 +123,11 @@ function setup() {
   }
   const first = ss.getSheetByName('Sheet1');
   if (first && first.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(first);
+}
+function nextSvcFormula_() {
+  const r = 'K2:K';
+  const d = 'IF(ISNUMBER(' + r + '),' + r + ',DATE(VALUE(REGEXEXTRACT(' + r + '&"","\\d{4}$")),VALUE(REGEXEXTRACT(' + r + '&"","^\\d{1,2}")),1))';
+  return '={"Next Service";ARRAYFORMULA(IF((K2:K="")+(L2:L="")+(M2:M="Retired"),"",IFERROR(TEXT(EDATE(' + d + ',L2:L),"MM/yyyy"),"check date")))}';
 }
 function nextFormula_(col, months, title) {
   const r = col + '2:' + col;
@@ -119,10 +149,29 @@ function readCyls_() {
     c.id = String(c.id).trim(); c.label = String(c.label || c.id); c.serial = String(c.serial);
     c.hydro = monthText_(c.hydro); c.visual = monthText_(c.visual); c.inspNo = String(c.inspNo);
     c.status = STATUSES.indexOf(String(c.status).trim()) >= 0 ? String(c.status).trim() : 'In Service';
-    c.updated = r[17] instanceof Date ? r[17].toISOString() : String(r[17] || '');
-    c.updatedBy = String(r[18] || '');
+    c.diver = String(c.diver || '').trim();
+    c.updated = r[NCOL - 2] instanceof Date ? r[NCOL - 2].toISOString() : String(r[NCOL - 2] || '');
+    c.updatedBy = String(r[NCOL - 1] || '');
     return c;
   });
+}
+function readGear_() {
+  const sh = SpreadsheetApp.getActive().getSheetByName(GEAR);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, GCOL).getValues().filter(r => String(r[0]).trim()).map(r => {
+    const g = {};
+    GEAR_FIELDS.forEach((f, i) => { g[f] = r[i] === null || r[i] === undefined ? '' : String(r[i]).trim(); });
+    g.issued = monthText_(r[9]); g.lastSvc = monthText_(r[10]); g.every = r[11] === '' ? '' : Number(r[11]) || '';
+    if (GEAR_STATUSES.indexOf(g.status) < 0) g.status = g.diver ? 'In Use' : 'In Stock';
+    g.updated = r[GCOL - 2] instanceof Date ? r[GCOL - 2].toISOString() : String(r[GCOL - 2] || '');
+    g.updatedBy = String(r[GCOL - 1] || '');
+    return g;
+  });
+}
+function readDivers_() {
+  const sh = SpreadsheetApp.getActive().getSheetByName(DIVERS);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map(r => String(r[0]).trim()).filter(Boolean).sort();
 }
 function readLog_(limit) {
   const sh = SpreadsheetApp.getActive().getSheetByName(LOG);
@@ -149,7 +198,7 @@ function readAdmins_() {
 }
 /** Everything the page needs in one call. */
 function getData() {
-  return { cyls: readCyls_(), log: readLog_(500), crew: readCrew_(), admins: readAdmins_().map(a => a.name),
+  return { cyls: readCyls_(), gear: readGear_(), divers: readDivers_(), log: readLog_(500), crew: readCrew_(), admins: readAdmins_().map(a => a.name),
     serverTime: new Date().toISOString(), apiVersion: API_VERSION };
 }
 
@@ -157,6 +206,9 @@ function getData() {
 function clean_(s, max) { return String(s == null ? '' : s).replace(/^[=+\-@]/, "'$&").slice(0, max || 200); }
 function cylRow_(c, now, who) {
   return CYL_FIELDS.map(f => f === 'psi' ? c.psi : clean_(c[f], f === 'notes' ? 500 : 120)).concat([now, who]);
+}
+function gearRow_(g, now, who) {
+  return GEAR_FIELDS.map(f => f === 'every' ? g.every : clean_(g[f], f === 'notes' ? 500 : 120)).concat([now, who]);
 }
 function logRow_(l) {
   return [new Date(l.ts), l.action, l.id, clean_(l.cyl, 60), clean_(l.serial, 40), clean_(l.result, 40), l.date, clean_(l.by, 80),
@@ -191,12 +243,69 @@ function logEntry(entry) {
     const sh = SpreadsheetApp.getActive().getSheetByName(CYL);
     const c = readCyls_().find(x => x.id === String(entry.id));
     if (!c) throw new Error('Cylinder not found');
+    if (entry.action === 'ASSIGN' && entry.diver && readDivers_().indexOf(String(entry.diver)) < 0) throw new Error('Unknown diver');
     const e = Object.assign({}, entry, { name: clean_(entry.name, 60), unit: clean_(entry.unit, 40) });
     const now = new Date();
     const row = applyEntry(c, e, now.toISOString());
     const r = findRow_(sh, c.id);
     sh.getRange(r, 1, 1, NCOL).setValues([cylRow_(c, now, c.updatedBy)]);
     appendLog_([row]);
+  });
+  return getData();
+}
+
+/* ---------- issued gear ---------- */
+/** entry = {action:'GADD'|'GEDIT'|'GSVC'|'TURNIN'|'GOOS'|'GRIS'|'GRETIRE'|'GNOTE', id, gear:{…}, name, unit, notes, date, by, result} – same rules as the page (applyGear). */
+function gearEntry(entry) {
+  if (!entry || String(entry.action || '').charAt(0) !== 'G' && entry.action !== 'TURNIN') throw new Error('Unknown action');
+  if (!String(entry.name || '').trim()) throw new Error('Sign in first');
+  withLock_(() => {
+    const sh = SpreadsheetApp.getActive().getSheetByName(GEAR);
+    const divers = readDivers_(), now = new Date();
+    const e = Object.assign({}, entry, { name: clean_(entry.name, 60), unit: clean_(entry.unit, 40) });
+    if (e.action === 'GADD') {
+      const g = cleanGear(e.gear || {}, divers);
+      g.id = nextGearId(readGear_().map(x => x.id));
+      const row = applyGear(g, e, now.toISOString(), divers);
+      sh.getRange(sh.getLastRow() + 1, 1, 1, GCOL).setValues([gearRow_(g, now, g.updatedBy)]);
+      appendLog_([row]);
+    } else {
+      const g = readGear_().find(x => x.id === String(e.id));
+      if (!g) throw new Error('Item not found');
+      const row = applyGear(g, e, now.toISOString(), divers);
+      sh.getRange(findRow_(sh, g.id), 1, 1, GCOL).setValues([gearRow_(g, now, g.updatedBy)]);
+      appendLog_([row]);
+    }
+  });
+  return getData();
+}
+/** Admin only – for records entered by mistake. Normal path is Remove (status Retired), which keeps the record. */
+function deleteGear(a, id) {
+  const who = auth_(a);
+  withLock_(() => {
+    const sh = SpreadsheetApp.getActive().getSheetByName(GEAR);
+    const g = readGear_().find(x => x.id === String(id));
+    if (!g) throw new Error('Item not found');
+    sh.deleteRow(findRow_(sh, g.id));
+    appendLog_([{ ts: new Date().toISOString(), action: 'ADMIN', id: g.id, cyl: gearLabel(g), serial: g.serial, result: '', date: '', by: '', name: who, unit: 'Admin', notes: 'Deleted gear record' }]);
+  });
+  return getData();
+}
+/** Admin: add a diver ({name}) or take one off the roster ({name, remove:true}). */
+function saveDiver(a, x) {
+  auth_(a);
+  const n = String((x && x.name) || '').trim();
+  if (!n) throw new Error('Enter a name');
+  withLock_(() => {
+    const sh = SpreadsheetApp.getActive().getSheetByName(DIVERS), list = readDivers_();
+    if (x.remove) {
+      if (readGear_().some(g => g.diver === n && g.status !== 'Retired') || readCyls_().some(c => c.diver === n)) throw new Error('Turn in or move their gear and pony first');
+      const r = findRow_(sh, n); if (r < 0) throw new Error('Not on the roster');
+      sh.deleteRow(r);
+    } else {
+      if (list.indexOf(n) >= 0) throw new Error('Already on the team');
+      sh.getRange(sh.getLastRow() + 1, 1, 1, 2).setValues([[clean_(n, 60), '']]);
+    }
   });
   return getData();
 }

@@ -48,5 +48,14 @@ Claude cannot deploy Apps Script. After changing `Code.template.gs` or a SHARED 
 - **Pending** status (added 12/2/2026): cylinders held for future inventory, not on the OSHA forms. Not counted in service, can't be filled or logged in/out of service, left off the printed OSHA log, due list and QR label sheet. Only while Pending can an admin change the ID (`keepId()`); the Log history is renamed with it (`renameInLog_`). Activate = give the permanent ID + set In Service in Admin, then print its label.
 - QR labels open `LIVE_URL?c=<ID>` (sandbox: `sandbox/?c=<ID>`), so cylinder IDs must not change once labels are printed.
 
+## Divers & issued gear (added 12/3/2026)
+- Divers tab = Dive Team roster (seeded: Chad Lobo, Chris Savage, David Hanley, Ethan Woods, James Maloney, Kevin Pool, Ryan Howlett). Admin can add/remove in the app (remove refused while they hold gear or a pony).
+- **Ponies are assigned to divers; the 80s are a shared pool.** Assignment = cylinder field `diver` (Cylinders column R "Assigned To"), changed by the ASSIGN log action. The pony picker moves a pony from another diver and returns the diver's old pony to the pool.
+- Gear tab columns = `GEAR_FIELDS` + Last Updated, Updated By; column Q = Next Service formula. IDs G-0001… from `nextGearId()`.
+- Each item is **Team** or **Personal** (personal gear must have a diver). Status: In Use (has diver) / In Stock (team stock) / Out of Service / Retired ("Removed" in the app – record kept).
+- Actions (`applyGear()`, shared): GADD (logged as GISSUE when team gear goes to a diver), GEDIT (diff logged; diver change = issue), GSVC (pass sets Last Service, fail = out of service), TURNIN (team gear only → team stock), GOOS, GRIS, GRETIRE, GNOTE. Admin-only `deleteGear` for mistakes.
+- Category default service intervals in `GEAR_CATS`: 12 months for full-face mask, regulator, pony regulator, BCD, drysuit; none for the rest. Editable per item.
+- Issue sheet (route `issue`): printable record of a diver's team and personal gear with signature lines.
+
 ## Roadmap (from the project brief)
-Next: issued gear by diver (size, serial), turn-ins / out-of-service gear, storage spots, pre-dive and monthly checks, regulator / full-face mask service and drysuit inspection due dates, simple dive log.
+Next: storage spots, pre-dive and monthly checks, regulator / full-face mask service and drysuit inspection due dates, simple dive log.
