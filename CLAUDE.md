@@ -36,7 +36,7 @@ cp github/index.html ../../index.html && cp github/sandbox/* ../../sandbox/   # 
 ## Backend changes
 Claude cannot deploy Apps Script. After changing `Code.template.gs` or a SHARED block, rebuild and send `src/app/Code.gs` to the Chief with: **paste into Apps Script ▸ Deploy ▸ Manage deployments ▸ ✏️ ▸ New version** (never "New deployment" – that changes the URL). Bump `API_VERSION` when the page needs a new server function; only functions in `API_FNS` are callable.
 
-## Data (Sheet tabs: Cylinders, Log, Gear, Divers, Dives, Crew, Admins)
+## Data (Sheet tabs: Cylinders, Log, Gear, Divers, Dives, Photos, Crew, Admins)
 - Cylinders columns A–T = `CYL_FIELDS` order (R = Assigned To) + Last Updated, Updated By. Columns U–V are header-row ARRAYFORMULAs (Next Hydro, Next Visual). K, L, N are plain-text format.
 - Log columns: Timestamp, Action, Item ID, Item, Serial, Result, Date Done, Done By / Inspector, Name, Unit, Notes – shared by cylinders and gear (gear IDs are G-0001…).
 - Dates are **MM/YYYY** strings (like the cylinder tags). `monthText_()` turns a Sheet-converted Date back into MM/YYYY.
@@ -67,7 +67,16 @@ Claude cannot deploy Apps Script. After changing `Code.template.gs` or a SHARED 
 - **GPS + weather:** "Use my location" uses the phone's GPS; a past dive within 0.25 mi supplies the site name, else OpenStreetMap reverse lookup. "Get weather" (automatic after GPS when the date is today) reads the **National Weather Service** station observation nearest the dive time (`lookupConditions` in Code.gs via UrlFetchApp with an app User-Agent; in preview the browser calls it directly). NWS keeps only 7 days of observations; older dives get weather by hand. NWS text maps to the form's weather boxes in `nwsToWeather()`. OpenStreetMap results are cached 6 hours and limited to user taps (Nominatim policy: max 1 request/second).
 - **Time reports** (route `divestats`): in-water hours by diver split Training / Mission, special-equipment hours by diver, cylinder use (dives, hours, psi). Gear items show dive-log use by matching the diver + equipment tag (`EQUIP_TO_CAT`: FFM, Dry Suit, Comms, EGS).
 - Anyone signed in can log or edit (edit replaces that dive's rows; DIVEEDIT logged). Admin-only `deleteDive`. IDs DV-0001…
-- Form roster note: the Google Form's member list includes **Martin**, who is not on the app's Divers roster yet (waiting on full name).
+- The Google Form's member list included **Martin**; he is no longer on the team, so he is not on the roster. Old Google Form dive history is **not** being imported (Chief's decision, 12/3/2026).
+
+## Photos & diagrams (added 12/3/2026)
+- Any dive can have photos (diagrams = a photo of a sketch or whiteboard, or a screenshot). Added from the dive form (uploaded right after the save) or from the dive's page, with optional captions. Max 40 per dive.
+- The phone shrinks each picture before upload (`prepImage`: 1600 px JPEG at 0.82 + a 320 px thumbnail at 0.7), which also drops the camera's EXIF/GPS data.
+- `savePhoto` stores both files in the **"SFR Dive Team Photos"** folder of the Dive Team Google account's Drive (folder ID kept in Script Properties `PHOTO_ROOT`), one subfolder per dive (`DV-0012 – 2026-12-03 – Site`). The **Photos** tab lists Photo ID (Drive file ID), Dive ID, Caption, File Name, Thumbnail ID, Added By, Added At, Drive Link.
+- The Drive folder is **not** shared. The app gets images through `getPhoto(id)`, which serves **only** IDs listed on the Photos tab (never any other file in that Drive). Thumbnails are cached 6 hours.
+- **Who can see photos: anyone with the app** (Chief's choice, 12/3/2026, after being shown Team-PIN and Admin-only options and the evidence/records caution).
+- Admin-only `deletePhoto` trashes both files (Drive keeps trash 30 days). A dive with photos can't be deleted until its photos are.
+- Practice copy: photos stay in memory only and are gone after a reload.
 
 ## Roadmap (from the project brief)
 Next: storage spots, pre-dive and monthly checks, dive-computer file uploads. (Regulator / full-face mask / drysuit service dates are covered by gear service intervals.)

@@ -26,21 +26,36 @@ const ss = { getSheetByName: n => sheets.find(s => s.name === n) || null, insert
   getSheets: () => sheets, deleteSheet: s => sheets.splice(sheets.indexOf(s), 1) };
 const cache = {};
 const fetchLog = []; let fetchRoutes = () => null;
+// Drive / Utilities / Properties stand-ins
+const drive = { files: {}, folders: {}, n: 0 }, props = {};
+function mkFolder(name, parent) { const id = 'fo' + (++drive.n); const f = { id, name, parent, trashed: false,
+  getId: () => id, getName: () => f.name, isTrashed: () => f.trashed,
+  getFolders: () => { const l = Object.values(drive.folders).filter(x => x.parent === id); let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; },
+  createFolder: (n) => mkFolder(n, id),
+  createFile: (blob) => { const fid = 'fi' + (++drive.n); const file = { id: fid, blob, parent: id, trashed: false, desc: '', getId: () => fid, getUrl: () => 'https://drive.google.com/file/d/' + fid,
+    setDescription: (d) => { file.desc = d; }, setTrashed: (t) => { file.trashed = t; }, getBlob: () => file.blob }; drive.files[fid] = file; return file; } };
+  drive.folders[id] = f; return f; }
 const ctx = { console, Date, JSON, Math, String, Number, Object, Array, RegExp, Error,
   SpreadsheetApp: { getActive: () => ss },
   LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
   CacheService: { getScriptCache: () => ({ get: k => cache[k] || null, put: (k, v) => { cache[k] = v; }, remove: k => { delete cache[k]; } }) },
   ContentService: { createTextOutput: t => ({ t, setMimeType() { return this; } }), MimeType: { JSON: 'json' } },
   HtmlService: {},
+  DriveApp: { getFolderById: (id) => { if (!drive.folders[id]) throw new Error('no folder'); return drive.folders[id]; },
+    getFoldersByName: (n) => { const l = Object.values(drive.folders).filter(f => f.name === n && !f.parent); let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; },
+    createFolder: (n) => mkFolder(n, null), getFileById: (id) => { if (!drive.files[id]) throw new Error('no file'); return drive.files[id]; } },
+  PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
+  Utilities: { base64Decode: (s) => Array.from(Buffer.from(s, 'base64')), base64Encode: (b) => Buffer.from(b).toString('base64'),
+    newBlob: (bytes, mime, name) => ({ bytes, mime, name, getBytes: () => bytes }) },
   UrlFetchApp: { fetch: (url, opt) => { fetchLog.push({ url, ua: opt && opt.headers && opt.headers['User-Agent'] }); const j = fetchRoutes(url);
     return { getResponseCode: () => (j ? 200 : 404), getContentText: () => JSON.stringify(j || {}) }; } } };
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync('Code.gs', 'utf8') + '\nthis.__t={setup,getData,logEntry,adminLogin,saveCyl,deleteCyl,api_,readCyls_,gearEntry,deleteGear,saveDiver,saveDive,deleteDive,lookupConditions};', ctx);
+vm.runInContext(fs.readFileSync('Code.gs', 'utf8') + '\nthis.__t={setup,getData,logEntry,adminLogin,saveCyl,deleteCyl,api_,readCyls_,gearEntry,deleteGear,saveDiver,saveDive,deleteDive,lookupConditions,savePhoto,getPhoto,deletePhoto};', ctx);
 const G = ctx.__t, cyl = () => ss.getSheetByName('Cylinders');
 const err = (f, re) => { try { f(); } catch (e) { assert.match(e.message, re); return; } assert.fail('expected error ' + re); };
 
 G.setup();
-assert.deepStrictEqual(sheets.map(s => s.name), ['Cylinders', 'Log', 'Gear', 'Divers', 'Dives', 'Crew', 'Admins']);
+assert.deepStrictEqual(sheets.map(s => s.name), ['Cylinders', 'Log', 'Gear', 'Divers', 'Dives', 'Photos', 'Crew', 'Admins']);
 assert.match(cyl().data[0][20], /Next Hydro/); assert.match(cyl().data[0][21], /Next Visual/);
 assert.match(ss.getSheetByName('Gear').data[0][16], /Next Service/);
 assert.ok(ss.getSheetByName('Crew').getLastRow() > 50);
@@ -199,6 +214,26 @@ assert.ok(fetchLog.every(f => /SFR Dive Team/.test(f.ua)), 'User-Agent names the
 c = G.lookupConditions(33.2, -80.0, new Date(Date.now() - 9 * 864e5).toISOString()); assert.match(c.wxError, /7 days/);
 err(() => G.lookupConditions(200, 0, nowIso), /GPS/);
 assert.ok(JSON.parse(G.api_('lookupConditions', [33.2, -80.0, nowIso]).t).result.airTemp === 77);
+// ---- photos & diagrams ----
+const jpg = (n) => 'data:image/jpeg;base64,' + Buffer.alloc(n, 7).toString('base64');
+const SP = (e) => G.savePhoto(Object.assign({ name: 'Kevin Pool', unit: 'Eng. 306', dive: 'DV-0001', caption: 'Search pattern diagram', fileName: 'IMG_0042.jpg', data: jpg(300000), thumb: jpg(15000) }, e));
+assert.strictEqual(Object.values(drive.folders).filter(f => f.name === 'SFR Dive Team Photos').length, 1);   // setup made the folder
+d = SP({}); let ph = d.photos[0];
+assert.strictEqual(d.photos.length, 1); assert.strictEqual(ph.dive, 'DV-0001'); assert.strictEqual(ph.caption, 'Search pattern diagram'); assert.strictEqual(ph.by, 'Kevin Pool – Eng. 306');
+assert.strictEqual(d.log[0].action, 'PHOTO'); assert.strictEqual(d.log[0].id, 'DV-0001');
+const dfold = Object.values(drive.folders).find(f => f.name.startsWith('DV-0001 '));
+assert.ok(dfold && /^DV-0001 – \d{4}-\d\d-\d\d – Test lake/.test(dfold.name), dfold && dfold.name);
+d = SP({ caption: '' }); assert.strictEqual(Object.values(drive.folders).filter(f => f.name.startsWith('DV-0001 ')).length, 1);   // same folder reused
+let gp = G.getPhoto(ph.thumb); assert.strictEqual(gp.mime, 'image/jpeg'); assert.strictEqual(Buffer.from(gp.data, "base64").length, 15000);
+gp = G.getPhoto(ph.id); assert.strictEqual(Buffer.from(gp.data, 'base64').length, 300000);
+const stray = drive.folders[props.PHOTO_ROOT].createFile({ getBytes: () => [1, 2, 3] });
+err(() => G.getPhoto(stray.getId()), /not found/);   // only files on the Photos tab are served
+err(() => SP({ dive: 'DV-0999' }), /Dive not found/); err(() => SP({ name: '' }), /Sign in/);
+err(() => SP({ data: jpg(4500000) }), /too large/); err(() => SP({ data: 'data:image/jpeg;base64,<script>' }), /too large or not a JPEG/);
+err(() => G.deleteDive(A, 'DV-0001'), /photos first/);
+err(() => G.deletePhoto({ name: 'Kevin Pool', pin: '1' }, ph.id), /Wrong PIN/);
+d = G.deletePhoto(A, ph.id); assert.strictEqual(d.photos.length, 1); assert.ok(drive.files[ph.id].trashed && drive.files[ph.thumb].trashed); assert.match(d.log[0].notes, /Deleted photo/);
+err(() => G.getPhoto(ph.id), /not found/);
 // PIN lockout after 5 wrong tries
 for (let i = 0; i < 5; i++) err(() => G.adminLogin({ name: 'Chris Savage', pin: '1' }), /Wrong PIN/);
 err(() => G.adminLogin(A), /Too many/);

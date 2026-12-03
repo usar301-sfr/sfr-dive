@@ -16,6 +16,9 @@ const DIVERS = 'Divers';
 const GEAR_HEADERS = ['ID', 'Diver', 'Category', 'Item', 'Make', 'Model', 'Size', 'Serial', 'Owner', 'Issued', 'Last Service', 'Service Every (months)', 'Status', 'Notes', 'Last Updated', 'Updated By'];
 const GCOL = GEAR_HEADERS.length; // 16; column Q is a formula column (Next Service)
 const DIVER_HEADERS = ['Name', 'Notes'];
+const PHOTOS = 'Photos';
+const PHOTO_HEADERS = ['Photo ID', 'Dive ID', 'Caption', 'File Name', 'Thumbnail ID', 'Added By', 'Added At', 'Drive Link'];
+const PHOTO_FOLDER = 'SFR Dive Team Photos';   // private to the Dive Team Google account; the app shows photos through this script
 const DIVES = 'Dives';
 // one row per person per dive (same questions as the SFR Dive Log Google Form); the dive's own fields repeat on each of its rows
 const DIVE_HEADERS = ['Dive ID', 'Date', 'Start Time', 'Purpose', 'Goal / Skills', 'Incident #', 'Dive Location', 'Latitude', 'Longitude', 'Water Type', 'Entry',
@@ -32,7 +35,7 @@ const LOG_HEADERS = ['Timestamp', 'Action', 'Item ID', 'Item', 'Serial', 'Result
 const CREW_HEADERS = ['Shift', 'Unit', 'Position', 'Name'];
 const ADMIN_HEADERS = ['Name', 'PIN'];
 const SEED_ADMINS = ['Chris Savage'];
-const API_VERSION = 4;
+const API_VERSION = 5;
 
 
 /* ---------- setup (Run ▸ setup – it is the first function in the Run list) ---------- */
@@ -82,6 +85,10 @@ function setup() {
     dives.getRange('F:F').setNumberFormat('@');
     styleHead_(dives, DCOL);
   }
+  let photos = ss.getSheetByName(PHOTOS);
+  if (!photos) photos = ss.insertSheet(PHOTOS);
+  if (photos.getLastRow() === 0) { photos.getRange(1, 1, 1, PHOTO_HEADERS.length).setValues([PHOTO_HEADERS]); styleHead_(photos, PHOTO_HEADERS.length); }
+  photoRoot_();   // makes the private Drive folder (and asks for Drive permission) during setup
   let crew = ss.getSheetByName(CREW);
   if (!crew) crew = ss.insertSheet(CREW);
   if (crew.getLastRow() === 0) {
@@ -140,7 +147,10 @@ const API_FNS = {
   saveDiver: (auth, x) => saveDiver(auth, x),
   saveDive: (entry) => saveDive(entry),
   deleteDive: (auth, id) => deleteDive(auth, id),
-  lookupConditions: (lat, lng, whenIso) => lookupConditions(lat, lng, whenIso)
+  lookupConditions: (lat, lng, whenIso) => lookupConditions(lat, lng, whenIso),
+  savePhoto: (entry) => savePhoto(entry),
+  getPhoto: (id) => getPhoto(id),
+  deletePhoto: (auth, id) => deletePhoto(auth, id)
 };
 function api_(fn, args) {
   let out;
@@ -222,6 +232,13 @@ function hmText_(v) {
   if (v instanceof Date) return String(v.getHours()).padStart(2, '0') + ':' + String(v.getMinutes()).padStart(2, '0');
   return String(v || '').trim();
 }
+function readPhotos_() {
+  const sh = SpreadsheetApp.getActive().getSheetByName(PHOTOS);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, PHOTO_HEADERS.length).getValues().filter(r => String(r[0]).trim()).map(r => ({
+    id: String(r[0]), dive: String(r[1]), caption: String(r[2]), file: String(r[3]), thumb: String(r[4]), by: String(r[5]),
+    at: r[6] instanceof Date ? r[6].toISOString() : String(r[6] || '') }));
+}
 function readLog_(limit) {
   const sh = SpreadsheetApp.getActive().getSheetByName(LOG);
   if (!sh) return [];
@@ -247,7 +264,7 @@ function readAdmins_() {
 }
 /** Everything the page needs in one call. */
 function getData() {
-  return { cyls: readCyls_(), gear: readGear_(), divers: readDivers_(), dives: readDives_(), log: readLog_(500), crew: readCrew_(), admins: readAdmins_().map(a => a.name),
+  return { cyls: readCyls_(), gear: readGear_(), divers: readDivers_(), dives: readDives_(), photos: readPhotos_(), log: readLog_(500), crew: readCrew_(), admins: readAdmins_().map(a => a.name),
     serverTime: new Date().toISOString(), apiVersion: API_VERSION };
 }
 
@@ -429,6 +446,66 @@ function lookupConditions(lat, lng, whenIso) {
   return out;
 }
 
+/* ---------- photos & diagrams ---------- */
+function photoRoot_() {
+  const props = PropertiesService.getScriptProperties(), id = props.getProperty('PHOTO_ROOT');
+  if (id) { try { const f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) {} }
+  const it = DriveApp.getFoldersByName(PHOTO_FOLDER), f = it.hasNext() ? it.next() : DriveApp.createFolder(PHOTO_FOLDER);
+  props.setProperty('PHOTO_ROOT', f.getId());
+  return f;
+}
+function diveFolder_(d) {
+  const root = photoRoot_(), it = root.getFolders();
+  while (it.hasNext()) { const f = it.next(); if (f.getName().indexOf(d.id + ' ') === 0) return f; }
+  return root.createFolder(d.id + ' – ' + d.date + ' – ' + String(d.site).replace(/[\\/:*?"<>|]/g, ' ').slice(0, 60));
+}
+function jpeg_(b64, name, maxBytes) {
+  const s = String(b64 || '').replace(/^data:image\/jpeg;base64,/, '');
+  if (!s || s.length > maxBytes * 4 / 3 + 4 || !/^[A-Za-z0-9+/=]+$/.test(s)) throw new Error('That photo is too large or not a JPEG');
+  return Utilities.newBlob(Utilities.base64Decode(s), 'image/jpeg', name);
+}
+/** entry = {dive, name, unit, caption, fileName, data: JPEG data URL (about 1600 px), thumb: JPEG data URL (about 320 px)} */
+function savePhoto(entry) {
+  if (!entry || !String(entry.name || '').trim()) throw new Error('Sign in first');
+  const d = readDives_().find(x => x.id === String(entry.dive));
+  if (!d) throw new Error('Dive not found');
+  if (readPhotos_().filter(p => p.dive === d.id).length >= 40) throw new Error('This dive already has 40 photos');
+  const name = clean_(entry.name, 60), unit = clean_(entry.unit, 40), caption = clean_(entry.caption, 200);
+  const file = String(entry.fileName || 'photo.jpg').replace(/[^\w .()-]/g, '_').slice(0, 80);
+  const full = jpeg_(entry.data, file, 4e6), thumb = jpeg_(entry.thumb, 'thumb_' + file, 2e5);
+  withLock_(() => {
+    const folder = diveFolder_(d), f = folder.createFile(full), t = folder.createFile(thumb), now = new Date();
+    if (caption) f.setDescription(caption);
+    const sh = SpreadsheetApp.getActive().getSheetByName(PHOTOS);
+    sh.getRange(sh.getLastRow() + 1, 1, 1, PHOTO_HEADERS.length).setValues([[f.getId(), d.id, caption, file, t.getId(), name + (unit ? ' – ' + unit : ''), now, f.getUrl()]]);
+    appendLog_([{ ts: now.toISOString(), action: 'PHOTO', id: d.id, cyl: diveLabel(d), serial: '', result: '', date: '', by: '', name: name, unit: unit, notes: caption || file }]);
+  });
+  return getData();
+}
+/** Only files listed on the Photos tab are served – never any other file in the account's Drive. */
+function getPhoto(id) {
+  id = String(id || '');
+  if (!readPhotos_().some(p => p.id === id || p.thumb === id)) throw new Error('Photo not found');
+  const cache = CacheService.getScriptCache(), hit = cache.get('ph_' + id);
+  if (hit) return { mime: 'image/jpeg', data: hit };
+  const data = Utilities.base64Encode(DriveApp.getFileById(id).getBlob().getBytes());
+  if (data.length < 95000) cache.put('ph_' + id, data, 21600);   // thumbnails
+  return { mime: 'image/jpeg', data: data };
+}
+/** Admin only. Moves the photo and its thumbnail to the Drive trash (Google keeps trash 30 days). */
+function deletePhoto(a, id) {
+  const who = auth_(a);
+  withLock_(() => {
+    const p = readPhotos_().find(x => x.id === String(id));
+    if (!p) throw new Error('Photo not found');
+    [p.id, p.thumb].forEach(fid => { try { DriveApp.getFileById(fid).setTrashed(true); } catch (e) {} });
+    const sh = SpreadsheetApp.getActive().getSheetByName(PHOTOS);
+    sh.deleteRow(findRow_(sh, p.id));
+    appendLog_([{ ts: new Date().toISOString(), action: 'ADMIN', id: p.dive, cyl: 'Photo', serial: '', result: '', date: '', by: '', name: who, unit: 'Admin', notes: 'Deleted photo ' + (p.caption || p.file) }]);
+  });
+  return getData();
+}
+
 /** Admin only – for dives entered by mistake. */
 function deleteDive(a, id) {
   const who = auth_(a);
@@ -436,6 +513,7 @@ function deleteDive(a, id) {
     const sh = SpreadsheetApp.getActive().getSheetByName(DIVES);
     const d = readDives_().find(x => x.id === String(id));
     if (!d) throw new Error('Dive not found');
+    if (readPhotos_().some(p => p.dive === d.id)) throw new Error('Delete this dive’s photos first');
     const ids = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues();
     for (let i = ids.length - 1; i >= 0; i--) if (String(ids[i][0]).trim() === d.id) sh.deleteRow(i + 2);
     appendLog_([diveLogRow(d, 'ADMIN', who, 'Admin', new Date().toISOString(), 'Deleted dive record')]);

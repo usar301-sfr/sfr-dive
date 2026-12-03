@@ -123,6 +123,10 @@ textarea.in{min-height:70px;resize:vertical}
 .gitem .meta{font-size:12.5px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}.gitem .rt{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}
 .own{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;border-radius:6px;padding:2px 7px}.own.team{background:#e3e9f8;color:#21409a}.own.per{background:#f3e6d6;color:#7a4a12}
 .chipset{display:flex;flex-wrap:wrap;gap:6px}.chipset .chip{padding:7px 11px}.chipset .other{flex:1 1 140px;padding:8px 10px;width:auto}
+.phgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px}
+.ph{position:relative;aspect-ratio:1;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:#f1f3f5;display:grid;place-items:center;padding:0;cursor:pointer}
+.ph img{width:100%;height:100%;object-fit:cover;display:block}.phx{position:absolute;top:4px;right:4px;width:26px;height:26px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;cursor:pointer}
+.phfull{width:100%;border-radius:10px;display:block;background:#f1f3f5;min-height:120px}
 .qrbox{text-align:center}.qrbox img{width:min(80vw,320px);image-rendering:pixelated}
 /* printed cylinder log (OSHA record) and QR labels */
 .printonly{display:none}
@@ -177,7 +181,7 @@ table.osha td.over{background:#fbe3e1;font-weight:700}table.osha td.soon{backgro
 <div class="toast" id="toast"></div>
 
 <script src="config.js"></script>
-<script>window.SFRDIVE_BUILD="1796324612";
+<script>window.SFRDIVE_BUILD="1796325115";
 (function(){ // auto-update: if a newer version is on GitHub, load it (skips while a pop-up is open)
   function chk(){ try{ if(location.protocol!=='https:'||document.querySelector('#sheet.open')) return; var u=location.pathname;
     fetch(u+'?nc='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(t){ var m=t.match(/SFRDIVE_BUILD="(\d+)"/);
@@ -2505,8 +2509,8 @@ const VISUAL_MONTHS = 12;  // visual inspection every 12 months (dive-industry /
 const SOON_DAYS = 60;      // "due soon" window
 const STATUSES = ['In Service', 'Out of Service', 'Condemned', 'Pending'];  // Pending = held for future inventory, not on the OSHA forms yet
 const ACT = {FILL:'Filled', VISUAL:'Visual inspection', HYDRO:'Hydro test', OOS:'Out of service', RIS:'Back in service', NOTE:'Note', ADMIN:'Admin change', ASSIGN:'Assigned',
-  GADD:'Gear added', GISSUE:'Gear issued', GEDIT:'Gear edited', GSVC:'Service / inspection', TURNIN:'Turned in', GOOS:'Gear out of service', GRIS:'Gear back in service', GRETIRE:'Gear removed', GNOTE:'Gear note', DIVE:'Dive logged', DIVEEDIT:'Dive edited'};
-const ACT_IC = {FILL:'🫧', VISUAL:'🔍', HYDRO:'💧', OOS:'⛔', RIS:'✅', NOTE:'📝', ADMIN:'🛠', ASSIGN:'👤', GADD:'➕', GISSUE:'🎽', GEDIT:'✏️', GSVC:'🔧', TURNIN:'↩️', GOOS:'⛔', GRIS:'✅', GRETIRE:'🗑', GNOTE:'📝', DIVE:'🌊', DIVEEDIT:'✏️'};
+  GADD:'Gear added', GISSUE:'Gear issued', GEDIT:'Gear edited', GSVC:'Service / inspection', TURNIN:'Turned in', GOOS:'Gear out of service', GRIS:'Gear back in service', GRETIRE:'Gear removed', GNOTE:'Gear note', DIVE:'Dive logged', DIVEEDIT:'Dive edited', PHOTO:'Photo added'};
+const ACT_IC = {FILL:'🫧', VISUAL:'🔍', HYDRO:'💧', OOS:'⛔', RIS:'✅', NOTE:'📝', ADMIN:'🛠', ASSIGN:'👤', GADD:'➕', GISSUE:'🎽', GEDIT:'✏️', GSVC:'🔧', TURNIN:'↩️', GOOS:'⛔', GRIS:'✅', GRETIRE:'🗑', GNOTE:'📝', DIVE:'🌊', DIVEEDIT:'✏️', PHOTO:'📷'};
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
 /* ---------- month math: dates are kept as "MM/YYYY" like the tags on the cylinders ---------- */
@@ -2594,7 +2598,16 @@ const demo = {
     if(e.dive.id){ const k=d.dives.findIndex(x=>x.id===e.dive.id); if(k<0) throw new Error('Dive not found'); v.id=e.dive.id; v.loggedBy=d.dives[k].loggedBy; v.updated=now; v.updatedBy=who; d.dives[k]=v; d.log.unshift(diveLogRow(v,'DIVEEDIT',e.name,e.unit,now)); }
     else { v.id=nextDiveId(d.dives.map(x=>x.id)); v.loggedBy=who; v.updated=now; v.updatedBy=who; d.dives.unshift(v); d.log.unshift(diveLogRow(v,'DIVE',e.name,e.unit,now)); }
     this.save(d); return this.getData(); },
+  async savePhoto(e){ const d=this.load(); if(!e.name) throw new Error('Sign in first'); if(!(d.dives||[]).some(x=>x.id===e.dive)) throw new Error('Dive not found');
+    d.photos=d.photos||[]; const id='demo-'+Date.now()+'-'+Math.random().toString(36).slice(2,6), now=new Date().toISOString();
+    mem['ph_'+id]=e.data; mem['ph_'+id+'_t']=e.thumb; d.photos.push({id, thumb:id+'_t', dive:e.dive, caption:String(e.caption||'').trim().slice(0,200), file:e.fileName||'photo.jpg', by:e.name, at:now});
+    const dv=d.dives.find(x=>x.id===e.dive); d.log.unshift({ts:now, action:'PHOTO', id:dv.id, cyl:diveLabel(dv), serial:'', result:'', date:'', by:'', name:e.name, unit:e.unit||'', notes:e.caption||e.fileName||'Photo'});
+    this.save(d); return this.getData(); },
+  async getPhoto(id){ const v=mem['ph_'+id]; if(!v) throw new Error('Practice photos aren’t kept after the page reloads'); return {mime:'image/jpeg', data:v.split(',')[1]}; },
+  async deletePhoto(a, id){ const who=this.auth(a); const d=this.load(); const k=(d.photos||[]).findIndex(p=>p.id===id); if(k<0) throw new Error('Photo not found');
+    d.photos.splice(k,1); this.save(d); return this.getData(); },
   async deleteDive(a, id){ const who=this.auth(a); const d=this.load(); const k=(d.dives||[]).findIndex(x=>x.id===id); if(k<0) throw new Error('Dive not found');
+    if((d.photos||[]).some(p=>p.dive===id)) throw new Error('Delete this dive’s photos first');
     d.log.unshift(diveLogRow(d.dives[k],'ADMIN',who,'Admin',new Date().toISOString(),'Deleted dive record')); d.dives.splice(k,1); this.save(d); return this.getData(); },
   async saveDiver(a, x){ this.auth(a); const d=this.load(); const n=String(x.name||'').trim(); if(!n) throw new Error('Enter a name');
     if(x.remove){ if(d.gear.some(g=>g.diver===n&&g.status!=='Retired')||d.cyls.some(c=>c.diver===n)) throw new Error('Turn in or move their gear and pony first'); d.divers=d.divers.filter(v=>v!==n); }
@@ -2748,11 +2761,14 @@ const api = {
   deleteGear: (a,id) => LIVE? gas('deleteGear', a, id) : demo.deleteGear(a,id),
   saveDiver: (a,x) => LIVE? gas('saveDiver', a, x) : demo.saveDiver(a,x),
   saveDive: e => LIVE? gas('saveDive', e) : demo.saveDive(e),
-  deleteDive: (a,id) => LIVE? gas('deleteDive', a, id) : demo.deleteDive(a,id)
+  deleteDive: (a,id) => LIVE? gas('deleteDive', a, id) : demo.deleteDive(a,id),
+  savePhoto: e => LIVE? gas('savePhoto', e) : demo.savePhoto(e),
+  getPhoto: id => LIVE? gas('getPhoto', id) : demo.getPhoto(id),
+  deletePhoto: (a,id) => LIVE? gas('deletePhoto', a, id) : demo.deletePhoto(a,id)
 };
 
 /* ---------- state ---------- */
-const S = { cyls:[], gear:[], divers:[], dives:[], df:'All', dq:'', dsp:'', log:[], admins:[], showRetired:false, crew:CREW_SEED, route:'home', sel:null, cf:'All', q:'', lq:'', now:null,
+const S = { cyls:[], gear:[], divers:[], dives:[], photos:[], df:'All', dq:'', dsp:'', log:[], admins:[], showRetired:false, crew:CREW_SEED, route:'home', sel:null, cf:'All', q:'', lq:'', now:null,
   me:(()=>{ try{ return JSON.parse(sget('sfrdive_me')||'null'); }catch(e){ return null; } })(),
   adm:(()=>{ try{ const s=JSON.parse(sessionStorage.getItem('sfrdive_adm')||'null'); return s? {n:s.n, pin:s.p, ok:true} : {}; }catch(e){ return {}; } })() };
 const $ = s => document.querySelector(s);
@@ -2762,7 +2778,7 @@ function toast(m){ const t=$('#toast'); t.textContent=m; t.style.display='block'
 function setStatus(cls, txt){ const p=$('#status'); p.className='pill '+cls; p.textContent=txt; }
 const cylById = id => S.cyls.find(c=>c.id===id);
 const gearById = id => S.gear.find(g=>g.id===id);
-function take(d){ S.cyls=d.cyls||[]; S.log=d.log||[]; S.gear=d.gear||[]; S.divers=d.divers||[]; S.dives=d.dives||[]; if(d.admins) S.admins=d.admins; if(d.crew&&d.crew.length) S.crew=d.crew; }
+function take(d){ S.cyls=d.cyls||[]; S.log=d.log||[]; S.gear=d.gear||[]; S.divers=d.divers||[]; S.dives=d.dives||[]; S.photos=d.photos||[]; if(d.admins) S.admins=d.admins; if(d.crew&&d.crew.length) S.crew=d.crew; }
 const isAdmin = () => !!(S.adm.ok && S.me && S.adm.n===S.me.name);
 
 /* ---------- load / save ---------- */
@@ -3147,7 +3163,7 @@ function diveStats(list, who){ let bt=0, inw=0, tr=0, mi=0; list.forEach(d=>d.pe
 function personChip(p){ return `<span class="due">${esc(p.diver)} · ${esc(p.role.replace(' diver',''))}${inWater(p)?` · ${esc(p.depth)} ft / ${esc(p.bottom)} min`:''}</span>`; }
 function diveCard(d){ const tr=isTraining(d); return `<button class="cyl" data-dive="${esc(d.id)}" style="border-left-color:${tr?'#21409a':'#ed1f24'}"><div class="mid">
   <div class="row" style="justify-content:space-between;align-items:flex-start"><div><div class="nm" style="font-size:19px">${esc(d.site)}</div><div class="meta">${niceDay(d.date)} ${niceTime(d.time)}${d.incident?' · Inc. '+esc(d.incident):''} · ${esc(d.goals.join(', '))}</div></div><span class="badge ${tr?'b-pend':'b-over'}">${esc(d.purpose)}</span></div>
-  <div class="dues">${d.people.map(personChip).join('')}</div></div></button>`; }
+  <div class="dues">${d.people.map(personChip).join('')}${(n=>n?`<span class="due">📷 ${n}</span>`:'')(photosOf(d.id).length)}</div></div></button>`; }
 function bindDive(){ $$('[data-dive]').forEach(b=>b.onclick=e=>{ e.preventDefault(); diveSheet(diveById(b.dataset.dive)); }); }
 /* miles between two GPS points */
 function gpsMiles(a,b,c,d){ const r=x=>x*Math.PI/180, R=3958.8, dl=r(c-a), dn=r(d-b); const h=Math.sin(dl/2)**2+Math.cos(r(a))*Math.cos(r(c))*Math.sin(dn/2)**2; return 2*R*Math.asin(Math.sqrt(h)); }
@@ -3192,11 +3208,13 @@ function diveSheet(d){ if(!d) return; const hist=S.log.filter(l=>l.id===d.id), L
        <span>Equipment</span><div>${L(p.equip)}</div><span>Exposure</span><div>${p.exposure==='Yes'?'<b style="color:var(--over)">Yes</b> – '+L(p.exposureHow):'No'}</div></div>`:''}</div>`).join('')}
     <h2>Risk assessment</h2><div class="card kv"><span>Risks</span><div>${L(d.risks)}</div><span>Water tested</span><div>${esc(d.tested)}${d.tested==='Yes'?' – '+esc(d.testResults):''}</div><span>Prior WQ issues</span><div>${L(d.prevIssues)}</div></div>
     <h2>Narrative</h2><div class="card" style="white-space:pre-wrap">${esc(d.notes)}</div>
+    <h2>Photos &amp; diagrams</h2><div class="phgrid" id="dsPh">${photosOf(d.id).map(p=>`<button class="ph" data-ph="${esc(p.id)}" data-th="${esc(p.thumb)}" title="${esc(p.caption||p.file)}"><span class="muted">…</span></button>`).join('')||'<div class="muted">None yet.</div>'}</div>
+    <button class="btn block" id="dsAddPh" style="margin-top:8px">📷 Add photos or diagrams</button>
     <p class="muted" style="font-size:12.5px">Certified true and accurate by ${esc(d.certBy)}${d.certAt?' on '+new Date(d.certAt).toLocaleString('en-US'):''} · ${esc(d.id)}</p>
     <div class="btns"><button class="btn dark" id="dsEdit">✏️ Edit</button><button class="btn" id="dsCopy">⧉ Log another like this</button></div>
     <h2>History</h2><div class="card" style="padding:4px 14px">${hist.map(l=>logLine(l,false)).join('')||'<div class="empty">—</div>'}</div>
     ${isAdmin()?'<button class="btn danger block" id="dsDel" style="margin-top:10px">Delete this dive (admin – for mistakes)</button>':''}`, ()=>{
-    $('#dsEdit').onclick=()=>diveForm(d);
+    $('#dsEdit').onclick=()=>diveForm(d); loadThumbs($('#dsPh')); $('#dsAddPh').onclick=()=>photoPicker(d);
     $('#dsCopy').onclick=()=>diveForm(Object.assign({}, d, {id:'', date:todayIso(), time:nowHm(), incident:'', notes:'', weather:[], wxSource:'', airTemp:'', certBy:'', certAt:'',
       people:d.people.map(p=>({diver:p.diver, role:p.role, depth:'', bottom:'', surfInt:'', cyl:'', gasUsed:'', egsCyl:p.egsCyl, egsUsed:'', equip:p.equip.slice(), exposure:'', exposureHow:[]}))}));
     $('#dsDel')&&($('#dsDel').onclick=async()=>{ const b=$('#dsDel'); if(!b.dataset.sure){ b.dataset.sure='1'; b.textContent='Tap again to delete for good'; return; }
@@ -3261,6 +3279,8 @@ function diveForm(d){
     <label class="f">Water tested for contamination?</label>${chipSet('tested',['No','Yes'],x.tested,false,true)}
     <div id="dfTestBox" style="${x.tested==='Yes'?'':'display:none'}"><label class="f">Results of water testing</label><input class="in" id="dfTest" value="${esc(x.tested==='Yes'?x.testResults:'')}"></div>
     <label class="f">Previous water quality issues</label>${chipSet('prevIssues',WQ_ISSUES,x.prevIssues,true)}
+    ${hdr('Photos & diagrams')}<div class="phgrid" id="dfPh"></div><button class="btn block" id="dfAddPh" type="button" style="margin-top:6px">📷 Add photos or diagrams</button>
+    <p class="muted" style="font-size:12.5px;margin:6px 0 0">Photos upload after you save. Snap a whiteboard or hand sketch for a diagram.</p>
     ${hdr('Narrative')}<textarea class="in" id="dfNotes" placeholder="Brief narrative of the dive: task, what was done or found, problems…" style="min-height:100px">${esc(x.notes)}</textarea>
     <label class="card row" style="margin-top:14px;gap:10px;cursor:pointer"><input type="checkbox" id="dfCert" style="width:22px;height:22px;flex:none"><span>I, <b>${esc(S.me.name)}</b>, certify that the information provided is true and accurate.</span></label>
     <button class="btn primary block" id="dfSave">Save dive</button>`, ()=>{
@@ -3274,6 +3294,8 @@ function diveForm(d){
       $$('.pcard [data-p="diver"]').forEach(s=>s.onchange=()=>{ const c=s.closest('.pcard'), o=c.querySelector('[data-p="other"]'); o.style.display=s.value==='__other'?'block':'none'; if(s.value==='__other') o.focus();
         const pony=s.value&&s.value!=='__other'&&ponyOf(s.value)[0], e=c.querySelector('[data-p="egsCyl"]'); if(pony&&!e.value) e.value=pony.id; }); };
     draw(); bindChips(sheet); showGeo();
+    st.newPh=[]; const drawPh=()=>{ $('#dfPh').innerHTML=st.newPh.map((p,i)=>`<div class="ph"><img src="${p.thumb}" alt=""><button class="phx" data-phx="${i}" aria-label="Remove">✕</button></div>`).join(''); $$('[data-phx]').forEach(b=>b.onclick=()=>{ st.newPh.splice(+b.dataset.phx,1); drawPh(); }); };
+    $('#dfAddPh').onclick=()=>pickImages(async files=>{ for(const f of files){ try{ st.newPh.push(await prepImage(f)); drawPh(); }catch(err){ toast(err.message); } } });
     sheet.querySelector('[data-set="tested"]').addEventListener('change',e=>{ $('#dfTestBox').style.display=chipVal(e.currentTarget,true)==='Yes'?'block':'none'; });
     $('#dfAdd').onclick=()=>{ collect(); st.people.push(newP('', st.people.length?'Backup diver':'Primary diver')); draw(); };
     const applyWx=c=>{ if(c.place && !$('#dfSite').value.trim()) $('#dfSite').value=c.place;
@@ -3298,9 +3320,40 @@ function diveForm(d){
         risks:cs('risks'), tested:cs('tested'), testResults:$('#dfTest').value, prevIssues:cs('prevIssues'), notes:$('#dfNotes').value, certBy:$('#dfCert').checked? S.me.name : '', people:st.people};
       try{ cleanDive(v, S.cyls.map(c=>c.id)); }catch(err){ toast(err.message); return; }
       const b=$('#dfSave'); b.disabled=true; b.textContent='Saving…'; setStatus('saving','Saving…');
-      try{ take(await api.saveDive({dive:v, name:S.me.name, unit:S.me.unit||''})); setStatus(LIVE?'live':'demo', LIVE?'Live':SANDBOX?'Sandbox':'Preview'); closeSheet(); toast(n?'Dive logged':'Dive saved'); if(S.route!=='dives') go('dives'); else render(); }
+      try{ const before=new Set(S.dives.map(z=>z.id)); take(await api.saveDive({dive:v, name:S.me.name, unit:S.me.unit||''})); const did=n? (S.dives.find(z=>!before.has(z.id))||{}).id : x.id; if(did&&st.newPh.length) await uploadPhotos(did, st.newPh.map(p=>Object.assign(p,{caption:''}))); setStatus(LIVE?'live':'demo', LIVE?'Live':SANDBOX?'Sandbox':'Preview'); closeSheet(); toast(n?'Dive logged':'Dive saved'); if(S.route!=='dives') go('dives'); else render(); }
       catch(err){ setStatus(LIVE?'live':'demo', LIVE?'Live':SANDBOX?'Sandbox':'Preview'); toast(err.message); b.disabled=false; b.textContent='Save dive'; } }; });
 }
+
+/* ---------- photos & diagrams: shrunk on the phone, kept in the Dive Team's private Drive, shown through the Sheet's script ---------- */
+const photosOf = id => S.photos.filter(p=>p.dive===id);
+const photoCache = {};
+function pickImages(cb){ const i=document.createElement('input'); i.type='file'; i.accept='image/*'; i.multiple=true; i.onchange=()=>cb([...i.files]); i.click(); }
+function shrink(file, max, q){ return new Promise((res,rej)=>{ const url=URL.createObjectURL(file), img=new Image();
+  img.onload=()=>{ const sc=Math.min(1, max/Math.max(img.naturalWidth, img.naturalHeight)), c=document.createElement('canvas'); c.width=Math.max(1,Math.round(img.naturalWidth*sc)); c.height=Math.max(1,Math.round(img.naturalHeight*sc));
+    const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', q)); };
+  img.onerror=()=>{ URL.revokeObjectURL(url); rej(new Error('Couldn’t read '+file.name+' – try a JPEG or PNG')); }; img.src=url; }); }
+async function prepImage(f){ return {fileName:(f.name||'photo').replace(/\.[^.]+$/,'')+'.jpg', data:await shrink(f,1600,0.82), thumb:await shrink(f,320,0.7)}; }
+async function uploadPhotos(diveId, list){ for(let i=0;i<list.length;i++){ const p=list[i]; toast('Uploading photo '+(i+1)+' of '+list.length+'…'); setStatus('saving','Uploading…');
+  try{ take(await api.savePhoto({dive:diveId, name:S.me.name, unit:S.me.unit||'', caption:p.caption||'', fileName:p.fileName, data:p.data, thumb:p.thumb})); }
+  catch(err){ setStatus(LIVE?'live':'demo', LIVE?'Live':SANDBOX?'Sandbox':'Preview'); toast('Photo '+(i+1)+' didn’t upload: '+err.message); return false; } }
+  setStatus(LIVE?'live':'demo', LIVE?'Live':SANDBOX?'Sandbox':'Preview'); toast(list.length+' photo'+(list.length===1?'':'s')+' saved'); return true; }
+async function photoData(id){ if(photoCache[id]) return photoCache[id]; const r=await api.getPhoto(id); return photoCache[id]='data:'+(r.mime||'image/jpeg')+';base64,'+r.data; }
+function loadThumbs(box){ if(!box) return; box.querySelectorAll('[data-th]').forEach(async b=>{ b.onclick=()=>photoView(b.dataset.ph);
+  try{ b.innerHTML=`<img src="${await photoData(b.dataset.th)}" alt="">`; }catch(e){ b.innerHTML='<span class="muted" style="font-size:11px;padding:4px;text-align:center">📷 tap to open</span>'; } }); }
+function photoView(id){ const p=S.photos.find(x=>x.id===id); if(!p) return; const d=diveById(p.dive);
+  openSheet(`<h3>${esc(p.caption||'Photo')}</h3><p class="sub">${d?esc(diveLabel(d))+' · '+niceDay(d.date)+' · ':''}added by ${esc(p.by)}${p.at?' '+new Date(p.at).toLocaleDateString('en-US'):''}</p>
+    <img class="phfull" id="pvImg" alt="${esc(p.caption||p.file)}"><div class="btns" style="margin-top:10px"><button class="btn" id="pvBack">← Back to dive</button>${isAdmin()?'<button class="btn danger" id="pvDel">Delete photo</button>':'<span></span>'}</div>`, async()=>{
+    $('#pvBack').onclick=()=>d&&diveSheet(d);
+    $('#pvDel')&&($('#pvDel').onclick=async()=>{ const b=$('#pvDel'); if(!b.dataset.sure){ b.dataset.sure='1'; b.textContent='Tap again to delete'; return; }
+      try{ take(await api.deletePhoto({name:S.adm.n,pin:S.adm.pin}, p.id)); toast('Photo deleted'); d? diveSheet(diveById(d.id)) : closeSheet(); render(); }catch(err){ toast(err.message); } });
+    try{ $('#pvImg').src=await photoData(p.id); }catch(err){ $('#pvImg').alt=err.message; toast(err.message); } }); }
+function photoPicker(d){ if(!S.me){ signIn(()=>photoPicker(d)); return; }
+  pickImages(async files=>{ if(!files.length) return; const list=[]; for(const f of files){ try{ list.push(await prepImage(f)); }catch(err){ toast(err.message); } } if(!list.length) return;
+    openSheet(`<h3>Add ${list.length} photo${list.length===1?'':'s'}</h3><p class="sub">${esc(diveLabel(d))} · ${niceDay(d.date)}. A short caption helps (e.g. “search pattern diagram”).</p>
+      ${list.map((p,i)=>`<div class="row" style="margin:8px 0"><div class="ph" style="width:72px;flex:none"><img src="${p.thumb}" alt=""></div><input class="in" data-cap="${i}" placeholder="Caption – optional" maxlength="200"></div>`).join('')}
+      <button class="btn primary block" id="phGo">Upload</button>`, ()=>{
+      $('#phGo').onclick=async()=>{ $$('[data-cap]').forEach(i=>list[+i.dataset.cap].caption=i.value); const b=$('#phGo'); b.disabled=true; b.textContent='Uploading…';
+        await uploadPhotos(d.id, list); diveSheet(diveById(d.id)); render(); }; }); }); }
 
 /* time reports: training, mission and in-water time; gear use */
 VIEWS.divestats = () => { const yr=today().getFullYear(), P={ [yr]:d=>d.date.slice(0,4)===String(yr), [yr-1]:d=>d.date.slice(0,4)===String(yr-1), '12 mo':d=>sinceDays(d.date,365), 'All':()=>true };

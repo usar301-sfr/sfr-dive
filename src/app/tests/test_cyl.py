@@ -126,13 +126,30 @@ async def main():
         await pg.click('#dfSave'); await pg.wait_for_timeout(300)
         assert 'certify' in (await pg.inner_text('#toast')).lower()   # must tick the certification box
         await pg.screenshot(path=SHOTS + '/19_diveform.png', full_page=False)
-        await pg.check('#dfCert'); await pg.click('#dfSave'); await pg.wait_for_timeout(500)
+        async with pg.expect_file_chooser() as fc: await pg.click('#dfAddPh')
+        await (await fc.value).set_files(['/tmp/test_photo.jpg']); await pg.wait_for_timeout(800)
+        assert await pg.locator('#dfPh img').count() == 1
+        await pg.check('#dfCert'); await pg.click('#dfSave'); await pg.wait_for_timeout(1200)
         dv = await pg.evaluate("S.dives.find(d=>d.incident==='26-1234')")
+        phs = await pg.evaluate(f"photosOf('{dv['id']}')"); assert len(phs) == 1, phs   # uploaded after the save
+        w = await pg.evaluate(f"api.getPhoto(photosOf('{dv['id']}')[0].id).then(r=>new Promise(ok=>{{ const i=new Image(); i.onload=()=>ok([i.naturalWidth,i.naturalHeight]); i.src='data:image/jpeg;base64,'+r.data; }}))")
+        assert w == [1600, 1067], w   # shrunk from 3000 x 2000
         assert dv and dv['purpose'] == 'Mission' and dv['goals'] == ['Rescue'] and dv['lat'] == 33.2012 and dv['weather'] == ['Partly sunny', 'Windy'], dv
         assert len(dv['people']) == 3 and dv['people'][0]['bottom'] == 22 and dv['people'][0]['equip'] == ['FFM', 'Comms'] and dv['people'][2]['diver'] == 'Mutual Aid Diver', dv['people']
         assert dv['people'][1]['egsCyl'] == '' and dv['people'][1]['depth'] == '', dv['people'][1]   # backup never went in: no air fields kept
         await pg.click(f'[data-dive="{dv["id"]}"]'); await pg.wait_for_timeout(200)
+        async with pg.expect_file_chooser() as fc: await pg.click('#dsAddPh')
+        await (await fc.value).set_files(['/tmp/test_sketch.png']); await pg.wait_for_timeout(800)
+        await pg.fill('[data-cap="0"]', 'Search pattern diagram'); await pg.click('#phGo'); await pg.wait_for_timeout(1200)
+        assert len(await pg.evaluate(f"photosOf('{dv['id']}')")) == 2
+        assert await pg.locator('#dsPh img').count() == 2
+        await pg.locator('#dsPh [data-ph]').nth(1).scroll_into_view_if_needed()
         await pg.screenshot(path=SHOTS + '/20_divesheet.png', full_page=False)
+        await pg.locator('#dsPh [data-ph]').nth(1).click(); await pg.wait_for_timeout(400)
+        assert 'diagram' in (await pg.inner_text('#sheet h3')).lower()
+        assert (await pg.get_attribute('#pvImg', 'src') or '').startswith('data:image/jpeg')
+        await pg.screenshot(path=SHOTS + '/22_photo.png', full_page=False)
+        await pg.click('#pvBack'); await pg.wait_for_timeout(300)
         await pg.click('#dsEdit'); await pg.fill('#dfSite', 'Test pond (east)'); await pg.check('#dfCert'); await pg.click('#dfSave'); await pg.wait_for_timeout(500)
         assert (await pg.evaluate(f"diveById('{dv['id']}').site")) == 'Test pond (east)'
         await pg.evaluate("go('divestats')"); await pg.wait_for_timeout(200)

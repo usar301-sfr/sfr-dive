@@ -43,7 +43,7 @@ On the **Admins** tab, type a PIN in column B next to your name. Add more admins
 3. Send that URL to Claude. Claude puts it in `config.js`, and the live link switches from **Preview** to **Live**.
 
 ## Later changes to Code.gs
-Paste the new `Code.gs` and click **Save**. If the update adds a tab, pick **setup** in the Run list and click **Run** (it only adds what's missing). If Google asks for permission again, approve it – the dive log's weather lookup needs permission to "connect to an external service" (the National Weather Service and OpenStreetMap). Then **Deploy ▸ Manage deployments ▸** pencil **▸ Version: New version ▸ Deploy**. Never **New deployment** – that changes the URL.
+Paste the new `Code.gs` and click **Save**. If the update adds a tab, pick **setup** in the Run list and click **Run** (it only adds what's missing). If Google asks for permission again, approve it – the dive log's weather lookup needs permission to "connect to an external service" (the National Weather Service and OpenStreetMap), and dive photos need permission to "see, edit, create and delete" files in that account's Google Drive (photos go in the private **SFR Dive Team Photos** folder). Then **Deploy ▸ Manage deployments ▸** pencil **▸ Version: New version ▸ Deploy**. Never **New deployment** – that changes the URL.
 
 ## Good to know
 - The **Log** tab is the permanent record: date, what was done, cylinder, serial and who did it (29 CFR 1910.430(a)(2)).
