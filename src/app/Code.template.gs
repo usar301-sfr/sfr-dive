@@ -26,48 +26,8 @@ const ADMIN_HEADERS = ['Name', 'PIN'];
 const SEED_ADMINS = ['Chris Savage'];
 const API_VERSION = 2;
 
-/* ---------- rules shared with the page (copied in by build.py) ---------- */
-/*__SHARED__*/
 
-/* ---------- web app entry ---------- */
-function doGet(e) {
-  if (e && e.parameter && e.parameter.api) {
-    let args = [];
-    try { args = JSON.parse(e.parameter.args || '[]'); } catch (x) {}
-    return api_(e.parameter.api, args);
-  }
-  // Opening the script link itself just points to the app (the app lives on GitHub Pages)
-  return HtmlService.createHtmlOutput('<p style="font:16px sans-serif">SFR Dive Team app: <a href="https://usar301-sfr.github.io/sfr-dive/" target="_top">usar301-sfr.github.io/sfr-dive</a></p>')
-    .setTitle('SFR Dive Team');
-}
-function doPost(e) {
-  let body = {};
-  try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (x) {}
-  return api_(body.fn, Array.isArray(body.args) ? body.args : []);
-}
-/** Only these server functions can be called from the GitHub page. */
-const API_FNS = {
-  getData: () => getData(),
-  logEntry: (entry) => logEntry(entry),
-  adminLogin: (auth) => adminLogin(auth),
-  saveCyl: (auth, cyl) => saveCyl(auth, cyl),
-  deleteCyl: (auth, id) => deleteCyl(auth, id),
-  gearEntry: (entry) => gearEntry(entry),
-  deleteGear: (auth, id) => deleteGear(auth, id),
-  saveDiver: (auth, x) => saveDiver(auth, x)
-};
-function api_(fn, args) {
-  let out;
-  try {
-    if (!Object.prototype.hasOwnProperty.call(API_FNS, fn)) throw new Error('Unknown request');
-    out = { result: API_FNS[fn].apply(null, args || []) };
-  } catch (err) {
-    out = { error: String((err && err.message) || err) };
-  }
-  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
-}
-
-/* ---------- setup ---------- */
+/* ---------- setup (Run ▸ setup – it is the first function in the Run list) ---------- */
 function styleHead_(sh, n) {
   sh.setFrozenRows(1);
   sh.getRange(1, 1, 1, n).setFontWeight('bold').setBackground('#21409a').setFontColor('#ffffff');
@@ -133,6 +93,44 @@ function nextFormula_(col, months, title) {
   const r = col + '2:' + col;
   const d = 'IF(ISNUMBER(' + r + '),' + r + ',DATE(VALUE(REGEXEXTRACT(' + r + '&"","\\d{4}$")),VALUE(REGEXEXTRACT(' + r + '&"","^\\d{1,2}")),1))';
   return '={"' + title + '";ARRAYFORMULA(IF(' + r + '="","",IFERROR(TEXT(EDATE(' + d + ',' + months + '),"MM/yyyy"),"check date")))}';
+}
+
+/* ---------- web app entry ---------- */
+function doGet(e) {
+  if (e && e.parameter && e.parameter.api) {
+    let args = [];
+    try { args = JSON.parse(e.parameter.args || '[]'); } catch (x) {}
+    return api_(e.parameter.api, args);
+  }
+  // Opening the script link itself just points to the app (the app lives on GitHub Pages)
+  return HtmlService.createHtmlOutput('<p style="font:16px sans-serif">SFR Dive Team app: <a href="https://usar301-sfr.github.io/sfr-dive/" target="_top">usar301-sfr.github.io/sfr-dive</a></p>')
+    .setTitle('SFR Dive Team');
+}
+function doPost(e) {
+  let body = {};
+  try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (x) {}
+  return api_(body.fn, Array.isArray(body.args) ? body.args : []);
+}
+/** Only these server functions can be called from the GitHub page. */
+const API_FNS = {
+  getData: () => getData(),
+  logEntry: (entry) => logEntry(entry),
+  adminLogin: (auth) => adminLogin(auth),
+  saveCyl: (auth, cyl) => saveCyl(auth, cyl),
+  deleteCyl: (auth, id) => deleteCyl(auth, id),
+  gearEntry: (entry) => gearEntry(entry),
+  deleteGear: (auth, id) => deleteGear(auth, id),
+  saveDiver: (auth, x) => saveDiver(auth, x)
+};
+function api_(fn, args) {
+  let out;
+  try {
+    if (!Object.prototype.hasOwnProperty.call(API_FNS, fn)) throw new Error('Unknown request');
+    out = { result: API_FNS[fn].apply(null, args || []) };
+  } catch (err) {
+    out = { error: String((err && err.message) || err) };
+  }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }
 
 /* ---------- reading ---------- */
@@ -356,5 +354,8 @@ function deleteCyl(a, id) {
   });
   return getData();
 }
+
+/* ---------- rules shared with the page (copied in by build.py) ---------- */
+/*__SHARED__*/
 
 const SEED_CREW = /*__CREW__*/;

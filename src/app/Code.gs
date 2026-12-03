@@ -26,155 +26,8 @@ const ADMIN_HEADERS = ['Name', 'PIN'];
 const SEED_ADMINS = ['Chris Savage'];
 const API_VERSION = 2;
 
-/* ---------- rules shared with the page (copied in by build.py) ---------- */
-const HYDRO_MONTHS = 60;   // DOT-3AL: hydrostatic requalification every 5 years
-const VISUAL_MONTHS = 12;  // visual inspection every 12 months (dive-industry / team practice)
-const SOON_DAYS = 60;      // "due soon" window
-const STATUSES = ['In Service', 'Out of Service', 'Condemned', 'Pending'];  // Pending = held for future inventory, not on the OSHA forms yet
-const ACT = {FILL:'Filled', VISUAL:'Visual inspection', HYDRO:'Hydro test', OOS:'Out of service', RIS:'Back in service', NOTE:'Note', ADMIN:'Admin change', ASSIGN:'Assigned',
-  GADD:'Gear added', GISSUE:'Gear issued', GEDIT:'Gear edited', GSVC:'Service / inspection', TURNIN:'Turned in', GOOS:'Gear out of service', GRIS:'Gear back in service', GRETIRE:'Gear removed', GNOTE:'Gear note'};
-const ACT_IC = {FILL:'🫧', VISUAL:'🔍', HYDRO:'💧', OOS:'⛔', RIS:'✅', NOTE:'📝', ADMIN:'🛠', ASSIGN:'👤', GADD:'➕', GISSUE:'🎽', GEDIT:'✏️', GSVC:'🔧', TURNIN:'↩️', GOOS:'⛔', GRIS:'✅', GRETIRE:'🗑', GNOTE:'📝'};
-const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
-/* ---------- month math: dates are kept as "MM/YYYY" like the tags on the cylinders ---------- */
-function pm(s){ const m=/^\s*(\d{1,2})\/(\d{4})\s*$/.exec(String(s||'')); if(!m) return null; const o={m:+m[1], y:+m[2]}; return o.m>=1&&o.m<=12? o : null; }
-const fm = o => o? String(o.m).padStart(2,'0')+'/'+o.y : '';
-const nice = o => o? MON[o.m-1]+' '+o.y : '—';
-function addM(o,n){ const t=o.y*12+(o.m-1)+n; return {y:Math.floor(t/12), m:t%12+1}; }
-const endOf = o => new Date(o.y, o.m, 0, 23, 59, 59);            // last day of that month
-function today(){ return (typeof S!=='undefined'&&S.now)? new Date(S.now) : new Date(); }
-function thisMonth(){ const d=today(); return {m:d.getMonth()+1, y:d.getFullYear()}; }
-/* due date = end of the month, N months after the last test */
-function due(last, months){ const p=pm(last); if(!p) return {st:'none', next:null, days:null};
-  const next=addM(p,months), days=Math.ceil((endOf(next)-today())/864e5);
-  return {next, days, st: days<0? 'over' : days<=SOON_DAYS? 'soon' : 'ok'}; }
-function cylState(c){ const h=due(c.hydro,HYDRO_MONTHS), v=due(c.visual,VISUAL_MONTHS);
-  const st = c.status==='Pending'? 'pend' : c.status!=='In Service'? 'oos' : (h.st==='over'||v.st==='over')? 'over' : (h.st==='soon'||v.st==='soon')? 'soon' : (h.st==='none'||v.st==='none')? 'unk' : 'ok';
-  return {h, v, st}; }
-const ST_LABEL = {ok:'Current', soon:'Due soon', over:'Overdue', oos:'Out of service', unk:'Dates missing', pend:'Pending'};
-function stLabel(c,s){ return s.st==='oos'? c.status : ST_LABEL[s.st]; }
-function daysTxt(d){ if(d==null) return ''; if(d<0) return Math.abs(d)+' day'+(Math.abs(d)===1?'':'s')+' overdue'; if(d===0) return 'due today'; if(d<=62) return d+' day'+(d===1?'':'s')+' left'; const m=Math.round(d/30.4); return 'in '+m+' months'; }
-/* fill rules: no fill when out of service or hydro out of date (DOT); visual out of date = warning */
-function fillBlock(c){ if(c.status!=='In Service') return c.label+' is '+c.status.toLowerCase()+' – do not fill.'; const h=due(c.hydro,HYDRO_MONTHS);
-  if(h.st==='over') return 'Hydro test is out of date (was due '+nice(h.next)+') – do not fill until it passes a hydro test.'; if(h.st==='none') return 'No hydro date on file – check the cylinder before filling.'; return ''; }
-
-/* Shared rules for one log entry – same rules as logEntry() in Code.gs. Returns the log row; changes c in place. */
-function applyEntry(c, e, now){
-  const notes=String(e.notes||'').trim(), by=String(e.by||'').trim(), date=String(e.date||'').trim(), res=e.result==='Fail'?'Fail':'Pass';
-  const row={ts:now, action:e.action, id:c.id, cyl:c.label, serial:c.serial, result:'', date:'', by:'', name:e.name, unit:e.unit||'', notes};
-  const notFuture = ()=>{ const p=pm(date); if(!p) throw new Error('Pick the month and year it was done'); const t=thisMonth(); if(p.y*12+p.m > t.y*12+t.m) throw new Error('That date is in the future'); };
-  if(e.action==='FILL'){ const b=fillBlock(c); if(b) throw new Error(b); row.result=e.psi? String(e.psi)+' psi' : ''; }
-  else if(e.action==='VISUAL'){ notFuture(); if(!by) throw new Error('Enter the inspector'); row.result=res; row.date=date; row.by=by+(e.byNo?' #'+e.byNo:'');
-    if(res==='Pass'){ c.visual=date; c.insp=by; c.inspNo=String(e.byNo||'').trim(); } else { if(!notes) throw new Error('Say why it failed'); c.status='Out of Service'; } }
-  else if(e.action==='HYDRO'){ notFuture(); row.result=res; row.date=date; row.by=by;
-    if(res==='Pass') c.hydro=date; else { if(!notes) throw new Error('Say why it failed'); c.status='Condemned'; } }
-  else if((e.action==='OOS'||e.action==='RIS')&&c.status==='Pending') throw new Error('Pending cylinders aren’t in service yet – an admin activates them');
-  else if(e.action==='OOS'){ if(!notes) throw new Error('Say why it is coming out of service'); if(c.status==='Condemned') throw new Error('Already condemned'); c.status='Out of Service'; }
-  else if(e.action==='RIS'){ if(c.status==='Condemned') throw new Error('A condemned cylinder can’t go back in service'); if(due(c.hydro,HYDRO_MONTHS).st==='over') throw new Error('Hydro test is out of date – it needs a passing hydro test first'); c.status='In Service'; }
-  else if(e.action==='NOTE'){ if(!notes) throw new Error('Type the note'); }
-  else if(e.action==='ASSIGN'){ const to=String(e.diver||'').trim(), was=String(c.diver||''); if(to===was) throw new Error('No change');
-    row.result=to? 'to '+to : 'to team pool'; row.notes=[was?'was '+was:'', notes].filter(Boolean).join(' – '); c.diver=to; }
-  else throw new Error('Unknown action');
-  c.updated=now; c.updatedBy=e.name+(e.unit?' – '+e.unit:'');
-  return row;
-}
-
-const CYL_FIELDS = ['id','label','type','color','cap','mfr','model','spec','psi','serial','hydro','visual','insp','inspNo','status','loc','notes','diver'];
-const CYL_NAMES = {id:'ID',label:'Name',type:'Type',color:'Color',cap:'Capacity',mfr:'Mfr',model:'Model',spec:'DOT spec',psi:'Service PSI',serial:'Serial',hydro:'Last hydro',visual:'Last visual',insp:'Inspector',inspNo:'Inspector #',status:'Status',loc:'Location',notes:'Notes',diver:'Assigned to'};
-function cleanCyl(x){ const o={}; CYL_FIELDS.forEach(f=>o[f]=String(x[f]??'').trim()); o.psi=o.psi? Number(o.psi)||o.psi : '';
-  if(!o.id) throw new Error('ID is required'); if(!/^[A-Za-z0-9-]{1,12}$/.test(o.id)) throw new Error('ID: letters, numbers and dashes only (e.g. 80-7)');
-  if(!o.label) o.label=o.id; if(!STATUSES.includes(o.status)) o.status='In Service';
-  ['hydro','visual'].forEach(f=>{ if(o[f]&&!pm(o[f])) throw new Error(CYL_NAMES[f]+': use MM/YYYY'); if(o[f]) o[f]=fm(pm(o[f])); });
-  return o; }
-function keepId(old, clean, taken){ if(clean.id===old.id) return; if(old.status!=='Pending'){ clean.id=old.id; return; }
-  if(taken(clean.id)) throw new Error('That ID is already used'); }
-function diffCyl(a,b){ return CYL_FIELDS.filter(f=>String(a[f]??'')!==String(b[f]??'')).map(f=>CYL_NAMES[f]+' '+(a[f]||'—')+' → '+(b[f]||'—')).join('; '); }
-
-/* ---------- issued gear ---------- */
-const GEAR_CATS = [['Full-face mask',12],['Regulator',12],['Pony regulator',12],['BCD / harness',12],['Drysuit',12],['Drysuit undergarment',0],['Wetsuit',0],
-  ['Hood',0],['Gloves',0],['Boots',0],['Fins',0],['Mask (backup)',0],['Dive computer',0],['Comms unit',0],['Knife / cutting tool',0],['Light',0],
-  ['Tether / tending line',0],['Weights / weight harness',0],['Gear bag',0],['Other',0]];   // [category, default service interval in months (0 = none)]
-const GEAR_STATUSES = ['In Use','In Stock','Out of Service','Retired'];
-const GEAR_FIELDS = ['id','diver','cat','item','make','model','size','serial','owner','issued','lastSvc','every','status','notes'];
-const GEAR_NAMES = {id:'ID',diver:'Diver',cat:'Category',item:'Item',make:'Make',model:'Model',size:'Size',serial:'Serial',owner:'Owner',issued:'Issued',lastSvc:'Last service',every:'Service every (months)',status:'Status',notes:'Notes'};
-function cleanGear(x, divers){ const o={}; GEAR_FIELDS.forEach(f=>o[f]=String(x[f]??'').trim());
-  if(!o.cat) throw new Error('Pick a category'); if(!o.item) o.item=o.cat;
-  if(o.diver && divers && divers.indexOf(o.diver)<0) throw new Error('Unknown diver: '+o.diver);
-  o.owner = o.owner==='Personal'? 'Personal' : 'Team';
-  if(o.owner==='Personal' && !o.diver) throw new Error('Personal gear needs the diver who owns it');
-  ['issued','lastSvc'].forEach(f=>{ if(o[f]){ if(!pm(o[f])) throw new Error(GEAR_NAMES[f]+': use MM/YYYY'); o[f]=fm(pm(o[f])); } });
-  if(o.every && !/^\d{1,3}$/.test(o.every)) throw new Error('Service every: number of months'); o.every = o.every? Number(o.every) : '';
-  if(GEAR_STATUSES.indexOf(o.status)<0) o.status = o.diver? 'In Use' : 'In Stock';
-  if(o.status==='In Use' && !o.diver) o.status='In Stock'; if(o.status==='In Stock' && o.diver) o.status='In Use';
-  return o; }
-function gearDue(g){ return g.every && g.status!=='Retired'? due(g.lastSvc, Number(g.every)) : {st:'na', next:null, days:null}; }
-function nextGearId(ids){ let n=0; ids.forEach(i=>{ const m=/^G-(\d+)$/.exec(i); if(m) n=Math.max(n,+m[1]); }); return 'G-'+String(n+1).padStart(4,'0'); }
-function gearLabel(g){ return g.item+(g.size?' ('+g.size+')':''); }
-/* One gear action – same rules on the phone and in Code.gs. g changes in place (for GADD, g is the new item). Returns the log row. */
-function applyGear(g, e, now, divers){
-  const notes=String(e.notes||'').trim();
-  const row={ts:now, action:e.action, id:g.id, cyl:gearLabel(g), serial:g.serial||'', result:'', date:'', by:'', name:e.name, unit:e.unit||'', notes};
-  if(e.action!=='GADD' && e.action!=='GNOTE' && g.status==='Retired') throw new Error('This item was removed from the list');
-  if(e.action==='GADD'){ if(g.diver&&g.owner==='Team') row.action='GISSUE'; row.result = g.diver? (g.owner==='Personal'?'Personal – ':'')+g.diver : 'Team stock'; }
-  else if(e.action==='GEDIT'){ const n=cleanGear(Object.assign({}, g, e.gear||{}, {id:g.id, status:g.status}), divers);
-    const ch=GEAR_FIELDS.filter(f=>String(g[f]??'')!==String(n[f]??'')).map(f=>GEAR_NAMES[f]+' '+(g[f]||'—')+' → '+(n[f]||'—')).join('; ');
-    if(!ch) throw new Error('No changes');
-    if(n.diver!==g.diver){ row.action = n.diver&&n.owner==='Team'? 'GISSUE' : 'GEDIT'; row.result = n.diver||'Team stock'; }
-    Object.assign(g,n); row.cyl=gearLabel(g); row.serial=g.serial; row.notes=[ch,notes].filter(Boolean).join(' – '); }
-  else if(e.action==='GSVC'){ const date=String(e.date||'').trim(), p=pm(date); if(!p) throw new Error('Pick the month and year it was done');
-    const t=thisMonth(); if(p.y*12+p.m > t.y*12+t.m) throw new Error('That date is in the future');
-    const res=e.result==='Fail'?'Fail':'Pass'; row.result=res; row.date=fm(p); row.by=String(e.by||'').trim();
-    if(res==='Pass') g.lastSvc=fm(p); else { if(!notes) throw new Error('Say why it failed'); g.status='Out of Service'; } }
-  else if(e.action==='TURNIN'){ if(g.owner==='Personal') throw new Error('Personal gear isn’t turned in – use Remove instead'); if(!g.diver) throw new Error('Already in team stock');
-    row.result='from '+g.diver; g.diver=''; if(g.status==='In Use') g.status='In Stock'; }
-  else if(e.action==='GOOS'){ if(!notes) throw new Error('Say what’s wrong with it'); g.status='Out of Service'; }
-  else if(e.action==='GRIS'){ if(g.status!=='Out of Service') throw new Error('It isn’t out of service'); g.status = g.diver? 'In Use' : 'In Stock'; }
-  else if(e.action==='GRETIRE'){ if(!notes) throw new Error('Say why (worn out, lost, diver left the team…)'); g.status='Retired'; }
-  else if(e.action==='GNOTE'){ if(!notes) throw new Error('Type the note'); }
-  else throw new Error('Unknown action');
-  g.updated=now; g.updatedBy=e.name+(e.unit?' – '+e.unit:'');
-  return row; }
-
-
-/* ---------- web app entry ---------- */
-function doGet(e) {
-  if (e && e.parameter && e.parameter.api) {
-    let args = [];
-    try { args = JSON.parse(e.parameter.args || '[]'); } catch (x) {}
-    return api_(e.parameter.api, args);
-  }
-  // Opening the script link itself just points to the app (the app lives on GitHub Pages)
-  return HtmlService.createHtmlOutput('<p style="font:16px sans-serif">SFR Dive Team app: <a href="https://usar301-sfr.github.io/sfr-dive/" target="_top">usar301-sfr.github.io/sfr-dive</a></p>')
-    .setTitle('SFR Dive Team');
-}
-function doPost(e) {
-  let body = {};
-  try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (x) {}
-  return api_(body.fn, Array.isArray(body.args) ? body.args : []);
-}
-/** Only these server functions can be called from the GitHub page. */
-const API_FNS = {
-  getData: () => getData(),
-  logEntry: (entry) => logEntry(entry),
-  adminLogin: (auth) => adminLogin(auth),
-  saveCyl: (auth, cyl) => saveCyl(auth, cyl),
-  deleteCyl: (auth, id) => deleteCyl(auth, id),
-  gearEntry: (entry) => gearEntry(entry),
-  deleteGear: (auth, id) => deleteGear(auth, id),
-  saveDiver: (auth, x) => saveDiver(auth, x)
-};
-function api_(fn, args) {
-  let out;
-  try {
-    if (!Object.prototype.hasOwnProperty.call(API_FNS, fn)) throw new Error('Unknown request');
-    out = { result: API_FNS[fn].apply(null, args || []) };
-  } catch (err) {
-    out = { error: String((err && err.message) || err) };
-  }
-  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
-}
-
-/* ---------- setup ---------- */
+/* ---------- setup (Run ▸ setup – it is the first function in the Run list) ---------- */
 function styleHead_(sh, n) {
   sh.setFrozenRows(1);
   sh.getRange(1, 1, 1, n).setFontWeight('bold').setBackground('#21409a').setFontColor('#ffffff');
@@ -240,6 +93,44 @@ function nextFormula_(col, months, title) {
   const r = col + '2:' + col;
   const d = 'IF(ISNUMBER(' + r + '),' + r + ',DATE(VALUE(REGEXEXTRACT(' + r + '&"","\\d{4}$")),VALUE(REGEXEXTRACT(' + r + '&"","^\\d{1,2}")),1))';
   return '={"' + title + '";ARRAYFORMULA(IF(' + r + '="","",IFERROR(TEXT(EDATE(' + d + ',' + months + '),"MM/yyyy"),"check date")))}';
+}
+
+/* ---------- web app entry ---------- */
+function doGet(e) {
+  if (e && e.parameter && e.parameter.api) {
+    let args = [];
+    try { args = JSON.parse(e.parameter.args || '[]'); } catch (x) {}
+    return api_(e.parameter.api, args);
+  }
+  // Opening the script link itself just points to the app (the app lives on GitHub Pages)
+  return HtmlService.createHtmlOutput('<p style="font:16px sans-serif">SFR Dive Team app: <a href="https://usar301-sfr.github.io/sfr-dive/" target="_top">usar301-sfr.github.io/sfr-dive</a></p>')
+    .setTitle('SFR Dive Team');
+}
+function doPost(e) {
+  let body = {};
+  try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (x) {}
+  return api_(body.fn, Array.isArray(body.args) ? body.args : []);
+}
+/** Only these server functions can be called from the GitHub page. */
+const API_FNS = {
+  getData: () => getData(),
+  logEntry: (entry) => logEntry(entry),
+  adminLogin: (auth) => adminLogin(auth),
+  saveCyl: (auth, cyl) => saveCyl(auth, cyl),
+  deleteCyl: (auth, id) => deleteCyl(auth, id),
+  gearEntry: (entry) => gearEntry(entry),
+  deleteGear: (auth, id) => deleteGear(auth, id),
+  saveDiver: (auth, x) => saveDiver(auth, x)
+};
+function api_(fn, args) {
+  let out;
+  try {
+    if (!Object.prototype.hasOwnProperty.call(API_FNS, fn)) throw new Error('Unknown request');
+    out = { result: API_FNS[fn].apply(null, args || []) };
+  } catch (err) {
+    out = { error: String((err && err.message) || err) };
+  }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }
 
 /* ---------- reading ---------- */
@@ -463,5 +354,115 @@ function deleteCyl(a, id) {
   });
   return getData();
 }
+
+/* ---------- rules shared with the page (copied in by build.py) ---------- */
+const HYDRO_MONTHS = 60;   // DOT-3AL: hydrostatic requalification every 5 years
+const VISUAL_MONTHS = 12;  // visual inspection every 12 months (dive-industry / team practice)
+const SOON_DAYS = 60;      // "due soon" window
+const STATUSES = ['In Service', 'Out of Service', 'Condemned', 'Pending'];  // Pending = held for future inventory, not on the OSHA forms yet
+const ACT = {FILL:'Filled', VISUAL:'Visual inspection', HYDRO:'Hydro test', OOS:'Out of service', RIS:'Back in service', NOTE:'Note', ADMIN:'Admin change', ASSIGN:'Assigned',
+  GADD:'Gear added', GISSUE:'Gear issued', GEDIT:'Gear edited', GSVC:'Service / inspection', TURNIN:'Turned in', GOOS:'Gear out of service', GRIS:'Gear back in service', GRETIRE:'Gear removed', GNOTE:'Gear note'};
+const ACT_IC = {FILL:'🫧', VISUAL:'🔍', HYDRO:'💧', OOS:'⛔', RIS:'✅', NOTE:'📝', ADMIN:'🛠', ASSIGN:'👤', GADD:'➕', GISSUE:'🎽', GEDIT:'✏️', GSVC:'🔧', TURNIN:'↩️', GOOS:'⛔', GRIS:'✅', GRETIRE:'🗑', GNOTE:'📝'};
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+/* ---------- month math: dates are kept as "MM/YYYY" like the tags on the cylinders ---------- */
+function pm(s){ const m=/^\s*(\d{1,2})\/(\d{4})\s*$/.exec(String(s||'')); if(!m) return null; const o={m:+m[1], y:+m[2]}; return o.m>=1&&o.m<=12? o : null; }
+const fm = o => o? String(o.m).padStart(2,'0')+'/'+o.y : '';
+const nice = o => o? MON[o.m-1]+' '+o.y : '—';
+function addM(o,n){ const t=o.y*12+(o.m-1)+n; return {y:Math.floor(t/12), m:t%12+1}; }
+const endOf = o => new Date(o.y, o.m, 0, 23, 59, 59);            // last day of that month
+function today(){ return (typeof S!=='undefined'&&S.now)? new Date(S.now) : new Date(); }
+function thisMonth(){ const d=today(); return {m:d.getMonth()+1, y:d.getFullYear()}; }
+/* due date = end of the month, N months after the last test */
+function due(last, months){ const p=pm(last); if(!p) return {st:'none', next:null, days:null};
+  const next=addM(p,months), days=Math.ceil((endOf(next)-today())/864e5);
+  return {next, days, st: days<0? 'over' : days<=SOON_DAYS? 'soon' : 'ok'}; }
+function cylState(c){ const h=due(c.hydro,HYDRO_MONTHS), v=due(c.visual,VISUAL_MONTHS);
+  const st = c.status==='Pending'? 'pend' : c.status!=='In Service'? 'oos' : (h.st==='over'||v.st==='over')? 'over' : (h.st==='soon'||v.st==='soon')? 'soon' : (h.st==='none'||v.st==='none')? 'unk' : 'ok';
+  return {h, v, st}; }
+const ST_LABEL = {ok:'Current', soon:'Due soon', over:'Overdue', oos:'Out of service', unk:'Dates missing', pend:'Pending'};
+function stLabel(c,s){ return s.st==='oos'? c.status : ST_LABEL[s.st]; }
+function daysTxt(d){ if(d==null) return ''; if(d<0) return Math.abs(d)+' day'+(Math.abs(d)===1?'':'s')+' overdue'; if(d===0) return 'due today'; if(d<=62) return d+' day'+(d===1?'':'s')+' left'; const m=Math.round(d/30.4); return 'in '+m+' months'; }
+/* fill rules: no fill when out of service or hydro out of date (DOT); visual out of date = warning */
+function fillBlock(c){ if(c.status!=='In Service') return c.label+' is '+c.status.toLowerCase()+' – do not fill.'; const h=due(c.hydro,HYDRO_MONTHS);
+  if(h.st==='over') return 'Hydro test is out of date (was due '+nice(h.next)+') – do not fill until it passes a hydro test.'; if(h.st==='none') return 'No hydro date on file – check the cylinder before filling.'; return ''; }
+
+/* Shared rules for one log entry – same rules as logEntry() in Code.gs. Returns the log row; changes c in place. */
+function applyEntry(c, e, now){
+  const notes=String(e.notes||'').trim(), by=String(e.by||'').trim(), date=String(e.date||'').trim(), res=e.result==='Fail'?'Fail':'Pass';
+  const row={ts:now, action:e.action, id:c.id, cyl:c.label, serial:c.serial, result:'', date:'', by:'', name:e.name, unit:e.unit||'', notes};
+  const notFuture = ()=>{ const p=pm(date); if(!p) throw new Error('Pick the month and year it was done'); const t=thisMonth(); if(p.y*12+p.m > t.y*12+t.m) throw new Error('That date is in the future'); };
+  if(e.action==='FILL'){ const b=fillBlock(c); if(b) throw new Error(b); row.result=e.psi? String(e.psi)+' psi' : ''; }
+  else if(e.action==='VISUAL'){ notFuture(); if(!by) throw new Error('Enter the inspector'); row.result=res; row.date=date; row.by=by+(e.byNo?' #'+e.byNo:'');
+    if(res==='Pass'){ c.visual=date; c.insp=by; c.inspNo=String(e.byNo||'').trim(); } else { if(!notes) throw new Error('Say why it failed'); c.status='Out of Service'; } }
+  else if(e.action==='HYDRO'){ notFuture(); row.result=res; row.date=date; row.by=by;
+    if(res==='Pass') c.hydro=date; else { if(!notes) throw new Error('Say why it failed'); c.status='Condemned'; } }
+  else if((e.action==='OOS'||e.action==='RIS')&&c.status==='Pending') throw new Error('Pending cylinders aren’t in service yet – an admin activates them');
+  else if(e.action==='OOS'){ if(!notes) throw new Error('Say why it is coming out of service'); if(c.status==='Condemned') throw new Error('Already condemned'); c.status='Out of Service'; }
+  else if(e.action==='RIS'){ if(c.status==='Condemned') throw new Error('A condemned cylinder can’t go back in service'); if(due(c.hydro,HYDRO_MONTHS).st==='over') throw new Error('Hydro test is out of date – it needs a passing hydro test first'); c.status='In Service'; }
+  else if(e.action==='NOTE'){ if(!notes) throw new Error('Type the note'); }
+  else if(e.action==='ASSIGN'){ const to=String(e.diver||'').trim(), was=String(c.diver||''); if(to===was) throw new Error('No change');
+    row.result=to? 'to '+to : 'to team pool'; row.notes=[was?'was '+was:'', notes].filter(Boolean).join(' – '); c.diver=to; }
+  else throw new Error('Unknown action');
+  c.updated=now; c.updatedBy=e.name+(e.unit?' – '+e.unit:'');
+  return row;
+}
+
+const CYL_FIELDS = ['id','label','type','color','cap','mfr','model','spec','psi','serial','hydro','visual','insp','inspNo','status','loc','notes','diver'];
+const CYL_NAMES = {id:'ID',label:'Name',type:'Type',color:'Color',cap:'Capacity',mfr:'Mfr',model:'Model',spec:'DOT spec',psi:'Service PSI',serial:'Serial',hydro:'Last hydro',visual:'Last visual',insp:'Inspector',inspNo:'Inspector #',status:'Status',loc:'Location',notes:'Notes',diver:'Assigned to'};
+function cleanCyl(x){ const o={}; CYL_FIELDS.forEach(f=>o[f]=String(x[f]??'').trim()); o.psi=o.psi? Number(o.psi)||o.psi : '';
+  if(!o.id) throw new Error('ID is required'); if(!/^[A-Za-z0-9-]{1,12}$/.test(o.id)) throw new Error('ID: letters, numbers and dashes only (e.g. 80-7)');
+  if(!o.label) o.label=o.id; if(!STATUSES.includes(o.status)) o.status='In Service';
+  ['hydro','visual'].forEach(f=>{ if(o[f]&&!pm(o[f])) throw new Error(CYL_NAMES[f]+': use MM/YYYY'); if(o[f]) o[f]=fm(pm(o[f])); });
+  return o; }
+function keepId(old, clean, taken){ if(clean.id===old.id) return; if(old.status!=='Pending'){ clean.id=old.id; return; }
+  if(taken(clean.id)) throw new Error('That ID is already used'); }
+function diffCyl(a,b){ return CYL_FIELDS.filter(f=>String(a[f]??'')!==String(b[f]??'')).map(f=>CYL_NAMES[f]+' '+(a[f]||'—')+' → '+(b[f]||'—')).join('; '); }
+
+/* ---------- issued gear ---------- */
+const GEAR_CATS = [['Full-face mask',12],['Regulator',12],['Pony regulator',12],['BCD / harness',12],['Drysuit',12],['Drysuit undergarment',0],['Wetsuit',0],
+  ['Hood',0],['Gloves',0],['Boots',0],['Fins',0],['Mask (backup)',0],['Dive computer',0],['Comms unit',0],['Knife / cutting tool',0],['Light',0],
+  ['Tether / tending line',0],['Weights / weight harness',0],['Gear bag',0],['Other',0]];   // [category, default service interval in months (0 = none)]
+const GEAR_STATUSES = ['In Use','In Stock','Out of Service','Retired'];
+const GEAR_FIELDS = ['id','diver','cat','item','make','model','size','serial','owner','issued','lastSvc','every','status','notes'];
+const GEAR_NAMES = {id:'ID',diver:'Diver',cat:'Category',item:'Item',make:'Make',model:'Model',size:'Size',serial:'Serial',owner:'Owner',issued:'Issued',lastSvc:'Last service',every:'Service every (months)',status:'Status',notes:'Notes'};
+function cleanGear(x, divers){ const o={}; GEAR_FIELDS.forEach(f=>o[f]=String(x[f]??'').trim());
+  if(!o.cat) throw new Error('Pick a category'); if(!o.item) o.item=o.cat;
+  if(o.diver && divers && divers.indexOf(o.diver)<0) throw new Error('Unknown diver: '+o.diver);
+  o.owner = o.owner==='Personal'? 'Personal' : 'Team';
+  if(o.owner==='Personal' && !o.diver) throw new Error('Personal gear needs the diver who owns it');
+  ['issued','lastSvc'].forEach(f=>{ if(o[f]){ if(!pm(o[f])) throw new Error(GEAR_NAMES[f]+': use MM/YYYY'); o[f]=fm(pm(o[f])); } });
+  if(o.every && !/^\d{1,3}$/.test(o.every)) throw new Error('Service every: number of months'); o.every = o.every? Number(o.every) : '';
+  if(GEAR_STATUSES.indexOf(o.status)<0) o.status = o.diver? 'In Use' : 'In Stock';
+  if(o.status==='In Use' && !o.diver) o.status='In Stock'; if(o.status==='In Stock' && o.diver) o.status='In Use';
+  return o; }
+function gearDue(g){ return g.every && g.status!=='Retired'? due(g.lastSvc, Number(g.every)) : {st:'na', next:null, days:null}; }
+function nextGearId(ids){ let n=0; ids.forEach(i=>{ const m=/^G-(\d+)$/.exec(i); if(m) n=Math.max(n,+m[1]); }); return 'G-'+String(n+1).padStart(4,'0'); }
+function gearLabel(g){ return g.item+(g.size?' ('+g.size+')':''); }
+/* One gear action – same rules on the phone and in Code.gs. g changes in place (for GADD, g is the new item). Returns the log row. */
+function applyGear(g, e, now, divers){
+  const notes=String(e.notes||'').trim();
+  const row={ts:now, action:e.action, id:g.id, cyl:gearLabel(g), serial:g.serial||'', result:'', date:'', by:'', name:e.name, unit:e.unit||'', notes};
+  if(e.action!=='GADD' && e.action!=='GNOTE' && g.status==='Retired') throw new Error('This item was removed from the list');
+  if(e.action==='GADD'){ if(g.diver&&g.owner==='Team') row.action='GISSUE'; row.result = g.diver? (g.owner==='Personal'?'Personal – ':'')+g.diver : 'Team stock'; }
+  else if(e.action==='GEDIT'){ const n=cleanGear(Object.assign({}, g, e.gear||{}, {id:g.id, status:g.status}), divers);
+    const ch=GEAR_FIELDS.filter(f=>String(g[f]??'')!==String(n[f]??'')).map(f=>GEAR_NAMES[f]+' '+(g[f]||'—')+' → '+(n[f]||'—')).join('; ');
+    if(!ch) throw new Error('No changes');
+    if(n.diver!==g.diver){ row.action = n.diver&&n.owner==='Team'? 'GISSUE' : 'GEDIT'; row.result = n.diver||'Team stock'; }
+    Object.assign(g,n); row.cyl=gearLabel(g); row.serial=g.serial; row.notes=[ch,notes].filter(Boolean).join(' – '); }
+  else if(e.action==='GSVC'){ const date=String(e.date||'').trim(), p=pm(date); if(!p) throw new Error('Pick the month and year it was done');
+    const t=thisMonth(); if(p.y*12+p.m > t.y*12+t.m) throw new Error('That date is in the future');
+    const res=e.result==='Fail'?'Fail':'Pass'; row.result=res; row.date=fm(p); row.by=String(e.by||'').trim();
+    if(res==='Pass') g.lastSvc=fm(p); else { if(!notes) throw new Error('Say why it failed'); g.status='Out of Service'; } }
+  else if(e.action==='TURNIN'){ if(g.owner==='Personal') throw new Error('Personal gear isn’t turned in – use Remove instead'); if(!g.diver) throw new Error('Already in team stock');
+    row.result='from '+g.diver; g.diver=''; if(g.status==='In Use') g.status='In Stock'; }
+  else if(e.action==='GOOS'){ if(!notes) throw new Error('Say what’s wrong with it'); g.status='Out of Service'; }
+  else if(e.action==='GRIS'){ if(g.status!=='Out of Service') throw new Error('It isn’t out of service'); g.status = g.diver? 'In Use' : 'In Stock'; }
+  else if(e.action==='GRETIRE'){ if(!notes) throw new Error('Say why (worn out, lost, diver left the team…)'); g.status='Retired'; }
+  else if(e.action==='GNOTE'){ if(!notes) throw new Error('Type the note'); }
+  else throw new Error('Unknown action');
+  g.updated=now; g.updatedBy=e.name+(e.unit?' – '+e.unit:'');
+  return row; }
+
 
 const SEED_CREW = [{"shift":"Staff","unit":"Fire Chief","pos":"Chief","name":"Brent Melcher"},{"shift":"Staff","unit":"Deputy Chief of Operations","pos":"DC","name":"Richie Evangelista"},{"shift":"Staff","unit":"Deputy Chief of Administration","pos":"DC","name":"Tony Failla"},{"shift":"Staff","unit":"Deputy Chief of Training","pos":"DC","name":"Christopher Tennyson"},{"shift":"Staff","unit":"Battalion Chief of EMS","pos":"BC","name":"Jen Jaggers"},{"shift":"Staff","unit":"Special Operations","pos":"Chief","name":"Chris Savage"},{"shift":"Staff","unit":"Training Captain","pos":"CAPT","name":"Johnathan Knapp"},{"shift":"A","unit":"Battalion Chief","pos":"BC","name":"John Kahler"},{"shift":"A","unit":"Eng. 301","pos":"CAPT","name":"Brett Medlock"},{"shift":"A","unit":"Eng. 301","pos":"ENG","name":"Marion Gibbs"},{"shift":"A","unit":"Eng. 301","pos":"FF","name":"William Porter"},{"shift":"A","unit":"Eng. 301","pos":"PFF","name":"Moses Rathbun"},{"shift":"A","unit":"Eng. 302","pos":"CAPT","name":"David Hanley"},{"shift":"A","unit":"Eng. 302","pos":"ENG","name":"Ethen Woods"},{"shift":"A","unit":"Eng. 302","pos":"PFF","name":"Alex (Tommy) Thompson"},{"shift":"A","unit":"Eng. 302","pos":"PFF","name":"Jonathan Marrero"},{"shift":"A","unit":"Eng. 303","pos":"CAPT","name":"Beau Archambeau"},{"shift":"A","unit":"Eng. 303","pos":"ENG","name":"Dusty McLendon"},{"shift":"A","unit":"Eng. 303","pos":"FF","name":"Eric McGee"},{"shift":"A","unit":"Eng. 303","pos":"PFF","name":"Tyler Harp"},{"shift":"A","unit":"Eng. 304","pos":"CAPT","name":"David Fuseler"},{"shift":"A","unit":"Eng. 304","pos":"ENG-TDA","name":"David Bruce"},{"shift":"A","unit":"Eng. 304","pos":"PFF","name":"Alexander Pabrezis"},{"shift":"A","unit":"Eng. 304","pos":"PFF","name":"Nick Quattlebaum"},{"shift":"A","unit":"Eng. 305","pos":"CAPT","name":"Brandon Browder"},{"shift":"A","unit":"Eng. 305","pos":"ENG","name":"Joseph DeRocker"},{"shift":"A","unit":"Eng. 305","pos":"FF","name":"Andi Zuniga"},{"shift":"A","unit":"Eng. 305","pos":"PFF","name":"Luke Gerber"},{"shift":"A","unit":"Eng. 306","pos":"CAPT","name":"Caleb Martin"},{"shift":"A","unit":"Eng. 306","pos":"ENG","name":"Zach Thomas"},{"shift":"A","unit":"Eng. 306","pos":"FF","name":"Logan Brudzinski"},{"shift":"A","unit":"Eng. 306","pos":"PFF","name":"Brandon Smith"},{"shift":"A","unit":"Lad. 301","pos":"CAPT","name":"Jonathan Amrhein"},{"shift":"A","unit":"Lad. 301","pos":"ENG-TDA","name":"Aaron Parry"},{"shift":"A","unit":"Lad. 301","pos":"TD-ETDA","name":"Chris Becker"},{"shift":"A","unit":"Lad. 301","pos":"TD-ENG","name":"Alec Rowe"},{"shift":"A","unit":"Lad. 302","pos":"CAPT","name":"Chad Lobo"},{"shift":"A","unit":"Lad. 302","pos":"ENG-TDA","name":"Trey Burdette"},{"shift":"A","unit":"Lad. 302","pos":"TD-TDA","name":"Parker Warder"},{"shift":"A","unit":"Lad. 302","pos":"TD-E","name":"Alex Brooks"},{"shift":"B","unit":"Battalion Chief","pos":"BC","name":"Andrew Quattlebaum"},{"shift":"B","unit":"Eng. 301","pos":"CAPT","name":"Glen McLendon"},{"shift":"B","unit":"Eng. 301","pos":"ENG","name":"Jalin Strickland"},{"shift":"B","unit":"Eng. 301","pos":"PFF","name":"Carson Hedrick"},{"shift":"B","unit":"Eng. 301","pos":"PFF","name":"Brandon Zuvala"},{"shift":"B","unit":"Eng. 302","pos":"CAPT","name":"Tom Harrell"},{"shift":"B","unit":"Eng. 302","pos":"ENG","name":"Ben Doss"},{"shift":"B","unit":"Eng. 302","pos":"FF","name":"Chandler Ward"},{"shift":"B","unit":"Eng. 302","pos":"FF","name":"AJ Kovacs"},{"shift":"B","unit":"Eng. 303","pos":"CAPT","name":"Ryan Howlett"},{"shift":"B","unit":"Eng. 303","pos":"ENG-TDA","name":"Brandon Bangsund"},{"shift":"B","unit":"Eng. 303","pos":"FF","name":"Sean Doyle"},{"shift":"B","unit":"Eng. 303","pos":"PFF","name":"Devon Johnson"},{"shift":"B","unit":"Eng. 304","pos":"CAPT","name":"Jason Lindner"},{"shift":"B","unit":"Eng. 304","pos":"ENG","name":"Matthew Cavall"},{"shift":"B","unit":"Eng. 304","pos":"TD-E","name":"Alex Baum"},{"shift":"B","unit":"Eng. 304","pos":"PFF","name":"Lucas Smith"},{"shift":"B","unit":"Eng. 305","pos":"CAPT","name":"Michael Hunt"},{"shift":"B","unit":"Eng. 305","pos":"ENG","name":"Michael Garofolo"},{"shift":"B","unit":"Eng. 305","pos":"FF","name":"Shawn Kemp"},{"shift":"B","unit":"Eng. 305","pos":"PFF","name":"Jordan Oliver"},{"shift":"B","unit":"Eng. 306","pos":"CAPT","name":"Connor Warren"},{"shift":"B","unit":"Eng. 306","pos":"TD-E","name":"Eliezer Velez"},{"shift":"B","unit":"Eng. 306","pos":"TD-E","name":"Christian Woods"},{"shift":"B","unit":"Eng. 306","pos":"FF","name":"Richard Rea"},{"shift":"B","unit":"Lad. 301","pos":"CAPT","name":"Kevin Pool"},{"shift":"B","unit":"Lad. 301","pos":"ENG-TDA","name":"Joey Walsh"},{"shift":"B","unit":"Lad. 301","pos":"TD-TDA","name":"Brandon Webber"},{"shift":"B","unit":"Lad. 301","pos":"TM","name":"Jamie Rowe"},{"shift":"B","unit":"Lad. 302","pos":"CAPT","name":"James Chappell"},{"shift":"B","unit":"Lad. 302","pos":"TD-TDAE","name":"Garrett Black"},{"shift":"B","unit":"Lad. 302","pos":"TD-TDA","name":"Wyatt Rowland"},{"shift":"B","unit":"Lad. 302","pos":"PFF","name":"David Bailey"},{"shift":"C","unit":"Battalion Chief","pos":"BC","name":"Phillip Judge"},{"shift":"C","unit":"Eng. 301","pos":"CAPT","name":"Travis Long"},{"shift":"C","unit":"Eng. 301","pos":"ENG","name":"Jason Varella"},{"shift":"C","unit":"Eng. 301","pos":"FF","name":"Ryan Freeland"},{"shift":"C","unit":"Eng. 301","pos":"PFF","name":"Stephen Brandt"},{"shift":"C","unit":"Eng. 302","pos":"CAPT","name":"Cory Merritt"},{"shift":"C","unit":"Eng. 302","pos":"ENG","name":"Oliver McNeil"},{"shift":"C","unit":"Eng. 302","pos":"TD-E","name":"Cecilio Ojeda"},{"shift":"C","unit":"Eng. 302","pos":"PFF","name":"Connor Button"},{"shift":"C","unit":"Eng. 303","pos":"CAPT","name":"Alex Mitchum"},{"shift":"C","unit":"Eng. 303","pos":"ENG","name":"James Kerr-Simmons"},{"shift":"C","unit":"Eng. 303","pos":"PFF","name":"Korvic Giddings"},{"shift":"C","unit":"Eng. 303","pos":"PFF","name":"Michael Sabo"},{"shift":"C","unit":"Eng. 304","pos":"CAPT","name":"Brian McLendon"},{"shift":"C","unit":"Eng. 304","pos":"ENG","name":"Aaron Johnston"},{"shift":"C","unit":"Eng. 304","pos":"PFF","name":"John Kahler IV"},{"shift":"C","unit":"Eng. 304","pos":"PFF","name":"Dillion Johnson"},{"shift":"C","unit":"Eng. 305","pos":"CAPT","name":"TJ Carroll"},{"shift":"C","unit":"Eng. 305","pos":"TD-E","name":"Jerrell Lawrence"},{"shift":"C","unit":"Eng. 305","pos":"PFF","name":"Jackson Callaghan"},{"shift":"C","unit":"Eng. 306","pos":"CAPT","name":"Joey Fougerousse"},{"shift":"C","unit":"Eng. 306","pos":"FF","name":"James Boshell"},{"shift":"C","unit":"Eng. 306","pos":"PFF","name":"Mia Rogers"},{"shift":"C","unit":"Eng. 306","pos":"PFF","name":"Jacquel Winfield"},{"shift":"C","unit":"Lad. 301","pos":"CAPT","name":"James Maloney"},{"shift":"C","unit":"Lad. 301","pos":"ENG-TDA","name":"Henry Black"},{"shift":"C","unit":"Lad. 301","pos":"TD-ETDA","name":"Brock Patterson"},{"shift":"C","unit":"Lad. 301","pos":"FF","name":"Joshua Glick"},{"shift":"C","unit":"Lad. 302","pos":"CAPT","name":"Wesley Specht"},{"shift":"C","unit":"Lad. 302","pos":"ENG-TDA","name":"Joseph Ferraro"},{"shift":"C","unit":"Lad. 302","pos":"TD-ETM","name":"Brandon Banks"},{"shift":"C","unit":"Lad. 302","pos":"FF","name":"Logan Gilder"}];
