@@ -85,6 +85,28 @@ async def main():
         await pg.screenshot(path=SHOTS + '/17_issue.png', full_page=True)
         await pg.evaluate("go('due')"); await pg.wait_for_timeout(200)
         assert 'Service' in await pg.inner_text('#view')
+        # ---- team dive log ----
+        await pg.evaluate("go('dives')"); await pg.wait_for_timeout(200)
+        assert await pg.locator('[data-dive]').count() == 3
+        await pg.screenshot(path=SHOTS + '/18_dives.png', full_page=True)
+        await pg.click('#dvNew'); await pg.wait_for_timeout(200)
+        assert await pg.locator('.pcard').count() == 1   # signed-in diver pre-filled
+        await pg.select_option('#dfType', 'Call'); await pg.fill('#dfSite', 'Test pond'); await pg.fill('#dfInc', '26-1234'); await pg.fill('#dfTemp', '68')
+        await pg.locator('.pcard [data-p="depth"]').first.fill('18'); await pg.locator('.pcard [data-p="bottom"]').first.fill('22')
+        await pg.click('#dfAdd'); await pg.locator('.pcard [data-p="role"]').nth(1).select_option('Backup diver'); await pg.locator('.pcard [data-p="diver"]').nth(1).select_option('James Maloney')
+        assert (await pg.locator('.pcard [data-p="cyl"]').nth(1).input_value()) == 'P-5'   # his pony filled in
+        await pg.click('#dfAdd'); await pg.locator('.pcard [data-p="diver"]').nth(2).select_option('__other'); await pg.locator('.pcard [data-p="other"]').nth(2).fill('Mutual Aid Diver')
+        await pg.screenshot(path=SHOTS + '/19_diveform.png', full_page=False)
+        await pg.click('#dfSave'); await pg.wait_for_timeout(400)
+        dv = await pg.evaluate("S.dives.find(d=>d.site==='Test pond')")
+        assert dv and len(dv['people']) == 3 and dv['people'][0]['depth'] == 18 and dv['people'][2]['diver'] == 'Mutual Aid Diver', dv
+        await pg.click(f'[data-dive="{dv["id"]}"]'); await pg.wait_for_timeout(200)
+        await pg.screenshot(path=SHOTS + '/20_divesheet.png')
+        await pg.click('#dsEdit'); await pg.fill('#dfSite', 'Test pond (east)'); await pg.click('#dfSave'); await pg.wait_for_timeout(400)
+        assert (await pg.evaluate(f"diveById('{dv['id']}').site")) == 'Test pond (east)'
+        await pg.evaluate("go('diver','Kevin Pool')"); await pg.wait_for_timeout(200)
+        assert 'Last 12 months' in await pg.inner_text('#view')
+        await pg.screenshot(path=SHOTS + '/21_diver_dives.png', full_page=True)
         # admin: unlock with practice PIN, add a cylinder
         await pg.evaluate("go('admin')"); await pg.fill("#admPin", "0000"); await pg.click("#admGo"); await pg.wait_for_timeout(200)
         await pg.click("#admAdd"); await pg.fill('[data-k="id"]', "80-7"); await pg.fill('[data-k="label"]', "80 #7"); await pg.fill('[data-k="serial"]', "TEST123")

@@ -19,7 +19,7 @@ Until step 6 is done, the live link runs in **Preview** mode with practice data.
 ## 3. Run setup
 1. In the toolbar's function list pick **setup**, then **Run**.
 2. Approve the permission prompt: **Review permissions ▸** your account **▸ Advanced ▸ Go to … (unsafe) ▸ Allow**. It's your own script.
-3. The Sheet now has six tabs: **Cylinders**, **Log**, **Gear**, **Divers**, **Crew** and **Admins**. The Divers tab already lists the 7 team members.
+3. The Sheet now has seven tabs: **Cylinders**, **Log**, **Gear**, **Divers**, **Dives**, **Crew** and **Admins**. The Divers tab already lists the 7 team members.
 
 ## 4. Load the 12 cylinders
 The real cylinder list (with serial numbers) is in **Dive_Cylinders_Import.csv**, which Claude sent you. It is not in this repo, because the repo is public.
@@ -43,7 +43,7 @@ On the **Admins** tab, type a PIN in column B next to your name. Add more admins
 3. Send that URL to Claude. Claude puts it in `config.js`, and the live link switches from **Preview** to **Live**.
 
 ## Later changes to Code.gs
-Paste the new `Code.gs`, then **Deploy ▸ Manage deployments ▸** pencil **▸ Version: New version ▸ Deploy**. Never **New deployment** – that changes the URL.
+Paste the new `Code.gs` and click **Save**. If the update adds a tab, pick **setup** in the Run list and click **Run** (it only adds what's missing). Then **Deploy ▸ Manage deployments ▸** pencil **▸ Version: New version ▸ Deploy**. Never **New deployment** – that changes the URL.
 
 ## Good to know
 - The **Log** tab is the permanent record: date, what was done, cylinder, serial and who did it (29 CFR 1910.430(a)(2)).

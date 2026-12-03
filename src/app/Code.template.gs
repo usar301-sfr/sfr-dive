@@ -16,6 +16,11 @@ const DIVERS = 'Divers';
 const GEAR_HEADERS = ['ID', 'Diver', 'Category', 'Item', 'Make', 'Model', 'Size', 'Serial', 'Owner', 'Issued', 'Last Service', 'Service Every (months)', 'Status', 'Notes', 'Last Updated', 'Updated By'];
 const GCOL = GEAR_HEADERS.length; // 16; column Q is a formula column (Next Service)
 const DIVER_HEADERS = ['Name', 'Notes'];
+const DIVES = 'Dives';
+// one row per person per dive; the dive's own fields repeat on each of its rows
+const DIVE_HEADERS = ['Dive ID', 'Date', 'Type', 'Incident #', 'Site', 'Water', 'Water Temp (F)', 'Visibility (ft)', 'Current', 'Notes',
+  'Person', 'Role', 'Max Depth (ft)', 'Bottom Time (min)', 'Cylinder', 'Start PSI', 'End PSI', 'Logged By', 'Last Updated', 'Updated By'];
+const DCOL = DIVE_HEADERS.length; // 20
 const SEED_DIVERS = ['Chad Lobo', 'Chris Savage', 'David Hanley', 'Ethan Woods', 'James Maloney', 'Kevin Pool', 'Ryan Howlett'];
 const CYL_HEADERS = ['ID', 'Name', 'Type', 'Color', 'Capacity', 'Mfr', 'Model', 'DOT Spec', 'Service PSI', 'Serial',
   'Last Hydro', 'Last Visual', 'Visual Inspector', 'Inspector #', 'Status', 'Location', 'Notes', 'Assigned To', 'Last Updated', 'Updated By'];
@@ -24,7 +29,7 @@ const LOG_HEADERS = ['Timestamp', 'Action', 'Item ID', 'Item', 'Serial', 'Result
 const CREW_HEADERS = ['Shift', 'Unit', 'Position', 'Name'];
 const ADMIN_HEADERS = ['Name', 'PIN'];
 const SEED_ADMINS = ['Chris Savage'];
-const API_VERSION = 2;
+const API_VERSION = 3;
 
 
 /* ---------- setup (Run ▸ setup – it is the first function in the Run list) ---------- */
@@ -64,6 +69,14 @@ function setup() {
     dv.getRange(1, 1, 1, 2).setValues([DIVER_HEADERS]);
     dv.getRange(2, 1, SEED_DIVERS.length, 2).setValues(SEED_DIVERS.map(n => [n, '']));
     styleHead_(dv, 2);
+  }
+  let dives = ss.getSheetByName(DIVES);
+  if (!dives) dives = ss.insertSheet(DIVES);
+  if (dives.getLastRow() === 0) {
+    dives.getRange(1, 1, 1, DCOL).setValues([DIVE_HEADERS]);
+    dives.getRange('B:B').setNumberFormat('@');
+    dives.getRange('D:D').setNumberFormat('@');
+    styleHead_(dives, DCOL);
   }
   let crew = ss.getSheetByName(CREW);
   if (!crew) crew = ss.insertSheet(CREW);
@@ -120,7 +133,9 @@ const API_FNS = {
   deleteCyl: (auth, id) => deleteCyl(auth, id),
   gearEntry: (entry) => gearEntry(entry),
   deleteGear: (auth, id) => deleteGear(auth, id),
-  saveDiver: (auth, x) => saveDiver(auth, x)
+  saveDiver: (auth, x) => saveDiver(auth, x),
+  saveDive: (entry) => saveDive(entry),
+  deleteDive: (auth, id) => deleteDive(auth, id)
 };
 function api_(fn, args) {
   let out;
@@ -171,6 +186,27 @@ function readDivers_() {
   if (!sh || sh.getLastRow() < 2) return [];
   return sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map(r => String(r[0]).trim()).filter(Boolean).sort();
 }
+function dayText_(v) {
+  if (v instanceof Date) return v.getFullYear() + '-' + String(v.getMonth() + 1).padStart(2, '0') + '-' + String(v.getDate()).padStart(2, '0');
+  return String(v || '').trim();
+}
+function readDives_() {
+  const sh = SpreadsheetApp.getActive().getSheetByName(DIVES);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const byId = {}, order = [];
+  sh.getRange(2, 1, sh.getLastRow() - 1, DCOL).getValues().forEach(r => {
+    const id = String(r[0]).trim(); if (!id) return;
+    if (!byId[id]) {
+      const d = { id: id, date: dayText_(r[1]), type: String(r[2]), incident: String(r[3]), site: String(r[4]), water: String(r[5]),
+        temp: r[6] === '' ? '' : Number(r[6]), vis: r[7] === '' ? '' : Number(r[7]), current: String(r[8]), notes: String(r[9]), people: [],
+        loggedBy: String(r[17]), updated: r[18] instanceof Date ? r[18].toISOString() : String(r[18] || ''), updatedBy: String(r[19]) };
+      byId[id] = d; order.push(id);
+    }
+    if (String(r[10]).trim()) byId[id].people.push({ diver: String(r[10]).trim(), role: String(r[11]), depth: r[12] === '' ? '' : Number(r[12]),
+      bottom: r[13] === '' ? '' : Number(r[13]), cyl: String(r[14]), psiStart: r[15] === '' ? '' : Number(r[15]), psiEnd: r[16] === '' ? '' : Number(r[16]) });
+  });
+  return order.map(id => byId[id]).reverse();
+}
 function readLog_(limit) {
   const sh = SpreadsheetApp.getActive().getSheetByName(LOG);
   if (!sh) return [];
@@ -196,7 +232,7 @@ function readAdmins_() {
 }
 /** Everything the page needs in one call. */
 function getData() {
-  return { cyls: readCyls_(), gear: readGear_(), divers: readDivers_(), log: readLog_(500), crew: readCrew_(), admins: readAdmins_().map(a => a.name),
+  return { cyls: readCyls_(), gear: readGear_(), divers: readDivers_(), dives: readDives_(), log: readLog_(500), crew: readCrew_(), admins: readAdmins_().map(a => a.name),
     serverTime: new Date().toISOString(), apiVersion: API_VERSION };
 }
 
@@ -304,6 +340,50 @@ function saveDiver(a, x) {
       if (list.indexOf(n) >= 0) throw new Error('Already on the team');
       sh.getRange(sh.getLastRow() + 1, 1, 1, 2).setValues([[clean_(n, 60), '']]);
     }
+  });
+  return getData();
+}
+
+/* ---------- team dive log ---------- */
+function diveRows_(d, now) {
+  const head = [d.id, d.date, d.type, clean_(d.incident, 40), clean_(d.site, 120), d.water, d.temp, d.vis, d.current, clean_(d.notes, 1000)];
+  return d.people.map(p => head.concat([clean_(p.diver, 60), p.role, p.depth, p.bottom, p.cyl, p.psiStart, p.psiEnd, clean_(d.loggedBy, 100), now, clean_(d.updatedBy, 100)]));
+}
+/** entry = {dive:{id?, date:'YYYY-MM-DD', type, site, …, people:[…]}, name, unit} – new when dive.id is empty, else replaces that dive's rows. */
+function saveDive(entry) {
+  if (!entry || !String(entry.name || '').trim()) throw new Error('Sign in first');
+  const name = clean_(entry.name, 60), unit = clean_(entry.unit, 40), who = name + (unit ? ' – ' + unit : '');
+  withLock_(() => {
+    const sh = SpreadsheetApp.getActive().getSheetByName(DIVES);
+    const all = readDives_(), now = new Date();
+    const d = cleanDive(entry.dive || {}, readCyls_().map(c => c.id));
+    const id = String((entry.dive && entry.dive.id) || '');
+    if (id) {
+      const old = all.find(x => x.id === id);
+      if (!old) throw new Error('Dive not found');
+      d.id = id; d.loggedBy = old.loggedBy; d.updatedBy = who;
+      const ids = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues();
+      for (let i = ids.length - 1; i >= 0; i--) if (String(ids[i][0]).trim() === id) sh.deleteRow(i + 2);
+      appendLog_([diveLogRow(d, 'DIVEEDIT', name, unit, now.toISOString())]);
+    } else {
+      d.id = nextDiveId(all.map(x => x.id)); d.loggedBy = who; d.updatedBy = who;
+      appendLog_([diveLogRow(d, 'DIVE', name, unit, now.toISOString())]);
+    }
+    const rows = diveRows_(d, now);
+    sh.getRange(sh.getLastRow() + 1, 1, rows.length, DCOL).setValues(rows);
+  });
+  return getData();
+}
+/** Admin only – for dives entered by mistake. */
+function deleteDive(a, id) {
+  const who = auth_(a);
+  withLock_(() => {
+    const sh = SpreadsheetApp.getActive().getSheetByName(DIVES);
+    const d = readDives_().find(x => x.id === String(id));
+    if (!d) throw new Error('Dive not found');
+    const ids = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues();
+    for (let i = ids.length - 1; i >= 0; i--) if (String(ids[i][0]).trim() === d.id) sh.deleteRow(i + 2);
+    appendLog_([diveLogRow(d, 'ADMIN', who, 'Admin', new Date().toISOString(), 'Deleted dive record')]);
   });
   return getData();
 }

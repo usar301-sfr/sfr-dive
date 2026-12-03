@@ -36,7 +36,7 @@ cp github/index.html ../../index.html && cp github/sandbox/* ../../sandbox/   # 
 ## Backend changes
 Claude cannot deploy Apps Script. After changing `Code.template.gs` or a SHARED block, rebuild and send `src/app/Code.gs` to the Chief with: **paste into Apps Script ▸ Deploy ▸ Manage deployments ▸ ✏️ ▸ New version** (never "New deployment" – that changes the URL). Bump `API_VERSION` when the page needs a new server function; only functions in `API_FNS` are callable.
 
-## Data (Sheet tabs: Cylinders, Log, Gear, Divers, Crew, Admins)
+## Data (Sheet tabs: Cylinders, Log, Gear, Divers, Dives, Crew, Admins)
 - Cylinders columns A–T = `CYL_FIELDS` order (R = Assigned To) + Last Updated, Updated By. Columns U–V are header-row ARRAYFORMULAs (Next Hydro, Next Visual). K, L, N are plain-text format.
 - Log columns: Timestamp, Action, Item ID, Item, Serial, Result, Date Done, Done By / Inspector, Name, Unit, Notes – shared by cylinders and gear (gear IDs are G-0001…).
 - Dates are **MM/YYYY** strings (like the cylinder tags). `monthText_()` turns a Sheet-converted Date back into MM/YYYY.
@@ -59,5 +59,13 @@ Claude cannot deploy Apps Script. After changing `Code.template.gs` or a SHARED 
 - Category default service intervals in `GEAR_CATS`: 12 months for full-face mask, regulator, pony regulator, BCD, drysuit; none for the rest. Editable per item.
 - Issue sheet (route `issue`): printable record of a diver's team and personal gear with signature lines.
 
+## Team dive log (added 12/3/2026)
+- Dives tab: **one row per person per dive**; the dive's own fields (Dive ID, Date YYYY-MM-DD, Type, Incident #, Site, Water, Temp °F, Vis ft, Current, Notes) repeat on each of its rows, then Person, Role, Max Depth (ft), Bottom Time (min), Cylinder, Start/End PSI, Logged By, Last Updated, Updated By. `readDives_()` groups rows by Dive ID.
+- Per-person rows were chosen so dive-computer file uploads (UDDF / FIT / CSV, one diver at a time) can be added later as rows for an existing dive. Not built yet; see the "Dive Log Integration Options" sheet.
+- Rules in `cleanDive()` (shared): date not in the future, type from `DIVE_TYPES`, site required, at least one person, no duplicate names, depth 0–300 ft, bottom 0–600 min, temp 28–110 °F, vis 0–200 ft, psi 0–4500 with end ≤ start, cylinder must exist. Names off the roster are allowed (mutual aid).
+- Anyone signed in can log or edit a dive (edit replaces that dive's rows; Logged By kept, DIVEEDIT logged). Admin-only `deleteDive` for mistakes. IDs DV-0001…
+- Depth/air fields show only for Primary, Backup, 90% diver and Other roles. Picking a diver in the water fills in their assigned pony.
+- Shows on: Dive log screen (stats this year, Training/Calls filter, search), each diver's page (last dive, last 12 months), each cylinder's page ("Used on dives"), home card.
+
 ## Roadmap (from the project brief)
-Next: storage spots, pre-dive and monthly checks, simple dive log. (Regulator / full-face mask / drysuit service dates are covered by gear service intervals.)
+Next: storage spots, pre-dive and monthly checks, dive-computer file uploads. (Regulator / full-face mask / drysuit service dates are covered by gear service intervals.)

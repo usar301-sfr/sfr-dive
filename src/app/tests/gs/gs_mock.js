@@ -32,12 +32,12 @@ const ctx = { console, Date, JSON, Math, String, Number, Object, Array, RegExp, 
   ContentService: { createTextOutput: t => ({ t, setMimeType() { return this; } }), MimeType: { JSON: 'json' } },
   HtmlService: {} };
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync('Code.gs', 'utf8') + '\nthis.__t={setup,getData,logEntry,adminLogin,saveCyl,deleteCyl,api_,readCyls_,gearEntry,deleteGear,saveDiver};', ctx);
+vm.runInContext(fs.readFileSync('Code.gs', 'utf8') + '\nthis.__t={setup,getData,logEntry,adminLogin,saveCyl,deleteCyl,api_,readCyls_,gearEntry,deleteGear,saveDiver,saveDive,deleteDive};', ctx);
 const G = ctx.__t, cyl = () => ss.getSheetByName('Cylinders');
 const err = (f, re) => { try { f(); } catch (e) { assert.match(e.message, re); return; } assert.fail('expected error ' + re); };
 
 G.setup();
-assert.deepStrictEqual(sheets.map(s => s.name), ['Cylinders', 'Log', 'Gear', 'Divers', 'Crew', 'Admins']);
+assert.deepStrictEqual(sheets.map(s => s.name), ['Cylinders', 'Log', 'Gear', 'Divers', 'Dives', 'Crew', 'Admins']);
 assert.match(cyl().data[0][20], /Next Hydro/); assert.match(cyl().data[0][21], /Next Visual/);
 assert.match(ss.getSheetByName('Gear').data[0][16], /Next Service/);
 assert.ok(ss.getSheetByName('Crew').getLastRow() > 50);
@@ -134,6 +134,39 @@ err(() => G.saveDiver(A, { name: 'New Diver' }), /Already/);
 d = G.saveDiver(A, { name: 'New Diver', remove: true }); assert.ok(!d.divers.includes('New Diver'));
 err(() => G.saveDiver({ name: 'Chris Savage', pin: 'bad' }, { name: 'Y' }), /Wrong PIN/);
 d = G.deleteGear(A, 'G-0002'); assert.strictEqual(d.gear.length, 1); assert.match(d.log[0].notes, /Deleted/);
+// ---- team dive log ----
+const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const td = iso(new Date());
+const SD = (dive) => G.saveDive({ name: 'Chris Savage', unit: 'Special Operations', dive });
+const base = { date: td, type: 'Training', site: 'Test lake', water: 'Pond / lake', temp: '72', vis: '4', current: 'None', notes: 'Search patterns',
+  people: [{ diver: 'Kevin Pool', role: 'Primary diver', depth: '32', bottom: '25', cyl: '80-1', psiStart: '3000', psiEnd: '1500' },
+           { diver: 'Ryan Howlett', role: 'Tender' }, { diver: 'Mutual Aid Diver', role: 'Backup diver', depth: '20', bottom: '5' }] };
+d = SD(base);
+let dv = d.dives[0];
+assert.strictEqual(dv.id, 'DV-0001'); assert.strictEqual(dv.people.length, 3); assert.strictEqual(dv.people[0].depth, 32); assert.strictEqual(dv.temp, 72);
+assert.strictEqual(dv.loggedBy, 'Chris Savage – Special Operations'); assert.strictEqual(d.log[0].action, 'DIVE'); assert.match(d.log[0].notes, /3 on scene, 2 in the water, max 32 ft/);
+assert.strictEqual(ss.getSheetByName('Dives').data.length, 4);   // header + 3 people
+err(() => SD(Object.assign({}, base, { date: '2099-01-01' })), /future/);
+err(() => SD(Object.assign({}, base, { date: '2026-02-30' })), /date/);
+err(() => SD(Object.assign({}, base, { site: '' })), /site/);
+err(() => SD(Object.assign({}, base, { type: 'Party' })), /type/);
+err(() => SD(Object.assign({}, base, { people: [] })), /at least one/);
+err(() => SD(Object.assign({}, base, { people: [{ diver: 'A', role: 'Tender' }, { diver: 'a', role: 'Tender' }] })), /twice/);
+err(() => SD(Object.assign({}, base, { people: [{ diver: 'A', role: 'Primary diver', depth: '400' }] })), /max depth/);
+err(() => SD(Object.assign({}, base, { people: [{ diver: 'A', role: 'Primary diver', psiStart: '1000', psiEnd: '2000' }] })), /end psi/);
+err(() => SD(Object.assign({}, base, { people: [{ diver: 'A', role: 'Primary diver', cyl: 'NOPE' }] })), /unknown cylinder/);
+err(() => G.saveDive({ dive: base }), /Sign in/);
+// second dive, then edit the first: its rows are replaced, ID and logger kept
+d = SD(Object.assign({}, base, { type: 'Call', incident: '26-0001', site: 'River' }));
+assert.strictEqual(d.dives.find(x => x.type === 'Call').id, 'DV-0002');
+d = G.saveDive({ name: 'Kevin Pool', unit: '', dive: Object.assign({}, base, { id: 'DV-0001', site: 'Test lake (north)', people: [base.people[0]] }) });
+dv = d.dives.find(x => x.id === 'DV-0001');
+assert.strictEqual(dv.site, 'Test lake (north)'); assert.strictEqual(dv.people.length, 1); assert.strictEqual(dv.loggedBy, 'Chris Savage – Special Operations');
+assert.strictEqual(dv.updatedBy, 'Kevin Pool'); assert.strictEqual(d.log[0].action, 'DIVEEDIT');
+assert.strictEqual(ss.getSheetByName('Dives').data.filter(r => r[0] === 'DV-0001').length, 1);
+err(() => SD(Object.assign({}, base, { id: 'DV-0099' })), /not found/);
+err(() => G.deleteDive({ name: 'Chris Savage', pin: 'bad' }, 'DV-0002'), /Wrong PIN/);
+d = G.deleteDive(A, 'DV-0002'); assert.strictEqual(d.dives.length, 1); assert.match(d.log[0].notes, /Deleted/);
 // PIN lockout after 5 wrong tries
 for (let i = 0; i < 5; i++) err(() => G.adminLogin({ name: 'Chris Savage', pin: '1' }), /Wrong PIN/);
 err(() => G.adminLogin(A), /Too many/);

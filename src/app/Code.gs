@@ -16,6 +16,11 @@ const DIVERS = 'Divers';
 const GEAR_HEADERS = ['ID', 'Diver', 'Category', 'Item', 'Make', 'Model', 'Size', 'Serial', 'Owner', 'Issued', 'Last Service', 'Service Every (months)', 'Status', 'Notes', 'Last Updated', 'Updated By'];
 const GCOL = GEAR_HEADERS.length; // 16; column Q is a formula column (Next Service)
 const DIVER_HEADERS = ['Name', 'Notes'];
+const DIVES = 'Dives';
+// one row per person per dive; the dive's own fields repeat on each of its rows
+const DIVE_HEADERS = ['Dive ID', 'Date', 'Type', 'Incident #', 'Site', 'Water', 'Water Temp (F)', 'Visibility (ft)', 'Current', 'Notes',
+  'Person', 'Role', 'Max Depth (ft)', 'Bottom Time (min)', 'Cylinder', 'Start PSI', 'End PSI', 'Logged By', 'Last Updated', 'Updated By'];
+const DCOL = DIVE_HEADERS.length; // 20
 const SEED_DIVERS = ['Chad Lobo', 'Chris Savage', 'David Hanley', 'Ethan Woods', 'James Maloney', 'Kevin Pool', 'Ryan Howlett'];
 const CYL_HEADERS = ['ID', 'Name', 'Type', 'Color', 'Capacity', 'Mfr', 'Model', 'DOT Spec', 'Service PSI', 'Serial',
   'Last Hydro', 'Last Visual', 'Visual Inspector', 'Inspector #', 'Status', 'Location', 'Notes', 'Assigned To', 'Last Updated', 'Updated By'];
@@ -24,7 +29,7 @@ const LOG_HEADERS = ['Timestamp', 'Action', 'Item ID', 'Item', 'Serial', 'Result
 const CREW_HEADERS = ['Shift', 'Unit', 'Position', 'Name'];
 const ADMIN_HEADERS = ['Name', 'PIN'];
 const SEED_ADMINS = ['Chris Savage'];
-const API_VERSION = 2;
+const API_VERSION = 3;
 
 
 /* ---------- setup (Run ▸ setup – it is the first function in the Run list) ---------- */
@@ -64,6 +69,14 @@ function setup() {
     dv.getRange(1, 1, 1, 2).setValues([DIVER_HEADERS]);
     dv.getRange(2, 1, SEED_DIVERS.length, 2).setValues(SEED_DIVERS.map(n => [n, '']));
     styleHead_(dv, 2);
+  }
+  let dives = ss.getSheetByName(DIVES);
+  if (!dives) dives = ss.insertSheet(DIVES);
+  if (dives.getLastRow() === 0) {
+    dives.getRange(1, 1, 1, DCOL).setValues([DIVE_HEADERS]);
+    dives.getRange('B:B').setNumberFormat('@');
+    dives.getRange('D:D').setNumberFormat('@');
+    styleHead_(dives, DCOL);
   }
   let crew = ss.getSheetByName(CREW);
   if (!crew) crew = ss.insertSheet(CREW);
@@ -120,7 +133,9 @@ const API_FNS = {
   deleteCyl: (auth, id) => deleteCyl(auth, id),
   gearEntry: (entry) => gearEntry(entry),
   deleteGear: (auth, id) => deleteGear(auth, id),
-  saveDiver: (auth, x) => saveDiver(auth, x)
+  saveDiver: (auth, x) => saveDiver(auth, x),
+  saveDive: (entry) => saveDive(entry),
+  deleteDive: (auth, id) => deleteDive(auth, id)
 };
 function api_(fn, args) {
   let out;
@@ -171,6 +186,27 @@ function readDivers_() {
   if (!sh || sh.getLastRow() < 2) return [];
   return sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map(r => String(r[0]).trim()).filter(Boolean).sort();
 }
+function dayText_(v) {
+  if (v instanceof Date) return v.getFullYear() + '-' + String(v.getMonth() + 1).padStart(2, '0') + '-' + String(v.getDate()).padStart(2, '0');
+  return String(v || '').trim();
+}
+function readDives_() {
+  const sh = SpreadsheetApp.getActive().getSheetByName(DIVES);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const byId = {}, order = [];
+  sh.getRange(2, 1, sh.getLastRow() - 1, DCOL).getValues().forEach(r => {
+    const id = String(r[0]).trim(); if (!id) return;
+    if (!byId[id]) {
+      const d = { id: id, date: dayText_(r[1]), type: String(r[2]), incident: String(r[3]), site: String(r[4]), water: String(r[5]),
+        temp: r[6] === '' ? '' : Number(r[6]), vis: r[7] === '' ? '' : Number(r[7]), current: String(r[8]), notes: String(r[9]), people: [],
+        loggedBy: String(r[17]), updated: r[18] instanceof Date ? r[18].toISOString() : String(r[18] || ''), updatedBy: String(r[19]) };
+      byId[id] = d; order.push(id);
+    }
+    if (String(r[10]).trim()) byId[id].people.push({ diver: String(r[10]).trim(), role: String(r[11]), depth: r[12] === '' ? '' : Number(r[12]),
+      bottom: r[13] === '' ? '' : Number(r[13]), cyl: String(r[14]), psiStart: r[15] === '' ? '' : Number(r[15]), psiEnd: r[16] === '' ? '' : Number(r[16]) });
+  });
+  return order.map(id => byId[id]).reverse();
+}
 function readLog_(limit) {
   const sh = SpreadsheetApp.getActive().getSheetByName(LOG);
   if (!sh) return [];
@@ -196,7 +232,7 @@ function readAdmins_() {
 }
 /** Everything the page needs in one call. */
 function getData() {
-  return { cyls: readCyls_(), gear: readGear_(), divers: readDivers_(), log: readLog_(500), crew: readCrew_(), admins: readAdmins_().map(a => a.name),
+  return { cyls: readCyls_(), gear: readGear_(), divers: readDivers_(), dives: readDives_(), log: readLog_(500), crew: readCrew_(), admins: readAdmins_().map(a => a.name),
     serverTime: new Date().toISOString(), apiVersion: API_VERSION };
 }
 
@@ -308,6 +344,50 @@ function saveDiver(a, x) {
   return getData();
 }
 
+/* ---------- team dive log ---------- */
+function diveRows_(d, now) {
+  const head = [d.id, d.date, d.type, clean_(d.incident, 40), clean_(d.site, 120), d.water, d.temp, d.vis, d.current, clean_(d.notes, 1000)];
+  return d.people.map(p => head.concat([clean_(p.diver, 60), p.role, p.depth, p.bottom, p.cyl, p.psiStart, p.psiEnd, clean_(d.loggedBy, 100), now, clean_(d.updatedBy, 100)]));
+}
+/** entry = {dive:{id?, date:'YYYY-MM-DD', type, site, …, people:[…]}, name, unit} – new when dive.id is empty, else replaces that dive's rows. */
+function saveDive(entry) {
+  if (!entry || !String(entry.name || '').trim()) throw new Error('Sign in first');
+  const name = clean_(entry.name, 60), unit = clean_(entry.unit, 40), who = name + (unit ? ' – ' + unit : '');
+  withLock_(() => {
+    const sh = SpreadsheetApp.getActive().getSheetByName(DIVES);
+    const all = readDives_(), now = new Date();
+    const d = cleanDive(entry.dive || {}, readCyls_().map(c => c.id));
+    const id = String((entry.dive && entry.dive.id) || '');
+    if (id) {
+      const old = all.find(x => x.id === id);
+      if (!old) throw new Error('Dive not found');
+      d.id = id; d.loggedBy = old.loggedBy; d.updatedBy = who;
+      const ids = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues();
+      for (let i = ids.length - 1; i >= 0; i--) if (String(ids[i][0]).trim() === id) sh.deleteRow(i + 2);
+      appendLog_([diveLogRow(d, 'DIVEEDIT', name, unit, now.toISOString())]);
+    } else {
+      d.id = nextDiveId(all.map(x => x.id)); d.loggedBy = who; d.updatedBy = who;
+      appendLog_([diveLogRow(d, 'DIVE', name, unit, now.toISOString())]);
+    }
+    const rows = diveRows_(d, now);
+    sh.getRange(sh.getLastRow() + 1, 1, rows.length, DCOL).setValues(rows);
+  });
+  return getData();
+}
+/** Admin only – for dives entered by mistake. */
+function deleteDive(a, id) {
+  const who = auth_(a);
+  withLock_(() => {
+    const sh = SpreadsheetApp.getActive().getSheetByName(DIVES);
+    const d = readDives_().find(x => x.id === String(id));
+    if (!d) throw new Error('Dive not found');
+    const ids = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues();
+    for (let i = ids.length - 1; i >= 0; i--) if (String(ids[i][0]).trim() === d.id) sh.deleteRow(i + 2);
+    appendLog_([diveLogRow(d, 'ADMIN', who, 'Admin', new Date().toISOString(), 'Deleted dive record')]);
+  });
+  return getData();
+}
+
 /* ---------- admins (PIN in the Admins tab) ---------- */
 /** Checks an admin's name + PIN. Locks that name for 15 minutes after 5 wrong tries. */
 function auth_(a) {
@@ -361,8 +441,8 @@ const VISUAL_MONTHS = 12;  // visual inspection every 12 months (dive-industry /
 const SOON_DAYS = 60;      // "due soon" window
 const STATUSES = ['In Service', 'Out of Service', 'Condemned', 'Pending'];  // Pending = held for future inventory, not on the OSHA forms yet
 const ACT = {FILL:'Filled', VISUAL:'Visual inspection', HYDRO:'Hydro test', OOS:'Out of service', RIS:'Back in service', NOTE:'Note', ADMIN:'Admin change', ASSIGN:'Assigned',
-  GADD:'Gear added', GISSUE:'Gear issued', GEDIT:'Gear edited', GSVC:'Service / inspection', TURNIN:'Turned in', GOOS:'Gear out of service', GRIS:'Gear back in service', GRETIRE:'Gear removed', GNOTE:'Gear note'};
-const ACT_IC = {FILL:'🫧', VISUAL:'🔍', HYDRO:'💧', OOS:'⛔', RIS:'✅', NOTE:'📝', ADMIN:'🛠', ASSIGN:'👤', GADD:'➕', GISSUE:'🎽', GEDIT:'✏️', GSVC:'🔧', TURNIN:'↩️', GOOS:'⛔', GRIS:'✅', GRETIRE:'🗑', GNOTE:'📝'};
+  GADD:'Gear added', GISSUE:'Gear issued', GEDIT:'Gear edited', GSVC:'Service / inspection', TURNIN:'Turned in', GOOS:'Gear out of service', GRIS:'Gear back in service', GRETIRE:'Gear removed', GNOTE:'Gear note', DIVE:'Dive logged', DIVEEDIT:'Dive edited'};
+const ACT_IC = {FILL:'🫧', VISUAL:'🔍', HYDRO:'💧', OOS:'⛔', RIS:'✅', NOTE:'📝', ADMIN:'🛠', ASSIGN:'👤', GADD:'➕', GISSUE:'🎽', GEDIT:'✏️', GSVC:'🔧', TURNIN:'↩️', GOOS:'⛔', GRIS:'✅', GRETIRE:'🗑', GNOTE:'📝', DIVE:'🌊', DIVEEDIT:'✏️'};
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
 /* ---------- month math: dates are kept as "MM/YYYY" like the tags on the cylinders ---------- */
@@ -463,6 +543,40 @@ function applyGear(g, e, now, divers){
   else throw new Error('Unknown action');
   g.updated=now; g.updatedBy=e.name+(e.unit?' – '+e.unit:'');
   return row; }
+
+/* ---------- team dive log: one dive = date/site/conditions + a line per person ---------- */
+const DIVE_TYPES = ['Training','Call','Recovery','Search','Check-out / skills','Other'];
+const DIVE_ROLES = ['Primary diver','Backup diver','90% diver','Tender','Dive supervisor','Safety / EMS','Other'];
+const WATER_TYPES = ['Pond / lake','River / creek','Harbor / marsh','Ocean','Pool','Quarry','Other'];
+const CURRENTS = ['None','Light','Moderate','Strong'];
+const DIVE_FIELDS = ['id','date','type','incident','site','water','temp','vis','current','notes'];
+const PERSON_FIELDS = ['diver','role','depth','bottom','cyl','psiStart','psiEnd'];
+const inWater = p => p.depth!=='' || p.bottom!=='';
+function isoDay(s){ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s||'').trim()); if(!m) return null; const d=new Date(+m[1], +m[2]-1, +m[3]); return d.getMonth()===+m[2]-1? d : null; }
+function numIn(v, lo, hi, name){ const t=String(v??'').trim(); if(t==='') return ''; const n=Number(t); if(!isFinite(n)||n<lo||n>hi) throw new Error(name+': '+lo+'–'+hi); return Math.round(n*10)/10; }
+/* checks one dive (on the phone and in Code.gs); cylIds = the cylinder IDs that exist. Returns a clean copy. */
+function cleanDive(x, cylIds){
+  const o={}; DIVE_FIELDS.forEach(f=>o[f]=String(x[f]??'').trim());
+  const d=isoDay(o.date); if(!d) throw new Error('Pick the dive date');
+  if(d > today()) throw new Error('That date is in the future');
+  if(DIVE_TYPES.indexOf(o.type)<0) throw new Error('Pick the dive type');
+  if(!o.site) throw new Error('Enter the site / location');
+  if(o.water && WATER_TYPES.indexOf(o.water)<0) o.water='Other';
+  if(o.current && CURRENTS.indexOf(o.current)<0) o.current='';
+  o.temp=numIn(o.temp,28,110,'Water temp (°F)'); o.vis=numIn(o.vis,0,200,'Visibility (ft)');
+  const seen={}; o.people=(x.people||[]).map(p=>{ const q={}; PERSON_FIELDS.forEach(f=>q[f]=String(p[f]??'').trim()); return q; }).filter(q=>q.diver);
+  if(!o.people.length) throw new Error('Add at least one person');
+  o.people.forEach(q=>{ const k=q.diver.toLowerCase(); if(seen[k]) throw new Error(q.diver+' is listed twice'); seen[k]=1;
+    if(DIVE_ROLES.indexOf(q.role)<0) q.role='Other';
+    q.depth=numIn(q.depth,0,300,q.diver+' – max depth (ft)'); q.bottom=numIn(q.bottom,0,600,q.diver+' – bottom time (min)');
+    q.psiStart=numIn(q.psiStart,0,4500,q.diver+' – start psi'); q.psiEnd=numIn(q.psiEnd,0,4500,q.diver+' – end psi');
+    if(q.psiStart!==''&&q.psiEnd!==''&&q.psiEnd>q.psiStart) throw new Error(q.diver+' – end psi is higher than start');
+    if(q.cyl && cylIds && cylIds.indexOf(q.cyl)<0) throw new Error(q.diver+' – unknown cylinder '+q.cyl); });
+  return o; }
+function nextDiveId(ids){ let n=0; ids.forEach(i=>{ const m=/^DV-(\d+)$/.exec(i); if(m) n=Math.max(n,+m[1]); }); return 'DV-'+String(n+1).padStart(4,'0'); }
+const diveLabel = d => d.type+' – '+d.site;
+function diveSummary(d){ const w=d.people.filter(inWater); return d.people.length+' on scene'+(w.length?', '+w.length+' in the water, max '+Math.max(...w.map(p=>Number(p.depth)||0))+' ft':''); }
+function diveLogRow(d, action, name, unit, now, notes){ return {ts:now, action, id:d.id, cyl:diveLabel(d), serial:'', result:d.type, date:'', by:'', name, unit:unit||'', notes:notes||diveSummary(d)}; }
 
 
 const SEED_CREW = [{"shift":"Staff","unit":"Fire Chief","pos":"Chief","name":"Brent Melcher"},{"shift":"Staff","unit":"Deputy Chief of Operations","pos":"DC","name":"Richie Evangelista"},{"shift":"Staff","unit":"Deputy Chief of Administration","pos":"DC","name":"Tony Failla"},{"shift":"Staff","unit":"Deputy Chief of Training","pos":"DC","name":"Christopher Tennyson"},{"shift":"Staff","unit":"Battalion Chief of EMS","pos":"BC","name":"Jen Jaggers"},{"shift":"Staff","unit":"Special Operations","pos":"Chief","name":"Chris Savage"},{"shift":"Staff","unit":"Training Captain","pos":"CAPT","name":"Johnathan Knapp"},{"shift":"A","unit":"Battalion Chief","pos":"BC","name":"John Kahler"},{"shift":"A","unit":"Eng. 301","pos":"CAPT","name":"Brett Medlock"},{"shift":"A","unit":"Eng. 301","pos":"ENG","name":"Marion Gibbs"},{"shift":"A","unit":"Eng. 301","pos":"FF","name":"William Porter"},{"shift":"A","unit":"Eng. 301","pos":"PFF","name":"Moses Rathbun"},{"shift":"A","unit":"Eng. 302","pos":"CAPT","name":"David Hanley"},{"shift":"A","unit":"Eng. 302","pos":"ENG","name":"Ethen Woods"},{"shift":"A","unit":"Eng. 302","pos":"PFF","name":"Alex (Tommy) Thompson"},{"shift":"A","unit":"Eng. 302","pos":"PFF","name":"Jonathan Marrero"},{"shift":"A","unit":"Eng. 303","pos":"CAPT","name":"Beau Archambeau"},{"shift":"A","unit":"Eng. 303","pos":"ENG","name":"Dusty McLendon"},{"shift":"A","unit":"Eng. 303","pos":"FF","name":"Eric McGee"},{"shift":"A","unit":"Eng. 303","pos":"PFF","name":"Tyler Harp"},{"shift":"A","unit":"Eng. 304","pos":"CAPT","name":"David Fuseler"},{"shift":"A","unit":"Eng. 304","pos":"ENG-TDA","name":"David Bruce"},{"shift":"A","unit":"Eng. 304","pos":"PFF","name":"Alexander Pabrezis"},{"shift":"A","unit":"Eng. 304","pos":"PFF","name":"Nick Quattlebaum"},{"shift":"A","unit":"Eng. 305","pos":"CAPT","name":"Brandon Browder"},{"shift":"A","unit":"Eng. 305","pos":"ENG","name":"Joseph DeRocker"},{"shift":"A","unit":"Eng. 305","pos":"FF","name":"Andi Zuniga"},{"shift":"A","unit":"Eng. 305","pos":"PFF","name":"Luke Gerber"},{"shift":"A","unit":"Eng. 306","pos":"CAPT","name":"Caleb Martin"},{"shift":"A","unit":"Eng. 306","pos":"ENG","name":"Zach Thomas"},{"shift":"A","unit":"Eng. 306","pos":"FF","name":"Logan Brudzinski"},{"shift":"A","unit":"Eng. 306","pos":"PFF","name":"Brandon Smith"},{"shift":"A","unit":"Lad. 301","pos":"CAPT","name":"Jonathan Amrhein"},{"shift":"A","unit":"Lad. 301","pos":"ENG-TDA","name":"Aaron Parry"},{"shift":"A","unit":"Lad. 301","pos":"TD-ETDA","name":"Chris Becker"},{"shift":"A","unit":"Lad. 301","pos":"TD-ENG","name":"Alec Rowe"},{"shift":"A","unit":"Lad. 302","pos":"CAPT","name":"Chad Lobo"},{"shift":"A","unit":"Lad. 302","pos":"ENG-TDA","name":"Trey Burdette"},{"shift":"A","unit":"Lad. 302","pos":"TD-TDA","name":"Parker Warder"},{"shift":"A","unit":"Lad. 302","pos":"TD-E","name":"Alex Brooks"},{"shift":"B","unit":"Battalion Chief","pos":"BC","name":"Andrew Quattlebaum"},{"shift":"B","unit":"Eng. 301","pos":"CAPT","name":"Glen McLendon"},{"shift":"B","unit":"Eng. 301","pos":"ENG","name":"Jalin Strickland"},{"shift":"B","unit":"Eng. 301","pos":"PFF","name":"Carson Hedrick"},{"shift":"B","unit":"Eng. 301","pos":"PFF","name":"Brandon Zuvala"},{"shift":"B","unit":"Eng. 302","pos":"CAPT","name":"Tom Harrell"},{"shift":"B","unit":"Eng. 302","pos":"ENG","name":"Ben Doss"},{"shift":"B","unit":"Eng. 302","pos":"FF","name":"Chandler Ward"},{"shift":"B","unit":"Eng. 302","pos":"FF","name":"AJ Kovacs"},{"shift":"B","unit":"Eng. 303","pos":"CAPT","name":"Ryan Howlett"},{"shift":"B","unit":"Eng. 303","pos":"ENG-TDA","name":"Brandon Bangsund"},{"shift":"B","unit":"Eng. 303","pos":"FF","name":"Sean Doyle"},{"shift":"B","unit":"Eng. 303","pos":"PFF","name":"Devon Johnson"},{"shift":"B","unit":"Eng. 304","pos":"CAPT","name":"Jason Lindner"},{"shift":"B","unit":"Eng. 304","pos":"ENG","name":"Matthew Cavall"},{"shift":"B","unit":"Eng. 304","pos":"TD-E","name":"Alex Baum"},{"shift":"B","unit":"Eng. 304","pos":"PFF","name":"Lucas Smith"},{"shift":"B","unit":"Eng. 305","pos":"CAPT","name":"Michael Hunt"},{"shift":"B","unit":"Eng. 305","pos":"ENG","name":"Michael Garofolo"},{"shift":"B","unit":"Eng. 305","pos":"FF","name":"Shawn Kemp"},{"shift":"B","unit":"Eng. 305","pos":"PFF","name":"Jordan Oliver"},{"shift":"B","unit":"Eng. 306","pos":"CAPT","name":"Connor Warren"},{"shift":"B","unit":"Eng. 306","pos":"TD-E","name":"Eliezer Velez"},{"shift":"B","unit":"Eng. 306","pos":"TD-E","name":"Christian Woods"},{"shift":"B","unit":"Eng. 306","pos":"FF","name":"Richard Rea"},{"shift":"B","unit":"Lad. 301","pos":"CAPT","name":"Kevin Pool"},{"shift":"B","unit":"Lad. 301","pos":"ENG-TDA","name":"Joey Walsh"},{"shift":"B","unit":"Lad. 301","pos":"TD-TDA","name":"Brandon Webber"},{"shift":"B","unit":"Lad. 301","pos":"TM","name":"Jamie Rowe"},{"shift":"B","unit":"Lad. 302","pos":"CAPT","name":"James Chappell"},{"shift":"B","unit":"Lad. 302","pos":"TD-TDAE","name":"Garrett Black"},{"shift":"B","unit":"Lad. 302","pos":"TD-TDA","name":"Wyatt Rowland"},{"shift":"B","unit":"Lad. 302","pos":"PFF","name":"David Bailey"},{"shift":"C","unit":"Battalion Chief","pos":"BC","name":"Phillip Judge"},{"shift":"C","unit":"Eng. 301","pos":"CAPT","name":"Travis Long"},{"shift":"C","unit":"Eng. 301","pos":"ENG","name":"Jason Varella"},{"shift":"C","unit":"Eng. 301","pos":"FF","name":"Ryan Freeland"},{"shift":"C","unit":"Eng. 301","pos":"PFF","name":"Stephen Brandt"},{"shift":"C","unit":"Eng. 302","pos":"CAPT","name":"Cory Merritt"},{"shift":"C","unit":"Eng. 302","pos":"ENG","name":"Oliver McNeil"},{"shift":"C","unit":"Eng. 302","pos":"TD-E","name":"Cecilio Ojeda"},{"shift":"C","unit":"Eng. 302","pos":"PFF","name":"Connor Button"},{"shift":"C","unit":"Eng. 303","pos":"CAPT","name":"Alex Mitchum"},{"shift":"C","unit":"Eng. 303","pos":"ENG","name":"James Kerr-Simmons"},{"shift":"C","unit":"Eng. 303","pos":"PFF","name":"Korvic Giddings"},{"shift":"C","unit":"Eng. 303","pos":"PFF","name":"Michael Sabo"},{"shift":"C","unit":"Eng. 304","pos":"CAPT","name":"Brian McLendon"},{"shift":"C","unit":"Eng. 304","pos":"ENG","name":"Aaron Johnston"},{"shift":"C","unit":"Eng. 304","pos":"PFF","name":"John Kahler IV"},{"shift":"C","unit":"Eng. 304","pos":"PFF","name":"Dillion Johnson"},{"shift":"C","unit":"Eng. 305","pos":"CAPT","name":"TJ Carroll"},{"shift":"C","unit":"Eng. 305","pos":"TD-E","name":"Jerrell Lawrence"},{"shift":"C","unit":"Eng. 305","pos":"PFF","name":"Jackson Callaghan"},{"shift":"C","unit":"Eng. 306","pos":"CAPT","name":"Joey Fougerousse"},{"shift":"C","unit":"Eng. 306","pos":"FF","name":"James Boshell"},{"shift":"C","unit":"Eng. 306","pos":"PFF","name":"Mia Rogers"},{"shift":"C","unit":"Eng. 306","pos":"PFF","name":"Jacquel Winfield"},{"shift":"C","unit":"Lad. 301","pos":"CAPT","name":"James Maloney"},{"shift":"C","unit":"Lad. 301","pos":"ENG-TDA","name":"Henry Black"},{"shift":"C","unit":"Lad. 301","pos":"TD-ETDA","name":"Brock Patterson"},{"shift":"C","unit":"Lad. 301","pos":"FF","name":"Joshua Glick"},{"shift":"C","unit":"Lad. 302","pos":"CAPT","name":"Wesley Specht"},{"shift":"C","unit":"Lad. 302","pos":"ENG-TDA","name":"Joseph Ferraro"},{"shift":"C","unit":"Lad. 302","pos":"TD-ETM","name":"Brandon Banks"},{"shift":"C","unit":"Lad. 302","pos":"FF","name":"Logan Gilder"}];

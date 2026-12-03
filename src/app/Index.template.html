@@ -179,7 +179,8 @@ __GH_HEAD__<script>
 <script>
 /* SFR Dive Team Gear app – cylinders first. Source: src/app/Index.template.html (built by build.py). */
 const SEED = __SEED__;
-const GEAR_SEED = __GEAR__;   // practice gear for the sandbox / preview only
+const GEAR_SEED = __GEAR__;
+const DIVES_SEED = __DIVES__;   // practice dives for the sandbox / preview only   // practice gear for the sandbox / preview only
 const DIVERS_SEED = __DIVERS__;
 const CREW_SEED = __CREW__;
 const PATCH = 'data:image/webp;base64,__PATCH__';
@@ -196,8 +197,8 @@ const VISUAL_MONTHS = 12;  // visual inspection every 12 months (dive-industry /
 const SOON_DAYS = 60;      // "due soon" window
 const STATUSES = ['In Service', 'Out of Service', 'Condemned', 'Pending'];  // Pending = held for future inventory, not on the OSHA forms yet
 const ACT = {FILL:'Filled', VISUAL:'Visual inspection', HYDRO:'Hydro test', OOS:'Out of service', RIS:'Back in service', NOTE:'Note', ADMIN:'Admin change', ASSIGN:'Assigned',
-  GADD:'Gear added', GISSUE:'Gear issued', GEDIT:'Gear edited', GSVC:'Service / inspection', TURNIN:'Turned in', GOOS:'Gear out of service', GRIS:'Gear back in service', GRETIRE:'Gear removed', GNOTE:'Gear note'};
-const ACT_IC = {FILL:'🫧', VISUAL:'🔍', HYDRO:'💧', OOS:'⛔', RIS:'✅', NOTE:'📝', ADMIN:'🛠', ASSIGN:'👤', GADD:'➕', GISSUE:'🎽', GEDIT:'✏️', GSVC:'🔧', TURNIN:'↩️', GOOS:'⛔', GRIS:'✅', GRETIRE:'🗑', GNOTE:'📝'};
+  GADD:'Gear added', GISSUE:'Gear issued', GEDIT:'Gear edited', GSVC:'Service / inspection', TURNIN:'Turned in', GOOS:'Gear out of service', GRIS:'Gear back in service', GRETIRE:'Gear removed', GNOTE:'Gear note', DIVE:'Dive logged', DIVEEDIT:'Dive edited'};
+const ACT_IC = {FILL:'🫧', VISUAL:'🔍', HYDRO:'💧', OOS:'⛔', RIS:'✅', NOTE:'📝', ADMIN:'🛠', ASSIGN:'👤', GADD:'➕', GISSUE:'🎽', GEDIT:'✏️', GSVC:'🔧', TURNIN:'↩️', GOOS:'⛔', GRIS:'✅', GRETIRE:'🗑', GNOTE:'📝', DIVE:'🌊', DIVEEDIT:'✏️'};
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
 /* ---------- month math: dates are kept as "MM/YYYY" like the tags on the cylinders ---------- */
@@ -256,10 +257,10 @@ function applyEntry(c, e, now){
   return row;
 }
 /*</SHARED>*/
-const DEMO_KEY = 'sfrdive_demo_v2';
+const DEMO_KEY = 'sfrdive_demo_v3';
 const demo = {
   load(){ const s=sget(DEMO_KEY); if(s){ try{ return JSON.parse(s); }catch(e){} }
-    return {cyls: SEED.map(c=>({...c, updated:'', updatedBy:'Setup'})), gear: GEAR_SEED.map(g=>({...g, updated:'', updatedBy:'Setup'})), divers: DIVERS_SEED.slice(), log:[]}; },
+    return {cyls: SEED.map(c=>({...c, updated:'', updatedBy:'Setup'})), gear: GEAR_SEED.map(g=>({...g, updated:'', updatedBy:'Setup'})), divers: DIVERS_SEED.slice(), dives: DIVES_SEED.map(d=>({...d})), log:[]}; },
   save(d){ sset(DEMO_KEY, JSON.stringify(d)); },
   auth(a){ if(!a||String(a.name||'').toLowerCase()!=='chris savage'||String(a.pin)!=='0000') throw new Error('Wrong PIN, or not an admin'); return a.name; },
   async getData(){ const d=this.load(); d.admins=['Chris Savage']; return d; },
@@ -280,6 +281,13 @@ const demo = {
     this.save(d); return this.getData(); },
   async deleteGear(a, id){ const who=this.auth(a); const d=this.load(); const k=d.gear.findIndex(g=>g.id===id); if(k<0) throw new Error('Item not found');
     const g=d.gear[k]; d.log.unshift({ts:new Date().toISOString(), action:'ADMIN', id:g.id, cyl:gearLabel(g), serial:g.serial, result:'', date:'', by:'', name:who, unit:'Admin', notes:'Deleted gear record'}); d.gear.splice(k,1); this.save(d); return this.getData(); },
+  async saveDive(e){ const d=this.load(); if(!e.name) throw new Error('Sign in first'); d.dives=d.dives||[]; const now=new Date().toISOString(); const who=e.name+(e.unit?' – '+e.unit:'');
+    const v=cleanDive(e.dive||{}, d.cyls.map(c=>c.id));
+    if(e.dive.id){ const k=d.dives.findIndex(x=>x.id===e.dive.id); if(k<0) throw new Error('Dive not found'); v.id=e.dive.id; v.loggedBy=d.dives[k].loggedBy; v.updated=now; v.updatedBy=who; d.dives[k]=v; d.log.unshift(diveLogRow(v,'DIVEEDIT',e.name,e.unit,now)); }
+    else { v.id=nextDiveId(d.dives.map(x=>x.id)); v.loggedBy=who; v.updated=now; v.updatedBy=who; d.dives.unshift(v); d.log.unshift(diveLogRow(v,'DIVE',e.name,e.unit,now)); }
+    this.save(d); return this.getData(); },
+  async deleteDive(a, id){ const who=this.auth(a); const d=this.load(); const k=(d.dives||[]).findIndex(x=>x.id===id); if(k<0) throw new Error('Dive not found');
+    d.log.unshift(diveLogRow(d.dives[k],'ADMIN',who,'Admin',new Date().toISOString(),'Deleted dive record')); d.dives.splice(k,1); this.save(d); return this.getData(); },
   async saveDiver(a, x){ this.auth(a); const d=this.load(); const n=String(x.name||'').trim(); if(!n) throw new Error('Enter a name');
     if(x.remove){ if(d.gear.some(g=>g.diver===n&&g.status!=='Retired')||d.cyls.some(c=>c.diver===n)) throw new Error('Turn in or move their gear and pony first'); d.divers=d.divers.filter(v=>v!==n); }
     else { if(d.divers.indexOf(n)>=0) throw new Error('Already on the team'); d.divers.push(n); d.divers.sort(); }
@@ -343,6 +351,41 @@ function applyGear(g, e, now, divers){
   g.updated=now; g.updatedBy=e.name+(e.unit?' – '+e.unit:'');
   return row; }
 /*</SHARED>*/
+/*<SHARED>*/
+/* ---------- team dive log: one dive = date/site/conditions + a line per person ---------- */
+const DIVE_TYPES = ['Training','Call','Recovery','Search','Check-out / skills','Other'];
+const DIVE_ROLES = ['Primary diver','Backup diver','90% diver','Tender','Dive supervisor','Safety / EMS','Other'];
+const WATER_TYPES = ['Pond / lake','River / creek','Harbor / marsh','Ocean','Pool','Quarry','Other'];
+const CURRENTS = ['None','Light','Moderate','Strong'];
+const DIVE_FIELDS = ['id','date','type','incident','site','water','temp','vis','current','notes'];
+const PERSON_FIELDS = ['diver','role','depth','bottom','cyl','psiStart','psiEnd'];
+const inWater = p => p.depth!=='' || p.bottom!=='';
+function isoDay(s){ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s||'').trim()); if(!m) return null; const d=new Date(+m[1], +m[2]-1, +m[3]); return d.getMonth()===+m[2]-1? d : null; }
+function numIn(v, lo, hi, name){ const t=String(v??'').trim(); if(t==='') return ''; const n=Number(t); if(!isFinite(n)||n<lo||n>hi) throw new Error(name+': '+lo+'–'+hi); return Math.round(n*10)/10; }
+/* checks one dive (on the phone and in Code.gs); cylIds = the cylinder IDs that exist. Returns a clean copy. */
+function cleanDive(x, cylIds){
+  const o={}; DIVE_FIELDS.forEach(f=>o[f]=String(x[f]??'').trim());
+  const d=isoDay(o.date); if(!d) throw new Error('Pick the dive date');
+  if(d > today()) throw new Error('That date is in the future');
+  if(DIVE_TYPES.indexOf(o.type)<0) throw new Error('Pick the dive type');
+  if(!o.site) throw new Error('Enter the site / location');
+  if(o.water && WATER_TYPES.indexOf(o.water)<0) o.water='Other';
+  if(o.current && CURRENTS.indexOf(o.current)<0) o.current='';
+  o.temp=numIn(o.temp,28,110,'Water temp (°F)'); o.vis=numIn(o.vis,0,200,'Visibility (ft)');
+  const seen={}; o.people=(x.people||[]).map(p=>{ const q={}; PERSON_FIELDS.forEach(f=>q[f]=String(p[f]??'').trim()); return q; }).filter(q=>q.diver);
+  if(!o.people.length) throw new Error('Add at least one person');
+  o.people.forEach(q=>{ const k=q.diver.toLowerCase(); if(seen[k]) throw new Error(q.diver+' is listed twice'); seen[k]=1;
+    if(DIVE_ROLES.indexOf(q.role)<0) q.role='Other';
+    q.depth=numIn(q.depth,0,300,q.diver+' – max depth (ft)'); q.bottom=numIn(q.bottom,0,600,q.diver+' – bottom time (min)');
+    q.psiStart=numIn(q.psiStart,0,4500,q.diver+' – start psi'); q.psiEnd=numIn(q.psiEnd,0,4500,q.diver+' – end psi');
+    if(q.psiStart!==''&&q.psiEnd!==''&&q.psiEnd>q.psiStart) throw new Error(q.diver+' – end psi is higher than start');
+    if(q.cyl && cylIds && cylIds.indexOf(q.cyl)<0) throw new Error(q.diver+' – unknown cylinder '+q.cyl); });
+  return o; }
+function nextDiveId(ids){ let n=0; ids.forEach(i=>{ const m=/^DV-(\d+)$/.exec(i); if(m) n=Math.max(n,+m[1]); }); return 'DV-'+String(n+1).padStart(4,'0'); }
+const diveLabel = d => d.type+' – '+d.site;
+function diveSummary(d){ const w=d.people.filter(inWater); return d.people.length+' on scene'+(w.length?', '+w.length+' in the water, max '+Math.max(...w.map(p=>Number(p.depth)||0))+' ft':''); }
+function diveLogRow(d, action, name, unit, now, notes){ return {ts:now, action, id:d.id, cyl:diveLabel(d), serial:'', result:d.type, date:'', by:'', name, unit:unit||'', notes:notes||diveSummary(d)}; }
+/*</SHARED>*/
 const adminRow = (ts,who,c,notes) => ({ts, action:'ADMIN', id:c.id, cyl:c.label, serial:c.serial, result:'', date:'', by:'', name:who, unit:'Admin', notes});
 const api = {
   getData: () => LIVE? gas('getData') : demo.getData(),
@@ -352,11 +395,13 @@ const api = {
   deleteCyl: (a,id) => LIVE? gas('deleteCyl', a, id) : demo.deleteCyl(a,id),
   gearEntry: e => LIVE? gas('gearEntry', e) : demo.gearEntry(e),
   deleteGear: (a,id) => LIVE? gas('deleteGear', a, id) : demo.deleteGear(a,id),
-  saveDiver: (a,x) => LIVE? gas('saveDiver', a, x) : demo.saveDiver(a,x)
+  saveDiver: (a,x) => LIVE? gas('saveDiver', a, x) : demo.saveDiver(a,x),
+  saveDive: e => LIVE? gas('saveDive', e) : demo.saveDive(e),
+  deleteDive: (a,id) => LIVE? gas('deleteDive', a, id) : demo.deleteDive(a,id)
 };
 
 /* ---------- state ---------- */
-const S = { cyls:[], gear:[], divers:[], log:[], admins:[], showRetired:false, crew:CREW_SEED, route:'home', sel:null, cf:'All', q:'', lq:'', now:null,
+const S = { cyls:[], gear:[], divers:[], dives:[], df:'All', dq:'', log:[], admins:[], showRetired:false, crew:CREW_SEED, route:'home', sel:null, cf:'All', q:'', lq:'', now:null,
   me:(()=>{ try{ return JSON.parse(sget('sfrdive_me')||'null'); }catch(e){ return null; } })(),
   adm:(()=>{ try{ const s=JSON.parse(sessionStorage.getItem('sfrdive_adm')||'null'); return s? {n:s.n, pin:s.p, ok:true} : {}; }catch(e){ return {}; } })() };
 const $ = s => document.querySelector(s);
@@ -366,7 +411,7 @@ function toast(m){ const t=$('#toast'); t.textContent=m; t.style.display='block'
 function setStatus(cls, txt){ const p=$('#status'); p.className='pill '+cls; p.textContent=txt; }
 const cylById = id => S.cyls.find(c=>c.id===id);
 const gearById = id => S.gear.find(g=>g.id===id);
-function take(d){ S.cyls=d.cyls||[]; S.log=d.log||[]; S.gear=d.gear||[]; S.divers=d.divers||[]; if(d.admins) S.admins=d.admins; if(d.crew&&d.crew.length) S.crew=d.crew; }
+function take(d){ S.cyls=d.cyls||[]; S.log=d.log||[]; S.gear=d.gear||[]; S.divers=d.divers||[]; S.dives=d.dives||[]; if(d.admins) S.admins=d.admins; if(d.crew&&d.crew.length) S.crew=d.crew; }
 const isAdmin = () => !!(S.adm.ok && S.me && S.adm.n===S.me.name);
 
 /* ---------- load / save ---------- */
@@ -383,7 +428,7 @@ async function send(e){
 }
 
 /* ---------- navigation, drawer, sheet ---------- */
-const MENU = [['Dive Team',[['home','🏠','Overview'],['cyls','🤿','Cylinders'],['divers','👤','Divers & issued gear'],['due','📅','Due list'],['log','📋','Activity log']]],
+const MENU = [['Dive Team',[['home','🏠','Overview'],['cyls','🤿','Cylinders'],['divers','👤','Divers & issued gear'],['dives','🌊','Dive log'],['due','📅','Due list'],['log','📋','Activity log']]],
   ['Print',[['print','🖨','Cylinder log (OSHA)'],['labels','🏷','Cylinder QR labels']]],
   ['App',[['share','📱','Share the app (QR code)'],['admin','🔒','Admin']]]];
 let navIdx=0;
@@ -446,7 +491,7 @@ function bindCyl(){ $$('[data-cyl]').forEach(b=>b.onclick=()=>go('one', b.datase
 function counts(){ const n={ok:0,soon:0,over:0,oos:0,unk:0,pend:0}; S.cyls.forEach(c=>n[cylState(c).st]++); return n; }
 function ts(t){ const d=new Date(t); if(isNaN(d)) return esc(t); return d.toLocaleDateString('en-US',{month:'short',day:'numeric'})+'<br>'+d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}); }
 function logLine(l, showCyl){ const bits=[l.result, l.date? 'done '+nice(pm(l.date)) : '', l.by].filter(Boolean).join(' · ');
-  return `<div class="tl"><div class="tlt">${ts(l.ts)}</div><div><b class="a">${ACT_IC[l.action]||''} ${esc(ACT[l.action]||l.action)}</b>${showCyl?` – <a href="#" data-${/^G-\d+$/.test(l.id)?'gear':'cyl'}="${esc(l.id)}">${esc(l.cyl)}</a>`:''}${bits?' · '+esc(bits):''}
+  return `<div class="tl"><div class="tlt">${ts(l.ts)}</div><div><b class="a">${ACT_IC[l.action]||''} ${esc(ACT[l.action]||l.action)}</b>${showCyl?` – <a href="#" data-${/^G-\d+$/.test(l.id)?'gear':/^DV-\d+$/.test(l.id)?'dive':'cyl'}="${esc(l.id)}">${esc(l.cyl)}</a>`:''}${bits?' · '+esc(bits):''}
     ${l.notes?`<div>${esc(l.notes)}</div>`:''}<div class="muted" style="font-size:12.5px">${esc(l.name)}${l.unit?' – '+esc(l.unit):''}</div></div></div>`; }
 /* every due event (visual + hydro) across cylinders, soonest first */
 /* every due date – cylinder visual/hydro and gear service – soonest first */
@@ -470,10 +515,11 @@ VIEWS.home = () => { const n=counts(), ev=dueEvents().filter(e=>e.d.st!=='ok').s
   <h2>Gear</h2>
   <button class="card navcard" data-nav="cyls"><h3>🤿 Cylinders</h3><p>${S.cyls.length} cylinders – 80 cu ft and 19 cu ft pony. Log fills, visual inspections and hydro tests.</p></button>
   <button class="card navcard" data-nav="divers"><h3>👤 Divers &amp; issued gear</h3><p>${S.divers.length} divers – pony cylinders, team-issued and personal gear, sizes and serials.</p></button>
+  <button class="card navcard" data-nav="dives"><h3>🌊 Dive log</h3><p>${S.dives.filter(d=>d.date.slice(0,4)===String(today().getFullYear())).length} dives logged this year – training and calls, depth, bottom time and conditions.</p></button>
   <button class="card navcard" data-nav="due"><h3>📅 Due list</h3><p>Cylinder visual and hydro dates, and gear service, for the next 12 months.</p></button>
   <button class="card navcard" data-nav="log"><h3>📋 Activity log</h3><p>Every fill, inspection and status change, with who logged it.</p></button>
-  <div class="card" style="background:#f6f8fc"><b>Coming next</b><p class="muted" style="margin:4px 0 0;font-size:13.5px">Storage spots, pre-dive and monthly checks, and the dive log.</p></div>`; };
-BIND.home = () => { $$('[data-f]').forEach(b=>b.onclick=()=>{ S.cf=b.dataset.f; go('cyls'); }); $$('[data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav)); bindCyl(); bindGear(); };
+  <div class="card" style="background:#f6f8fc"><b>Coming next</b><p class="muted" style="margin:4px 0 0;font-size:13.5px">Storage spots, pre-dive and monthly checks, and uploading dives from personal dive computers.</p></div>`; };
+BIND.home = () => { $$('[data-f]').forEach(b=>b.onclick=()=>{ S.cf=b.dataset.f; go('cyls'); }); $$('[data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav)); bindCyl(); bindGear(); bindDive(); };
 
 VIEWS.cyls = () => { const q=S.q.trim().toLowerCase();
   const F={All:()=>true, C80:c=>c.type!=='Pony', Pony:c=>c.type==='Pony', Due:c=>['soon','over'].includes(cylState(c).st), Out:c=>c.status==='Out of Service'||c.status==='Condemned', Pend:c=>c.status==='Pending'};
@@ -498,11 +544,12 @@ VIEWS.one = () => { const c=cylById(S.sel); if(!c) return `<div class="empty">Cy
    <h2>Details</h2><div class="card kv"><span>Serial</span><b>${esc(c.serial||'—')}</b><span>Size</span><div>${esc(c.cap)} · ${esc(c.color)}</div><span>Make / model</span><div>${esc(c.mfr)} ${esc(c.model)}</div>
     <span>DOT spec</span><div>${esc(c.spec)}</div><span>Service PSI</span><div>${esc(c.psi)}</div><span>Inspector</span><div>${esc(c.insp||'—')}${c.inspNo?' #'+esc(c.inspNo):''}</div>
     ${c.type==='Pony'?`<span>Assigned to</span><div>${c.diver?`<a href="#" data-diver-go="${esc(c.diver)}">${esc(c.diver)}</a>`:'Team pool'}</div>`:''}<span>Location</span><div>${esc(c.loc||'—')}</div>${c.notes?`<span>Notes</span><div>${esc(c.notes)}</div>`:''}<span>Updated</span><div class="muted">${c.updated?new Date(c.updated).toLocaleDateString('en-US'):'—'} ${esc(c.updatedBy||'')}</div></div>
+   ${(()=>{ const used=S.dives.filter(d=>d.people.some(p=>p.cyl===c.id)).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5); return used.length?`<h2>Used on dives</h2>`+used.map(d=>{ const p=d.people.find(q=>q.cyl===c.id); return `<div class="tl"><div class="tlt">${niceDay(d.date)}</div><div><a href="#" data-dive="${esc(d.id)}">${esc(diveLabel(d))}</a> – ${esc(p.diver)}${p.psiStart!==''?' · '+esc(p.psiStart)+' → '+esc(p.psiEnd)+' psi':''}</div></div>`; }).join(''):''; })()}
    <h2>History</h2><div class="card" style="padding:4px 14px">${hist.length? hist.map(l=>logLine(l,false)).join('') : '<div class="empty">Nothing logged yet.</div>'}</div>`; };
 BIND.one = () => { const c=cylById(S.sel); if(!c) return;
   $('#aFill').onclick=()=>logSheet(c,'FILL'); $('#aVis').onclick=()=>logSheet(c,'VISUAL'); $('#aHyd').onclick=()=>logSheet(c,'HYDRO'); $('#aNote').onclick=()=>logSheet(c,'NOTE');
   $('#aOos')&&($('#aOos').onclick=()=>logSheet(c,'OOS')); $('#aRis')&&($('#aRis').onclick=()=>logSheet(c,'RIS'));
-  $$('[data-diver-go]').forEach(a=>a.onclick=e=>{ e.preventDefault(); go('diver', a.dataset.diverGo); });
+  bindDive(); $$('[data-diver-go]').forEach(a=>a.onclick=e=>{ e.preventDefault(); go('diver', a.dataset.diverGo); });
   $('#aEdit')&&($('#aEdit').onclick=()=>editCyl(c)); $('#aQr')&&($('#aQr').onclick=()=>{ S.labelOnly=c.id; go('labels'); }); };
 
 /* month + year pickers (work on every phone and computer) */
@@ -553,7 +600,7 @@ VIEWS.log = () => { const q=S.lq.trim().toLowerCase(); const list=S.log.filter(l
   return `<h1>Activity log</h1><p class="sub">Every fill, inspection, hydro test and status change. The Google Sheet's Log tab is the permanent record.</p>
    <input class="search" id="lq" placeholder="Search cylinder, name, action" value="${esc(S.lq)}" autocomplete="off">
    <div class="card" style="padding:4px 14px">${list.slice(0,300).map(l=>logLine(l,true)).join('')||'<div class="empty">Nothing logged yet.</div>'}</div>`; };
-BIND.log = () => { $('#lq').oninput=e=>{ S.lq=e.target.value; const p=e.target.selectionStart; render(); const i=$('#lq'); i.focus(); try{ i.setSelectionRange(p,p); }catch(x){} }; bindCyl(); bindGear(); };
+BIND.log = () => { $('#lq').oninput=e=>{ S.lq=e.target.value; const p=e.target.selectionStart; render(); const i=$('#lq'); i.focus(); try{ i.setSelectionRange(p,p); }catch(x){} }; bindCyl(); bindGear(); bindDive(); };
 
 /* printable cylinder log – same layout as the SFR OSHA cylinder logs, with next-due dates */
 VIEWS.print = () => { const act=S.cyls.filter(c=>c.status!=='Pending'); const groups=[['80 CU FT SCUBA CYLINDER',act.filter(c=>c.type!=='Pony')],['19 CU FT PONY CYLINDER',act.filter(c=>c.type==='Pony')]].filter(g=>g[1].length);
@@ -643,8 +690,10 @@ VIEWS.diver = () => { const n=S.sel, stock=n===STOCK; if(!stock && S.divers.inde
      <button class="btn" id="dPony">${p.length?'Change':'Assign'}</button></div>`}
    <div class="btns noprint"><button class="btn primary" id="dAdd">＋ Add gear</button>${stock?'':'<button class="btn dark" id="dPrint">🖨 Issue sheet</button>'}</div>
    ${cats.length? cats.map(c=>`<h2>${esc(c)}</h2>${groups[c].map(gearRow).join('')}`).join('') : '<div class="card empty">No gear logged yet. Tap “Add gear”.</div>'}
+   ${stock?'':(()=>{ const ds=divesOf(n).sort((a,b)=>b.date.localeCompare(a.date)), yr=ds.filter(d=>sinceDays(d.date,365)), s1=diveStats(yr,n);
+     return `<h2>Dives</h2><div class="card kv"><span>Last dive</span><div>${ds.length?niceDay(ds[0].date)+' – '+esc(ds[0].type):'None logged'}</div><span>Last 12 months</span><div>${yr.length} dive${yr.length===1?'':'s'} · ${s1.inw} in the water · ${hrs(s1.bt)} bottom time</div></div>${ds.slice(0,5).map(diveCard).join('')}`; })()}
    ${nRet?`<button class="btn block" id="dRet" style="margin-top:12px">${S.showRetired?'Hide':'Show'} ${nRet} removed item${nRet===1?'':'s'}</button>`:''}`; };
-BIND.diver = () => { const n=S.sel; bindCyl(); bindGear();
+BIND.diver = () => { const n=S.sel; bindCyl(); bindGear(); bindDive();
   $('#dAdd').onclick=()=>gearForm(null, n===STOCK?'':n); $('#dPrint')&&($('#dPrint').onclick=()=>go('issue', n));
   $('#dPony')&&($('#dPony').onclick=()=>ponyPicker(n)); $('#dRet')&&($('#dRet').onclick=()=>{ S.showRetired=!S.showRetired; render(); }); };
 
@@ -730,6 +779,87 @@ VIEWS.issue = () => { const n=S.sel; const list=liveGear(gearOf(n)), team=list.f
    <p style="font-size:12.5px;margin-top:14px">I acknowledge receipt of the team-issued equipment listed above. I will keep it clean and serviceable, report damage or problems right away, and return it when asked or when I leave the Dive Team.</p>
    <div class="signline"><div>Diver signature</div><div style="flex:.5">Date</div></div><div class="signline"><div>Issued by</div><div style="flex:.5">Date</div></div></div>`; };
 BIND.issue = () => { $('#isGo').onclick=()=>window.print(); };
+
+/* ---------- team dive log ---------- */
+const todayIso = () => { const d=today(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
+const niceDay = iso => { const d=isoDay(iso); return d? d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}) : esc(iso); };
+const diveById = id => S.dives.find(d=>d.id===id);
+const divesOf = n => S.dives.filter(d=>d.people.some(p=>p.diver===n));
+const sinceDays = (iso, days) => { const d=isoDay(iso); return d && (today()-d)/864e5 <= days; };
+function diveStats(list, who){ let bt=0, inw=0; list.forEach(d=>d.people.forEach(p=>{ if((!who||p.diver===who) && inWater(p)){ inw++; bt+=Number(p.bottom)||0; } }));
+  return {n:list.length, calls:list.filter(d=>d.type!=='Training'&&d.type!=='Check-out / skills').length, inw, bt}; }
+const hrs = m => m>=60? (Math.round(m/6)/10)+' hr' : m+' min';
+function personChip(p){ return `<span class="due">${esc(p.diver)} · ${esc(p.role.replace(' diver',''))}${inWater(p)?` · ${p.depth!==''?esc(p.depth)+' ft':''}${p.depth!==''&&p.bottom!==''?' / ':''}${p.bottom!==''?esc(p.bottom)+' min':''}`:''}</span>`; }
+function diveCard(d){ return `<button class="cyl ${d.type==='Training'||d.type==='Check-out / skills'?'':'soon'}" data-dive="${esc(d.id)}" style="border-left-color:${d.type==='Training'||d.type==='Check-out / skills'?'#21409a':'#ed1f24'}"><div class="mid">
+  <div class="row" style="justify-content:space-between;align-items:flex-start"><div><div class="nm" style="font-size:19px">${esc(d.site)}</div><div class="meta">${niceDay(d.date)}${d.incident?' · Inc. '+esc(d.incident):''}${d.water?' · '+esc(d.water):''}</div></div><span class="badge ${d.type==='Training'||d.type==='Check-out / skills'?'b-pend':'b-over'}">${esc(d.type)}</span></div>
+  <div class="dues">${d.people.map(personChip).join('')}</div></div></button>`; }
+function bindDive(){ $$('[data-dive]').forEach(b=>b.onclick=e=>{ e.preventDefault(); diveSheet(diveById(b.dataset.dive)); }); }
+
+VIEWS.dives = () => { const yr=today().getFullYear(), q=S.dq.trim().toLowerCase();
+  const thisYr=S.dives.filter(d=>d.date.slice(0,4)===String(yr)), st=diveStats(thisYr);
+  const F={All:()=>true, Training:d=>d.type==='Training'||d.type==='Check-out / skills', Calls:d=>!(d.type==='Training'||d.type==='Check-out / skills')};
+  const list=S.dives.filter(F[S.df]||F.All).filter(d=>!q||[d.site,d.type,d.incident,d.notes,...d.people.map(p=>p.diver)].join(' ').toLowerCase().includes(q))
+    .sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id));
+  return `<h1>Dive log</h1><p class="sub">Team training dives and calls: who was there, what they did, depth, bottom time and conditions.</p>
+   <button class="btn primary block noprint" id="dvNew">＋ Log a dive</button>
+   <div class="tiles" style="margin-top:10px"><div class="tile"><b>${st.n}</b><span>Dives ${yr}</span></div><div class="tile"><b>${st.calls}</b><span>Calls ${yr}</span></div>
+    <div class="tile"><b>${st.inw}</b><span>Diver entries</span></div><div class="tile"><b>${hrs(st.bt)}</b><span>Bottom time</span></div></div>
+   <div class="chips" style="margin-top:10px">${Object.keys(F).map(k=>`<button class="chip ${S.df===k?'on':''}" data-df="${k}">${k==='All'?'All '+S.dives.length:k}</button>`).join('')}</div>
+   <input class="search" id="dvq" placeholder="Search site, diver, incident #" value="${esc(S.dq)}" autocomplete="off">
+   ${list.map(diveCard).join('')||'<div class="card empty">No dives logged yet. Tap “Log a dive”.</div>'}`; };
+BIND.dives = () => { $('#dvNew').onclick=()=>diveForm(null); $$('[data-df]').forEach(b=>b.onclick=()=>{ S.df=b.dataset.df; render(); });
+  $('#dvq').oninput=e=>{ S.dq=e.target.value; const p=e.target.selectionStart; render(); const i=$('#dvq'); i.focus(); try{ i.setSelectionRange(p,p); }catch(x){} }; bindDive(); };
+
+function diveSheet(d){ if(!d) return; const hist=S.log.filter(l=>l.id===d.id);
+  openSheet(`<h3>${esc(d.site)}</h3><p class="sub">${niceDay(d.date)} · <span class="badge ${d.type==='Training'||d.type==='Check-out / skills'?'b-pend':'b-over'}">${esc(d.type)}</span>${d.incident?' · Incident '+esc(d.incident):''}</p>
+    <div class="card kv"><span>Water</span><div>${esc(d.water||'—')}</div><span>Water temp</span><div>${d.temp!==''?esc(d.temp)+' °F':'—'}</div><span>Visibility</span><div>${d.vis!==''?esc(d.vis)+' ft':'—'}</div><span>Current</span><div>${esc(d.current||'—')}</div>${d.notes?`<span>Notes</span><div>${esc(d.notes)}</div>`:''}<span>Logged by</span><div class="muted">${esc(d.loggedBy||'')} · ${esc(d.id)}</div></div>
+    <h2>People</h2><div class="tblwrap"><table class="osha"><tr><th>Name</th><th>Role</th><th>Depth</th><th>Time</th><th>Cylinder</th><th>PSI</th></tr>
+    ${d.people.map(p=>{ const c=p.cyl&&cylById(p.cyl); return `<tr><td><b>${esc(p.diver)}</b></td><td>${esc(p.role)}</td><td>${p.depth!==''?esc(p.depth)+' ft':''}</td><td>${p.bottom!==''?esc(p.bottom)+' min':''}</td><td>${c?esc(c.label):esc(p.cyl)}</td><td>${p.psiStart!==''||p.psiEnd!==''?esc(p.psiStart)+' → '+esc(p.psiEnd):''}</td></tr>`; }).join('')}</table></div>
+    <div class="btns" style="margin-top:12px"><button class="btn dark" id="dsEdit">✏️ Edit</button><button class="btn" id="dsCopy">⧉ Log another like this</button></div>
+    <h2>History</h2><div class="card" style="padding:4px 14px">${hist.map(l=>logLine(l,false)).join('')||'<div class="empty">—</div>'}</div>
+    ${isAdmin()?'<button class="btn danger block" id="dsDel" style="margin-top:10px">Delete this dive (admin – for mistakes)</button>':''}`, ()=>{
+    $('#dsEdit').onclick=()=>diveForm(d); $('#dsCopy').onclick=()=>diveForm(Object.assign({}, d, {id:'', date:todayIso(), incident:'', notes:'', people:d.people.map(p=>({diver:p.diver, role:p.role, depth:'', bottom:'', cyl:'', psiStart:'', psiEnd:''}))}));
+    $('#dsDel')&&($('#dsDel').onclick=async()=>{ const b=$('#dsDel'); if(!b.dataset.sure){ b.dataset.sure='1'; b.textContent='Tap again to delete for good'; return; }
+      try{ take(await api.deleteDive({name:S.adm.n,pin:S.adm.pin}, d.id)); closeSheet(); toast('Deleted'); render(); }catch(err){ toast(err.message); } }); });
+}
+function diveForm(d){
+  if(!S.me){ signIn(()=>diveForm(d)); return; }
+  const n=!d||!d.id, x=d||{date:todayIso(), type:'Training', site:'', incident:'', water:'', temp:'', vis:'', current:'', notes:'', people:[]};
+  const st={people: x.people.length? x.people.map(p=>({...p})) : (S.divers.includes(S.me.name)? [{diver:S.me.name, role:'Primary diver', depth:'', bottom:'', cyl:'', psiStart:'', psiEnd:''}] : [])};
+  const cylOpts=sel=>`<option value="">—</option>`+S.cyls.filter(c=>c.status==='In Service'||c.id===sel).map(c=>`<option value="${esc(c.id)}" ${c.id===sel?'selected':''}>${esc(c.label)}${c.diver?' ('+esc(c.diver.split(' ')[0])+')':''}</option>`).join('');
+  const sel=(id,list,v,blank)=>`<select class="in" id="${id}">${blank?'<option value="">—</option>':''}${list.map(o=>`<option ${o===v?'selected':''}>${esc(o)}</option>`).join('')}</select>`;
+  const collect=()=>{ st.people=$$('.pcard').map(c=>{ const dry=c.querySelector('.wet').style.display==='none', g=k=>(dry&&['depth','bottom','cyl','psiStart','psiEnd'].includes(k))? '' : c.querySelector('[data-p="'+k+'"]').value; return {diver:g('diver')==='__other'? c.querySelector('[data-p="other"]').value : g('diver'), role:g('role'), depth:g('depth'), bottom:g('bottom'), cyl:g('cyl'), psiStart:g('psiStart'), psiEnd:g('psiEnd')}; }); };
+  const WET=['Primary diver','Backup diver','90% diver','Other'];
+  const people=()=>st.people.map((p,i)=>{ const other=p.diver&&!S.divers.includes(p.diver), wet=WET.includes(p.role)||inWater(p)||p.cyl;
+    return `<div class="card pcard" style="padding:10px 12px"><div class="row"><select class="in" data-p="diver" style="flex:1"><option value="">Pick a person…</option>${S.divers.map(v=>`<option ${v===p.diver?'selected':''}>${esc(v)}</option>`).join('')}<option value="__other" ${other?'selected':''}>Someone else…</option></select>
+      <button class="iconbtn" data-rm="${i}" style="border-color:var(--line);color:var(--ink);flex:none" aria-label="Remove">✕</button></div>
+      <input class="in" data-p="other" placeholder="Name (mutual aid, other agency…)" value="${other?esc(p.diver):''}" style="margin-top:6px;${other?'':'display:none'}">
+      <select class="in" data-p="role" style="margin-top:6px">${DIVE_ROLES.map(o=>`<option ${o===p.role?'selected':''}>${o}</option>`).join('')}</select>
+      <div class="wet" style="${wet?'':'display:none'}"><div class="row" style="margin-top:6px"><input class="in" data-p="depth" inputmode="decimal" placeholder="Max depth (ft)" value="${esc(p.depth)}"><input class="in" data-p="bottom" inputmode="numeric" placeholder="Bottom time (min)" value="${esc(p.bottom)}"></div>
+      <select class="in" data-p="cyl" style="margin-top:6px"><option value="">Cylinder used…</option>${cylOpts(p.cyl).replace('<option value="">—</option>','')}</select>
+      <div class="row" style="margin-top:6px"><input class="in" data-p="psiStart" inputmode="numeric" placeholder="Start psi" value="${esc(p.psiStart)}"><input class="in" data-p="psiEnd" inputmode="numeric" placeholder="End psi" value="${esc(p.psiEnd)}"></div></div></div>`; }).join('');
+  openSheet(`<h3>${n?'Log a dive':'Edit dive'}</h3><p class="sub">One entry for the whole dive. Add everyone who was there; depth and time only for those in the water.</p>
+    <div class="row"><div style="flex:1"><label class="f">Date</label><input class="in" id="dfDate" type="date" value="${esc(x.date)}" max="${todayIso()}"></div><div style="flex:1"><label class="f">Type</label>${sel('dfType',DIVE_TYPES,x.type)}</div></div>
+    <label class="f">Site / location</label><input class="in" id="dfSite" value="${esc(x.site)}" placeholder="e.g. Lake Moultrie – Pinopolis boat ramp">
+    <div class="row"><div style="flex:1"><label class="f">Incident # (calls)</label><input class="in" id="dfInc" value="${esc(x.incident)}"></div><div style="flex:1"><label class="f">Water</label>${sel('dfWater',WATER_TYPES,x.water,true)}</div></div>
+    <div class="row"><div style="flex:1"><label class="f">Water °F</label><input class="in" id="dfTemp" inputmode="numeric" value="${esc(x.temp)}"></div><div style="flex:1"><label class="f">Vis ft</label><input class="in" id="dfVis" inputmode="numeric" value="${esc(x.vis)}"></div><div style="flex:1.2"><label class="f">Current</label>${sel('dfCur',CURRENTS,x.current,true)}</div></div>
+    <h2 style="margin-top:16px">People</h2><div id="dfPeople"></div><button class="btn block" id="dfAdd">＋ Add a person</button>
+    <label class="f">Notes</label><textarea class="in" id="dfNotes" placeholder="Task, skills practiced, what was found, problems…">${esc(x.notes)}</textarea>
+    <div style="height:14px"></div><button class="btn primary block" id="dfSave">Save dive</button>`, ()=>{
+    const draw=()=>{ $('#dfPeople').innerHTML=people()||'<div class="muted" style="margin:4px 0 8px">No one added yet.</div>';
+      $$('[data-rm]').forEach(b=>b.onclick=()=>{ collect(); st.people.splice(+b.dataset.rm,1); draw(); });
+      $$('.pcard [data-p="role"]').forEach(s=>s.onchange=()=>{ if(WET.includes(s.value)) s.closest('.pcard').querySelector('.wet').style.display='block'; });
+      $$('.pcard [data-p="diver"]').forEach(s=>s.onchange=()=>{ const o=s.closest('.pcard').querySelector('[data-p="other"]'); o.style.display=s.value==='__other'?'block':'none'; if(s.value==='__other') o.focus();
+        if(s.value&&s.value!=='__other'&&s.closest('.pcard').querySelector('.wet').style.display!=='none'){ const c=s.closest('.pcard').querySelector('[data-p="cyl"]'); const pony=ponyOf(s.value)[0]; if(pony&&!c.value) c.value=pony.id; } }); };
+    draw();
+    $('#dfAdd').onclick=()=>{ collect(); st.people.push({diver:'', role:st.people.length?'Tender':'Primary diver', depth:'', bottom:'', cyl:'', psiStart:'', psiEnd:''}); draw(); };
+    $('#dfSave').onclick=async()=>{ collect(); const v={id:n?'':x.id, date:$('#dfDate').value, type:$('#dfType').value, site:$('#dfSite').value, incident:$('#dfInc').value, water:$('#dfWater').value,
+        temp:$('#dfTemp').value, vis:$('#dfVis').value, current:$('#dfCur').value, notes:$('#dfNotes').value, people:st.people};
+      try{ cleanDive(v, S.cyls.map(c=>c.id)); }catch(err){ toast(err.message); return; }
+      const b=$('#dfSave'); b.disabled=true; b.textContent='Saving…'; setStatus('saving','Saving…');
+      try{ take(await api.saveDive({dive:v, name:S.me.name, unit:S.me.unit||''})); setStatus(LIVE?'live':'demo', LIVE?'Live':SANDBOX?'Sandbox':'Preview'); closeSheet(); toast(n?'Dive logged':'Dive saved'); if(S.route!=='dives') go('dives'); else render(); }
+      catch(err){ setStatus(LIVE?'live':'demo', LIVE?'Live':SANDBOX?'Sandbox':'Preview'); toast(err.message); b.disabled=false; b.textContent='Save dive'; } }; });
+}
 
 /* admin: team roster */
 function diverAdmin(){
