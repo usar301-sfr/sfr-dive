@@ -100,6 +100,7 @@ Claude cannot deploy Apps Script. After changing `Code.template.gs` or a SHARED 
 - `airChecks: [{t, psi}]` per dive, logged with 🫧 Air check while in the water. Packet `acMin` (Off/5/10/15) = air-check reminder: beep + buzz once per interval since the last check (or Time In); shown on the card and in the dive bar.
 - Packet `staff` (default the person who started it), `waterTemp`, `vis` (fill blank dive cards). `rosterSheet` on screen; `rosterPage` is page 1 of the packet PDF ("DIVE ROSTER", two dives per block, 12+ rows, emergency numbers footer).
 - Team-log drafts get weight, tag/team and air checks in the notes.
+- **Next dive decision tree** (`nextDiveSheet`): 1) same tank (PSI left carries) or fresh tank; 2) pre-dive check: **Quick** (nothing changed – the 11 other checks carry over, Air On confirmed with the PSI entered), **Something changed** (chips for the check items + new weight; only those are unchecked and the check sheet opens with them highlighted), or **Full list**. Quick/changed need the previous dive's check complete. Stored as `checkMode`, `changed`, `checkBy`, `checkAt`; `checkNote()` prints on the Dive Log PDF under the check list and goes into team-log notes.
 
 ## Export to personal dive apps (added 12/6/2026)
 - Dive page ▸ "📤 Export to my dive app" and Dive log ▸ "Export my dives" (`exportSheet`): pick the diver (anyone in the water), range (this year / 12 mo / all), narrative on/off (default off when any Mission dive is included).

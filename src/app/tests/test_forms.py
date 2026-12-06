@@ -75,9 +75,24 @@ async def main():
         # next dive: new check needed, SI from previous time out
         await pg.click('.bcard [data-next]'); await pg.wait_for_timeout(300)
         assert '1400 psi' in await pg.inner_text('#sheet')   # same-tank option shows what's left
-        await pg.select_option('#ndTank', '80-3'); await pg.click('#ndGo'); await pg.wait_for_timeout(300)
+        # decision tree path 1: same tank + quick check → everything carries over, PSI = what's left, ready for Time In
+        assert await pg.input_value('#ndPsi') == '1400' and await pg.is_checked('input[name="ndC"][value="quick"]')
+        await pg.click('#ndGo'); await pg.wait_for_timeout(400)
+        q1 = await pg.evaluate("packets()[0].items[1]"); assert q1['checkMode'] == 'quick' and q1['psiIn'] == '1400' and all(q1['checks'].values()) and q1['tank'] == '80-2', q1
+        assert not await pg.locator('.bcard').nth(1).locator('[data-stamp="timeIn"]').is_disabled() and 'quick' in await pg.inner_text('.bcard >> nth=1')
+        await pg.evaluate("(()=>{ const q=packets()[0]; q.items.splice(1,1); putPacket(q); render(); })()")
+        # path 2: fresh tank + something changed (weights, mask) → only those unchecked, check sheet opens on them
+        await pg.click('.bcard [data-next]'); await pg.wait_for_timeout(300)
+        await pg.select_option('#ndTank', '80-3'); assert await pg.input_value('#ndPsi') == ''
+        await pg.click('#ndGo'); await pg.wait_for_timeout(200); assert await pg.locator('.bcard').count() == 1   # needs the new tank's PSI
+        await pg.check('input[name="ndC"][value="changed"]'); await pg.click('[data-chg="weights"]'); await pg.click('[data-chg="mask"]')
+        await pg.fill('#ndLbs', '16'); await pg.fill('#ndPsi', '3100'); await pg.click('#ndGo'); await pg.wait_for_timeout(600)
+        it2 = await pg.evaluate("packets()[0].items[1]")
+        assert it2['tank'] == '80-3' and it2['psiIn'] == '3100' and it2['numDives'] == '2' and it2['weightLbs'] == '16' and it2['checkMode'] == 'changed', it2
+        assert not it2['checks']['weights'] and not it2['checks']['mask'] and it2['checks']['airOn'] and it2['checks']['fins'], it2['checks']
+        assert 'Changed since dive 1: Weights, Mask' in await pg.inner_text('#sheet')
+        await pg.evaluate("closeSheet()"); await pg.wait_for_timeout(250)
         assert await pg.locator('.bcard').count() == 2 and await pg.locator('.bcard').nth(1).locator('[data-stamp="timeIn"]').is_disabled()
-        it2 = await pg.evaluate("packets()[0].items[1]"); assert it2['tank'] == '80-3' and it2['psiIn'] == '' and it2['numDives'] == '2', it2
         # tank swap before Time In clears the Air On check and PSI in
         await pg.evaluate("(()=>{ const q=packets()[0]; const it=q.items[1]; CHECKS.forEach(([k])=>{ it.checks[k]=true; }); it.psiIn='3100'; putPacket(q); render(); })()")
         assert not await pg.locator('.bcard').nth(1).locator('[data-stamp="timeIn"]').is_disabled()

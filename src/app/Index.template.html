@@ -1292,7 +1292,7 @@ function boardCard(it, p){ const st=diveState(it), n=checksDone(it), dur=it.time
        <span>Team</span><select class="in" data-bf="team" style="width:auto;padding:6px 8px"><option value=""></option>${TEAMS.map(t=>`<option ${t===it.team?'selected':''}>${t}</option>`).join('')}</select>
        <span>Lbs</span><input class="in" data-bf="weightLbs" inputmode="numeric" value="${esc(it.weightLbs||'')}" style="width:58px;padding:6px 8px"></div></div>
      <span class="badge ${st==='in'?'b-over':st==='out'?'b-ok':st==='ready'?'b-pend':'b-soon'}">${st==='in'?'In the water':st==='out'?'Out':st==='ready'?'Ready':'Equipment check'}</span></div>
-    <div class="bgrid"><button class="stamp ${checkedOK(it)?'done':''}" data-chk="1"><small>Pre-dive check</small><b>${n}/${CHECKS.length}${checkedOK(it)?' ✓':''}</b></button>
+    <div class="bgrid"><button class="stamp ${checkedOK(it)?'done':''}" data-chk="1"><small>Pre-dive check</small><b>${n}/${CHECKS.length}${checkedOK(it)?' ✓':''}${it.checkMode==='quick'?' <span style="font-size:12px;font-family:var(--body)">quick</span>':it.checkMode==='changed'?' <span style="font-size:12px;font-family:var(--body)">changes</span>':''}</b></button>
      <label class="stamp psi"><small>PSI in</small><input data-bpsi="psiIn" inputmode="numeric" value="${esc(it.psiIn||'')}" placeholder="—"></label>
      ${stamp('timeIn','Time in', st==='ready', n<CHECKS.length?'Check first':'PSI in first')}
      ${stamp('timeOut','Time out', st==='in', '—')}
@@ -1383,19 +1383,47 @@ function personSelect(k, label, v){ const other=v&&!S.divers.includes(v);
   return `<label class="f">${label}</label><select class="in" data-f="${k}" data-pick="1"><option value=""></option>${S.divers.map(d=>`<option ${d===v?'selected':''}>${esc(d)}</option>`).join('')}<option value="__other" ${other?'selected':''}>Someone else…</option></select>
     <input class="in" data-o="${k}" value="${other?esc(v):''}" placeholder="Name" style="margin-top:6px;${other?'':'display:none'}">`; }
 /* next dive for a diver: same tank (with what's left in it) or a fresh one */
-function nextDiveSheet(p, it){ const tk=cylById(it.tank), left=String(it.psiOut||'').trim();
-  openSheet(`<h3>Dive ${(Number(it.numDives)||1)+1} – ${esc(it.diver)}</h3><p class="sub">Last dive: ${esc(tk?tk.label:'no tank')}${left?' · '+esc(left)+' psi left':''}. Each re-entry is a new dive (SOG 300.17).</p>
-    <label class="card row" style="gap:10px;cursor:pointer;padding:12px"><input type="radio" name="ndT" value="same" ${it.tank?'checked':''} ${it.tank?'':'disabled'} style="width:22px;height:22px"><span><b>Same tank</b> – ${esc(tk?tk.label:'—')}${left?` <span class="muted">(${esc(left)} psi)</span>`:''}</span></label>
-    <label class="card row" style="gap:10px;cursor:pointer;padding:12px;flex-wrap:wrap"><input type="radio" name="ndT" value="swap" ${it.tank?'':'checked'} style="width:22px;height:22px"><b>Fresh tank</b>
-      <select class="in" id="ndTank" style="flex:1 1 100%;margin-top:6px"><option value="">Pick a tank…</option>${tankOptions(p, {id:'__new', tank:''})}</select></label>
-    <p class="muted" style="font-size:12.5px">The pre-dive check list runs again before Time In unlocks.</p><button class="btn primary block" id="ndGo">Start dive ${(Number(it.numDives)||1)+1}</button>`, ()=>{
-    $('#ndTank').onchange=()=>{ const r=$('input[name="ndT"][value="swap"]'); r.checked=true; };
-    $('#ndGo').onclick=()=>{ const same=$('input[name="ndT"]:checked').value==='same', tank=same? it.tank : $('#ndTank').value;
+/* next dive – a short decision tree:
+   1) same tank (what's left carries over) or a fresh one
+   2) pre-dive check: quick (nothing changed – confirm air on + PSI, the rest carries over) · something changed (only those items) · full list */
+function nextDiveSheet(p, it){ const tk=cylById(it.tank), left=String(it.psiOut||'').trim(), num=(Number(it.numDives)||1)+1, prevOK=checkedOK(it);
+  const step=(n,t)=>`<div class="row" style="gap:8px;margin:16px 0 6px"><span class="badge b-pend" style="font-size:13px">${n}</span><b style="font-size:15px">${t}</b></div>`;
+  const opt=(name,val,on,html,dis)=>`<label class="card row" style="gap:10px;cursor:pointer;padding:12px;margin:6px 0;flex-wrap:wrap;${dis?'opacity:.5':''}"><input type="radio" name="${name}" value="${val}" ${on?'checked':''} ${dis?'disabled':''} style="width:22px;height:22px;flex:none">${html}</label>`;
+  openSheet(`<h3>Dive ${num} – ${esc(it.diver)}</h3><p class="sub">Last dive: ${esc(tk?tk.label:'no tank')}${left?' · '+esc(left)+' psi left':''}. Each re-entry is a new dive (SOG 300.17).</p>
+    ${step(1,'Tank')}
+    ${opt('ndT','same',!!it.tank,`<span><b>Same tank</b> – ${esc(tk?tk.label:'—')}${left?` <span class="muted">(${esc(left)} psi)</span>`:''}</span>`,!it.tank)}
+    ${opt('ndT','swap',!it.tank,`<b>Fresh tank</b><select class="in" id="ndTank" style="flex:1 1 100%;margin-top:6px"><option value="">Pick a tank…</option>${tankOptions(p, {id:'__new', tank:''})}</select>`)}
+    ${step(2,'Pre-dive check')}
+    ${opt('ndC','quick',prevOK,`<span style="flex:1"><b>✅ Quick check – nothing changed</b><br><span class="muted" style="font-size:12.5px">Same gear as dive ${num-1}. Confirm air on and tank pressure; the other ${CHECKS.length-1} checks carry over.</span></span>`,!prevOK)}
+    ${opt('ndC','changed',false,`<span style="flex:1"><b>✏️ Something changed</b><br><span class="muted" style="font-size:12.5px">Pick what – only those get checked again.</span></span>
+      <div id="ndWhat" class="chipset" style="flex:1 1 100%;margin-top:8px;display:none">${CHECKS.filter(([k])=>k!=='airOn').map(([k,l])=>`<button type="button" class="chip" data-chg="${k}">${esc(l.replace(' Test','').replace(' Properly',''))}</button>`).join('')}</div>
+      <div id="ndW" class="row" style="flex:1 1 100%;margin-top:8px;display:none;font-size:13.5px;font-weight:700"><span>New weight</span><input class="in" id="ndLbs" inputmode="numeric" value="${esc(it.weightLbs||'')}" style="width:80px;padding:7px"><span>lbs</span></div>`,!prevOK)}
+    ${opt('ndC','full',!prevOK,`<span style="flex:1"><b>🔁 Full check list</b><br><span class="muted" style="font-size:12.5px">All ${CHECKS.length} items again.</span></span>`)}
+    ${prevOK?'':`<p class="muted" style="font-size:12.5px">Dive ${num-1}'s check wasn't complete, so this dive needs the full list.</p>`}
+    <div id="ndAir">${step(3,'Air on – tank pressure')}<div class="row"><input class="in" id="ndPsi" inputmode="numeric" placeholder="PSI" value="${it.tank?esc(left):''}" style="font-size:22px!important;font-weight:800;font-family:ui-monospace,Menlo,monospace;flex:1"><span class="muted" style="font-size:13px">Read the gauge with the air on</span></div></div>
+    <div style="height:12px"></div><button class="btn primary block" id="ndGo" style="padding:14px">Start dive ${num}</button>`, ()=>{
+    const val=n=>($(`input[name="${n}"]:checked`)||{}).value, chg=new Set();
+    const sync=()=>{ const t=val('ndT'), c=val('ndC'); $('#ndWhat').style.display=c==='changed'?'flex':'none'; $('#ndW').style.display=c==='changed'&&chg.has('weights')?'flex':'none'; $('#ndAir').style.display=c==='full'?'none':'block';
+      if(t==='swap' && $('#ndPsi').value===left) $('#ndPsi').value=''; if(t==='same' && !$('#ndPsi').value) $('#ndPsi').value=left;
+      $('#ndGo').textContent= c==='full'? 'Start dive '+num+' – open the check list' : c==='changed'&&chg.size? 'Start dive '+num+' – check '+chg.size+' item'+(chg.size>1?'s':'') : 'Start dive '+num; };
+    $$('#sheet input[type="radio"]').forEach(x=>x.onchange=sync);
+    $('#ndTank').onchange=()=>{ $('input[name="ndT"][value="swap"]').checked=true; sync(); };
+    $$('[data-chg]').forEach(b=>b.onclick=()=>{ const k=b.dataset.chg; chg.has(k)? chg.delete(k) : chg.add(k); b.classList.toggle('on', chg.has(k)); sync(); });
+    sync();
+    $('#ndGo').onclick=()=>{ const same=val('ndT')==='same', tank=same? it.tank : $('#ndTank').value, mode=val('ndC'), psi=$('#ndPsi').value.replace(/\D/g,'');
       if(!tank){ toast('Pick the fresh tank'); return; }
-      const q=pktById(p.id), n=Object.assign(blankItem('dive'), {diver:it.diver, tank, tender:it.tender, safety:it.safety, numDives:String((Number(it.numDives)||1)+1), checks:{}, planMin:it.planMin||q.planMin||'', tag:it.tag||'', team:it.team||'', weightLbs:it.weightLbs||'',
-        airPsi: same? left : '', psiIn: same? left : '',
+      if(mode!=='full' && !psi){ toast('Enter the tank pressure (air on)'); return; }
+      if(mode==='changed' && !chg.size){ toast('Pick what changed – or choose Quick check'); return; }
+      const q=pktById(p.id), checks={};
+      if(mode!=='full'){ CHECKS.forEach(([k])=>{ checks[k]= k==='airOn'? true : !chg.has(k) && !!(it.checks||{})[k]; }); }
+      const n=Object.assign(blankItem('dive'), {diver:it.diver, tank, tender:it.tender, safety:it.safety, numDives:String(num), checks, planMin:it.planMin||q.planMin||'', tag:it.tag||'', team:it.team||'',
+        weightLbs: mode==='changed'&&chg.has('weights')? $('#ndLbs').value.replace(/\D/g,'') : it.weightLbs||'', altPsi: mode==='full'? '' : it.altPsi||'',
+        airPsi: mode==='full'? (same? left : '') : psi, psiIn: mode==='full'? (same? left : '') : psi,
+        checkMode: mode, changed:[...chg], checkBy: S.me? S.me.name : '', checkAt: nowHms(),
         airTemp:it.airTemp, waterTemp:it.waterTemp, windSpeed:it.windSpeed, windDir:it.windDir, highTide:it.highTide, lowTide:it.lowTide, bottomType:it.bottomType, vis:it.vis, waterKind:it.waterKind, contaminant:it.contaminant, wxNote:it.wxNote, prevOut:it.timeOut});
-      condFill(n, q.cond); q.items.push(n); putPacket(q); closeSheet(); render(); toast('Dive '+n.numDives+' for '+it.diver+' on '+((cylById(tank)||{}).label||tank)+' – run the equipment check'); }; }); }
+      condFill(n, q.cond); q.items.push(n); putPacket(q); closeSheet(); render();
+      if(checkedOK(n) && n.psiIn) toast('Dive '+num+' for '+it.diver+' – quick check done, ready for Time In');
+      else { toast(mode==='full'? 'Run the full check list' : 'Check what changed'); setTimeout(()=>checkSheet(pktById(p.id), n), 300); } }; }); }
 /* air check: stamp the time, enter the gauge reading */
 function airSheet(pid, iid){ const q=pktById(pid), it=q&&q.items.find(i=>i.id===iid); if(!it) return; const a=airChecks(it);
   openSheet(`<h3>🫧 Air check – ${esc(it.diver)}</h3><p class="sub">In at ${esc(it.timeIn||'')} with ${esc(it.psiIn||'?')} psi${a.length?' · last '+esc(a[a.length-1].psi)+' psi at '+esc(a[a.length-1].t.slice(0,5)):''}</p>
@@ -1446,9 +1474,12 @@ function addDiverSheet(p){ const on=p.items.filter(i=>i.kind==='dive'&&diveState
     $('#adGo').onclick=()=>{ const d=val('diver'); if(!d){ toast('Pick the diver'); return; } if(on.includes(d)){ toast(d+' is already on the board'); return; }
       const q=pktById(p.id), it=Object.assign(blankItem('dive'), {diver:d, tank:$('#adTank').value, tender:val('tender'), safety:val('safety'), planMin:q.planMin||'30', tag:nextTag(q), team:nextTeam(q), checks:{}}); condFill(it, q.cond); q.items.push(it); putPacket(q); render(); checkSheet(q, it); }; }); }
 /* the equipment-check gate: check list + tank pressure + vitals */
+function checkNote(it){ if(!it.checkMode || it.checkMode==='full') return ''; const prev=(Number(it.numDives)||2)-1;
+  return it.checkMode==='quick'? `Quick check – no changes since dive ${prev}` : 'Changed since dive '+prev+': '+(it.changed||[]).map(k=>(CHECKS.find(c=>c[0]===k)||[k,k])[1]).join(', '); }
 function checkSheet(p, it){ const ck=it.checks||{};
-  openSheet(`<h3>Pre-dive check – ${esc(it.diver||'')}</h3><p class="sub">Dive ${esc(it.numDives||1)}. All ${CHECKS.length} items unlock Time In.</p>
-    <div class="card" style="padding:6px 12px">${CHECKS.map(([k,l,vk,u])=>`<label class="row" style="padding:9px 0;border-top:1px solid var(--line);gap:10px"><input type="checkbox" data-ck="${k}" ${ck[k]?'checked':''} style="width:24px;height:24px;flex:none"><span style="flex:1">${esc(l)}</span>${vk?`<input class="in" data-f="${vk}" value="${esc(it[vk]??'')}" inputmode="numeric" style="width:84px;padding:7px" placeholder="${u}">`:''}</label>`).join('')}</div>
+  const chg=new Set(it.changed||[]);
+  openSheet(`<h3>Pre-dive check – ${esc(it.diver||'')}</h3><p class="sub">Dive ${esc(it.numDives||1)}. All ${CHECKS.length} items unlock Time In.${it.checkMode&&it.checkMode!=='full'?` <b>${esc(checkNote(it))}</b>`:''}</p>
+    <div class="card" style="padding:6px 12px">${CHECKS.map(([k,l,vk,u])=>`<label class="row" style="padding:9px 0;border-top:1px solid var(--line);gap:10px;${chg.has(k)?'background:var(--soon-bg);margin:0 -12px;padding-left:12px;padding-right:12px':''}"><input type="checkbox" data-ck="${k}" ${ck[k]?'checked':''} style="width:24px;height:24px;flex:none"><span style="flex:1">${esc(l)}</span>${vk?`<input class="in" data-f="${vk}" value="${esc(it[vk]??'')}" inputmode="numeric" style="width:84px;padding:7px" placeholder="${u}">`:''}</label>`).join('')}</div>
     <h2>Vitals</h2><div class="row"><input class="in" data-f="bpSys" inputmode="numeric" value="${esc(it.bpSys??'')}" placeholder="BP sys"><span>/</span><input class="in" data-f="bpDia" inputmode="numeric" value="${esc(it.bpDia??'')}" placeholder="dia"></div>
     <div class="row" style="margin-top:6px"><input class="in" data-f="pulse" inputmode="numeric" value="${esc(it.pulse??'')}" placeholder="P"><input class="in" data-f="resp" inputmode="numeric" value="${esc(it.resp??'')}" placeholder="R"><input class="in" data-f="bgl" inputmode="numeric" value="${esc(it.bgl??'')}" placeholder="BGL"></div>
     <div style="height:14px"></div><button class="btn primary block" id="ckSave">Save check</button>`, ()=>{
@@ -1519,7 +1550,7 @@ function diveFromForm(p, it){ const used=(Number(it.psiIn)||0)-(Number(it.psiOut
     weather:(it.weather&&it.weather.length? it.weather : (p.cond&&p.cond.weather)||[]).slice(), wxSource:it.wxSource||(it.wxNote||'').split(' · ')[0]||'', tide:it.tide||(p.cond&&p.cond.tide)||'', wtSource:it.wtSource||(p.cond&&p.cond.wtSource)||'',
     airTemp:num(it.airTemp), waterTemp:num(it.waterTemp), current:'', vis:num(it.vis), risks:(it.waterKind||[]).includes('Contaminated')? ['Water Quality'] : [], tested:'', testResults:'', prevIssues:[],
     notes:[it.notes, it.weightLbs? 'Weight: '+it.weightLbs+' lbs' : '', it.tag||it.team? 'Tag #'+(it.tag||'–')+(it.team?', Team '+it.team:'') : '',
-      airChecks(it).length? 'Air checks: '+airChecks(it).map(a=>a.t.slice(0,5)+' '+a.psi+' psi').join(', ') : '', it.contaminant? 'Contaminant: '+it.contaminant : '', (it.bottomType||[]).length? 'Bottom: '+it.bottomType.join(', ') : ''].filter(Boolean).join('\n'), people}; }
+      checkNote(it), airChecks(it).length? 'Air checks: '+airChecks(it).map(a=>a.t.slice(0,5)+' '+a.psi+' psi').join(', ') : '', it.contaminant? 'Contaminant: '+it.contaminant : '', (it.bottomType||[]).length? 'Bottom: '+it.bottomType.join(', ') : ''].filter(Boolean).join('\n'), people}; }
 function lineSignalsTable(){ const L=SOG.sections.find(x=>x.signals).signals;
   return `<table class="osha rep" style="margin-top:6px"><tr><th>Pulls</th><th>To the diver</th><th>From the diver</th></tr>${L.to.map((t,i)=>`<tr><td><b>${i+1}</b></td><td>${esc(t)}</td><td>${esc(L.from[i])}</td></tr>`).join('')}</table>`; }
 
@@ -1563,7 +1594,7 @@ function divePage(pg, p, it){ let y=124; const L=50, R=562;
   const tank=cylById(it.tank); fld(pg,L,y,300,'Diver:',it.diver); fld(pg,375,y,R-375,'Tank Number:', tank? tank.label+(tank.serial?' (S/N '+tank.serial+')':'') : it.tank); y+=28;
   pg.text(L,y,'Pre-Dive Equipment Check List',10,true); y+=16; const ck=it.checks||{};
   CHECKS.forEach(([k,l,vk,u],i)=>{ const col=i%2, x=col? 315 : L, yy=y+Math.floor(i/2)*16; pg.box(x,yy-8,9,!!ck[k]); pg.text(x+14,yy,l,9.5,false); if(vk){ const lx=x+14+textW(l,9.5)+6; pg.line(lx,yy+2.5,lx+52,yy+2.5,0.5); pg.text(lx+3,yy,it[vk]||'',9.5,false); pg.text(lx+56,yy,u,9,false); } });
-  y+=6*16+4; pg.line(L,y,R,y,1.2); y+=20;
+  y+=6*16+4; if(checkNote(it)){ pg.text(L,y-4,checkNote(it)+(it.checkBy?' – '+it.checkBy+(it.checkAt?' '+it.checkAt.slice(0,5):''):''),8.5,true); y+=8; } pg.line(L,y,R,y,1.2); y+=20;
   fld(pg,L,y,60,'BP',it.bpSys); pg.text(114,y,'/',10,false); fld(pg,120,y,50,'',it.bpDia,{bold:false}); fld(pg,182,y,70,'P',it.pulse); fld(pg,264,y,70,'R',it.resp); fld(pg,346,y,80,'BGL',it.bgl); fld(pg,438,y,R-438,'Time Took',hm12(it.vitalsTime)); y+=14; pg.line(L,y,R,y,1.2); y+=22;
   pg.text(L,y,'Water Entry Times',10,true); y+=20;
   fld(pg,L,y,240,'Time In',hm12(it.timeIn)); fld(pg,315,y,R-315,'Time Out',hm12(it.timeOut)); y+=22;
