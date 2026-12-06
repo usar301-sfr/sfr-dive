@@ -695,6 +695,8 @@ const evLink = e => `<a href="#" data-${e.kind}="${esc(e.id)}"><b>${esc(e.label)
 const VIEWS = {}, BIND = {};
 VIEWS.home = () => { const n=counts(), ev=dueEvents().filter(e=>e.d.st!=='ok').slice(0,6), nxt=dueEvents()[0];
   return `<img class="wm" src="${PATCH}" alt=""><div class="hero"><img src="${PATCH}" alt="Summerville Fire Dive Team patch"><h1>DIVE TEAM</h1><p class="sub">Summerville Fire &amp; Rescue · Special Operations</p></div>
+  ${(()=>{ const mine=new Set(packets().filter(p=>p.shared).map(p=>p.id)), act=SYNC.live.filter(b=>Date.now()-Date.parse(b.updated)<12*36e5);
+    return act.map(b=>`<div class="card row" style="justify-content:space-between;gap:10px;border:2px solid ${b.inWater?'var(--red)':'var(--blue)'}"><div><b>🤿 ${b.mode==='training'?'Training':'Incident'} dive board${b.inWater?` – <span style="color:var(--red)">${b.inWater} in the water</span>`:''}</b><br><span class="muted" style="font-size:13px">${esc(b.name)}${b.location?' · '+esc(b.location):''}</span></div>${mine.has(b.id)?`<button class="btn dark" data-openb="${esc(b.id)}">Open</button>`:`<button class="btn primary" data-join="${esc(b.id)}">Join</button>`}</div>`).join(''); })()}
   <div class="tiles"><button class="tile" data-f="All"><b>${S.cyls.length-n.oos-n.pend}</b><span>In service</span></button>
     <button class="tile ${n.soon?'soon':''}" data-f="Due"><b>${n.soon}</b><span>Due in ${SOON_DAYS} days</span></button>
     <button class="tile ${n.over?'over':''}" data-f="Due"><b>${n.over}</b><span>Overdue</span></button>
@@ -711,7 +713,7 @@ VIEWS.home = () => { const n=counts(), ev=dueEvents().filter(e=>e.d.st!=='ok').s
   <button class="card navcard" data-nav="due"><h3>📅 Due list</h3><p>Cylinder visual and hydro dates, and gear service, for the next 12 months.</p></button>
   <button class="card navcard" data-nav="log"><h3>📋 Activity log</h3><p>Every fill, inspection and status change, with who logged it.</p></button>
   <div class="card" style="background:#f6f8fc"><b>Coming next</b><p class="muted" style="margin:4px 0 0;font-size:13.5px">Storage spots, pre-dive and monthly checks, and uploading dives from personal dive computers.</p></div>`; };
-BIND.home = () => { $$('[data-f]').forEach(b=>b.onclick=()=>{ S.cf=b.dataset.f; go('cyls'); }); $$('[data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav)); bindCyl(); bindGear(); bindDive(); };
+BIND.home = () => { $$('[data-join]').forEach(b=>b.onclick=()=>joinBoard(b.dataset.join)); $$('[data-openb]').forEach(b=>b.onclick=()=>go('packet', b.dataset.openb)); $$('[data-f]').forEach(b=>b.onclick=()=>{ S.cf=b.dataset.f; go('cyls'); }); $$('[data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav)); bindCyl(); bindGear(); bindDive(); };
 
 VIEWS.cyls = () => { const q=S.q.trim().toLowerCase();
   const F={All:()=>true, C80:c=>c.type!=='Pony', Pony:c=>c.type==='Pony', Due:c=>['soon','over'].includes(cylState(c).st), Out:c=>c.status==='Out of Service'||c.status==='Condemned', Pend:c=>c.status==='Pending'};
@@ -1302,10 +1304,21 @@ function redraw(id){ if(S.route!=='packet' || S.sel!==id){ BARSIG=''; return; } 
 document.addEventListener('focusout', ()=>setTimeout(()=>{ if(SYNC.pendingRender && !(document.activeElement&&/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))){ SYNC.pendingRender=false; if(S.route==='packet') render(); } }, 300));
 function syncLine(p){ if(!p) return ''; if(!p.shared) return p.ended? '⛔ Ended on another phone – this copy is only on this phone.' : '📵 Only on this phone.'+(S.me?' <a href="#" id="pkShare">Share with the team</a>':'');
   const ago=SYNC.ok[p.id]? Math.round((Date.now()-SYNC.ok[p.id])/1000) : null;
-  return SYNC.err? `⚠️ Not syncing – ${esc(SYNC.err)}` : `🔗 <b>Shared live with the team</b>${ago!=null?' · updated '+(ago<5?'just now':ago+' s ago'):' · connecting…'}${LIVE?'':' <span class="muted">(practice copy – shared between tabs on this device only)</span>'}`; }
+  return (SYNC.err? `⚠️ Not syncing – ${esc(SYNC.err)}` : `🔗 <b>Shared live with the team</b>${ago!=null?' · updated '+(ago<5?'just now':ago+' s ago'):' · connecting…'}${LIVE?'':' <span class="muted">(practice copy – shared between tabs on this device only)</span>'}`)
+    +` <button class="btn dark" data-invite="1" style="padding:5px 10px;font-size:13px;margin-left:4px">📲 Invite</button>`; }
+document.addEventListener('click', e=>{ const b=e.target.closest&&e.target.closest('[data-invite]'); if(b && S.route==='packet'){ const p=pktById(S.sel); if(p) inviteSheet(p); } });
 function pollBoards(){ if(document.hidden || !S.me) return; const now=Date.now();
   if(now-SYNC.lastPoll>=4000){ SYNC.lastPoll=now; packets().filter(p=>p.shared && Date.now()-Date.parse(p.updated||p.created)<2*864e5).forEach(p=>{ if(!SYNC.busy[p.id]) syncBoard(p.id); }); }
-  if(S.route==='forms' && now-SYNC.lastList>=15000){ SYNC.lastList=now; api.listBoards().then(l=>{ const old=JSON.stringify(SYNC.live); SYNC.live=l||[]; if(S.route==='forms' && JSON.stringify(SYNC.live)!==old) render(); }).catch(()=>{}); } }
+  if((S.route==='forms'||S.route==='home') && now-SYNC.lastList>=15000){ SYNC.lastList=now; api.listBoards().then(l=>{ const old=JSON.stringify(SYNC.live); SYNC.live=l||[]; if((S.route==='forms'||S.route==='home') && JSON.stringify(SYNC.live)!==old) render(); }).catch(()=>{}); } }
+const boardLink = id => (SANDBOX? SANDBOX_URL : LIVE_URL)+'?b='+encodeURIComponent(id);
+function inviteSheet(p){ const u=boardLink(p.id), name=pktName(p);
+  openSheet(`<h3>📲 Invite to this board</h3><p class="sub">${esc(name)}${p.location?' · '+esc(p.location):''}. Anyone with the app can join – they’ll see who’s in the water and can check divers in and out.</p>
+    <div class="card qrbox"><img src="${qrImg(u)}" alt="QR code to join this dive board"><div class="muted" style="font-size:12.5px;margin-top:6px;word-break:break-all">${esc(u)}</div></div>
+    <p class="muted" style="font-size:12.5px">Point their phone camera at the code, or send the link. They can also find it under <b>Dive board &amp; forms ▸ Team dive boards</b>.</p>
+    <div class="btns" style="grid-template-columns:1fr">${navigator.share?'<button class="btn primary" id="ivShare">📤 Send the link</button>':''}<button class="btn" id="ivCopy">⧉ Copy the link</button></div>
+    ${LIVE?'':'<p class="muted" style="font-size:12.5px">Practice copy: boards only share between tabs on this device.</p>'}`, ()=>{
+    $('#ivShare')&&($('#ivShare').onclick=()=>navigator.share({title:'SFR Dive board – '+name, text:'Join the dive board: '+name, url:u}).catch(()=>{}));
+    $('#ivCopy').onclick=async()=>{ try{ await navigator.clipboard.writeText(u); toast('Link copied'); }catch(e){ toast(u); } }; }); }
 async function joinBoard(id){ try{ const r=await api.boardSync(id, [], -1, S.me&&S.me.name||''); if(!r||!r.board){ toast('That board has ended'); return; }
     const q={id, shared:true, items:[], created:r.board.created||new Date().toISOString()}; mergeBoard(q, JSON.parse(JSON.stringify(r.board)), r.board, r.rev); q.updated=new Date().toISOString(); putPacketQuiet(q); SYNC.ok[id]=Date.now(); go('packet', id); toast('Joined – you’ll see every change from the other phones'); }
   catch(e){ toast('Couldn’t join: '+e.message); } }
@@ -1865,6 +1878,11 @@ function render(){
 
 /* open a cylinder straight from its QR label: ?c=80-1 */
 (function(){ const m=/[?&]c=([^&]+)/.exec(location.search); if(m){ const id=decodeURIComponent(m[1]); S.route='one'; S.sel=id; try{ history.replaceState({r:'one',sel:id,i:0},''); }catch(e){} } })();
+/* join a shared dive board from an invite link or QR code: ?b=<board id> */
+(function(){ const m=/[?&]b=(p[a-z0-9]{4,30})/i.exec(location.search); if(!m) return; const id=m[1];
+  try{ history.replaceState({r:'home',sel:null,i:0},'', location.pathname); }catch(e){}
+  const go2=()=>{ const have=pktById(id); if(have && have.shared){ go('packet', id); return; } joinBoard(id); };
+  setTimeout(()=>{ if(S.me) go2(); else signIn(()=>{ render(); go2(); }); }, 400); })();
 render(); load();
 /* ---------- dive timers: status bar, warnings, alarms, keep-awake ---------- */
 let AC=null; function audioOn(){ try{ AC=AC||new (window.AudioContext||window.webkitAudioContext)(); if(AC.state==='suspended') AC.resume(); }catch(e){} }

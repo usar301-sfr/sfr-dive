@@ -57,6 +57,32 @@ async def main():
             # A ends the board for everyone → B is told
             await A.click('#pkEnd'); await A.click('#pkEnd'); await A.wait_for_timeout(600); assert await A.evaluate("S.route") == 'forms'
             await B.wait_for_timeout(5500); assert 'Ended on another phone' in await B.inner_text('#pkSync'), await B.inner_text('#pkSync')
+            # incident board: B sees it on the Overview banner; C joins from the invite link; witness forms stay on A
+            await A.evaluate("go('forms')"); await A.wait_for_timeout(200); await A.click('#pkNew'); await A.wait_for_timeout(300)
+            await A.fill('#pkCase', '26-0099'); await A.dispatch_event('#pkCase', 'change')
+            await A.evaluate("(()=>{ const q=pktById(S.sel); q.items.push(Object.assign(blankItem('witness'),{name:'Jane Witness', ssn:'123-45-6789'})); putPacket(q); render(); })()")
+            await A.click('#pkAddDiver'); await A.select_option('#sheet [data-f="diver"]', 'Ethan Woods'); await A.select_option('#adTank', 'SSA'); await A.click('#adGo'); await A.wait_for_timeout(300)
+            await A.evaluate("closeSheet()"); await A.wait_for_timeout(1500)
+            iid = await A.evaluate("S.sel")
+            await A.click('[data-invite]'); await A.wait_for_timeout(250)
+            link = await A.evaluate("boardLink(S.sel)"); assert link.endswith('?b=' + iid) and await A.locator('#sheet img[alt*="QR"]').count() == 1
+            await A.evaluate("closeSheet()")
+            await B.evaluate("go('home')"); await B.wait_for_timeout(1800)
+            hv = (await B.inner_text('#view')).lower(); assert 'incident dive board' in hv and 'case 26-0099' in hv, hv[:400]
+            await B.click('[data-join="' + iid + '"]'); await B.wait_for_timeout(700)
+            assert await B.evaluate("S.route") == 'packet' and 'Ethan Woods' in await B.inner_text('#view') and 'Jane Witness' not in await B.inner_text('#view')
+            C = await phone('David Hanley')
+            await C.goto("file://" + os.getcwd() + "/Index.html?b=" + iid); await C.wait_for_timeout(1800)
+            assert await C.evaluate("S.route") == 'packet' and await C.evaluate("S.sel") == iid, await C.evaluate("[S.route,S.sel]")
+            cv = (await C.inner_text('#view')).lower(); assert 'case 26-0099' in cv and 'ethan woods' in cv and 'jane witness' not in cv, cv[:300]
+            assert '123-45-6789' not in json.dumps(await C.evaluate("packets()"))
+            # C runs Ethan's check and stamps him in → A and B both see it
+            await C.click('.bcard [data-chk]'); await C.wait_for_timeout(250)
+            for i in range(12): await C.locator('#sheet [data-ck]').nth(i).check()
+            await C.click('#ckSave'); await C.wait_for_timeout(300); await C.click('.bcard [data-stamp="timeIn"]'); await C.wait_for_timeout(5500)
+            assert (await A.evaluate("pktById(S.sel).items.find(i=>i.diver==='Ethan Woods').timeInBy")) == 'David Hanley'
+            assert '1 in the water' in (await B.inner_text('#diveBar')).lower()
+            await C.screenshot(path='/tmp/sfrdive_shots/47_join_link.png')
             await b.close()
     finally:
         srv.kill()
