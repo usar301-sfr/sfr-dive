@@ -59,7 +59,12 @@ async def main():
         await pg.click('#ckSave'); await pg.wait_for_timeout(300)
         assert await pg.locator('[data-stamp="timeIn"]').is_disabled()
         assert '11/12' in await pg.inner_text('.bcard')
-        await pg.click('.bcard [data-chk]'); await pg.locator('#sheet [data-ck]').nth(11).check(); await pg.click('#ckSave'); await pg.wait_for_timeout(300)
+        await pg.click('.bcard [data-chk]'); await pg.locator('#sheet [data-ck]').nth(11).check()
+        assert await pg.input_value('#sheet [data-f="supervisor"]') == 'Chris Savage'   # defaults to the board's staff/supervisor
+        await pg.select_option('#sheet [data-f="supervisor"]', ''); await pg.click('#ckSave'); await pg.wait_for_timeout(200)
+        assert await pg.locator('#sheet.open').count() == 1 and not await pg.evaluate("checkedOK(packets()[0].items[0])")   # no supervisor, no clearance
+        await pg.select_option('#sheet [data-f="supervisor"]', 'David Hanley'); await pg.click('#ckSave'); await pg.wait_for_timeout(300)
+        assert await pg.evaluate("packets()[0].items[0].supervisor") == 'David Hanley' and 'Supervisor: David Hanley' in await pg.inner_text('.bcard')
         assert await pg.input_value('.bcard [data-bpsi="psiIn"]') == '3200'   # from the "Air On" tank pressure
         assert not await pg.locator('[data-stamp="timeIn"]').is_disabled()
         await pg.screenshot(path=SHOTS + '/30_board_ready.png', full_page=True)
@@ -92,7 +97,8 @@ async def main():
         # decision tree path 1: same tank + quick check → everything carries over, PSI = what's left, ready for Time In
         assert await pg.input_value('#ndPsi') == '1400' and await pg.is_checked('input[name="ndC"][value="quick"]')
         await pg.click('#ndGo'); await pg.wait_for_timeout(400)
-        q1 = await pg.evaluate("packets()[0].items[1]"); assert q1['checkMode'] == 'quick' and q1['psiIn'] == '1400' and all(q1['checks'].values()) and q1['tank'] == '80-2', q1
+        q1 = await pg.evaluate("packets()[0].items[1]"); assert q1['supervisor'] == 'David Hanley', q1
+        assert q1['checkMode'] == 'quick' and q1['psiIn'] == '1400' and all(q1['checks'].values()) and q1['tank'] == '80-2', q1
         assert not await pg.locator('.bcard').nth(1).locator('[data-stamp="timeIn"]').is_disabled() and 'quick' in await pg.inner_text('.bcard >> nth=1')
         await pg.evaluate("(()=>{ const q=packets()[0]; q.items.splice(1,1); putPacket(q); render(); })()")
         # path 2: fresh tank + something changed (weights, mask) → only those unchecked, check sheet opens on them
@@ -167,7 +173,7 @@ async def main():
         await pg.evaluate("closeSheet()"); await pg.locator('.bcard').nth(0).locator('[data-det]').click(); await pg.wait_for_timeout(200); await pg.click('#fLog'); await pg.wait_for_timeout(300)
         assert await pg.input_value('#dfInc') == '26-004512' and 'Brittlebank' in await pg.input_value('#dfSite')
         c0 = pg.locator('.pcard').nth(0); assert await c0.locator('[data-p="depth"]').input_value() == '18' and await c0.locator('[data-p="gasUsed"]').input_value() == '1800'
-        assert await pg.locator('.pcard').count() == 3
+        assert await pg.locator('.pcard').count() == 4 and 'David Hanley' in await pg.locator('.pcard').nth(3).inner_text()
         await pg.evaluate("closeSheet()")
         # SOG
         await pg.evaluate("go('sog')"); await pg.wait_for_timeout(200)
