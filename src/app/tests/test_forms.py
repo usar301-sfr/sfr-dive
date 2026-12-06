@@ -72,6 +72,20 @@ async def main():
         await pg.fill('.bcard [data-bpsi="psiOut"]', '1400'); await pg.dispatch_event('.bcard [data-bpsi="psiOut"]', 'change'); await pg.wait_for_timeout(200)
         await pg.click('[data-stamp="timeOut"]'); await pg.wait_for_timeout(300)
         it = await pg.evaluate("packets()[0].items[0]"); assert it['bottom'] == '23' and it['psiOut'] == '1400', it
+        # depth on the card, then send this dive to the diver: PDF + UDDF via the share menu
+        await pg.fill('.bcard [data-bpsi="maxDepth"]', '6'); await pg.dispatch_event('.bcard [data-bpsi="maxDepth"]', 'change'); await pg.wait_for_timeout(200)
+        await pg.evaluate("window.SHARED=[]; navigator.canShare=()=>true; navigator.share=async d=>{ SHARED.push(await Promise.all((d.files||[]).map(async f=>({name:f.name, type:f.type, text:await f.text()})))); }; 0")
+        await pg.click('.bcard [data-send]'); await pg.wait_for_timeout(250)
+        assert await pg.is_checked('#sdVit') and 'This dive' in await pg.inner_text('#sheet')
+        await pg.click('#sdGo'); await pg.wait_for_timeout(900)
+        sh1 = await pg.evaluate("SHARED[0]"); assert [f['name'].split('.')[-1] for f in sh1] == ['pdf', 'uddf'], [f['name'] for f in sh1]
+        assert '<greatestdepth>1.83</greatestdepth>' in sh1[1]['text'] and '<diveduration>1380</diveduration>' in sh1[1]['text'] and 'Kevin' in sh1[1]['text'], sh1[1]['text'][:600]
+        assert sh1[0]['text'].count('/Type /Page ') == 1 and 'Vitals: left off' not in sh1[0]['text']
+        # whole board: roster + every dive log, vitals off by default, no UDDF
+        await pg.click('[data-sc="all"]'); await pg.wait_for_timeout(150); assert not await pg.is_checked('#sdVit')
+        await pg.click('#sdGo'); await pg.wait_for_timeout(900)
+        sh2 = await pg.evaluate("SHARED[1]"); assert len(sh2) == 1 and sh2[0]['text'].count('/Type /Page ') == 2 and 'Vitals: left off this copy.' in sh2[0]['text'] and 'DIVE ROSTER' in sh2[0]['text'], len(sh2)
+        await pg.evaluate("closeSheet()"); await pg.wait_for_timeout(250)
         # next dive: new check needed, SI from previous time out
         await pg.click('.bcard [data-next]'); await pg.wait_for_timeout(300)
         assert '1400 psi' in await pg.inner_text('#sheet')   # same-tank option shows what's left
