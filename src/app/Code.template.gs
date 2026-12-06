@@ -36,7 +36,10 @@ const LOG_HEADERS = ['Timestamp', 'Action', 'Item ID', 'Item', 'Serial', 'Result
 const CREW_HEADERS = ['Shift', 'Unit', 'Position', 'Name'];
 const ADMIN_HEADERS = ['Name', 'PIN'];
 const SEED_ADMINS = ['Chris Savage'];
-const API_VERSION = 7;
+const API_VERSION = 8;   // 8: shared dive boards (boardSync, listBoards, deleteBoard)
+const BOARDS = 'Boards';
+const BOARD_HEADERS = ['Board ID', 'Updated', 'Rev', 'Type', 'Name', 'Date', 'Location', 'In Water', 'JSON', 'JSON 2', 'JSON 3', 'JSON 4', 'JSON 5', 'JSON 6', 'JSON 7', 'JSON 8'];
+const BOARD_CHUNK = 45000;   // a Sheet cell holds 50,000 characters
 
 
 /* ---------- setup (Run ▸ setup – it is the first function in the Run list) ---------- */
@@ -152,7 +155,10 @@ const API_FNS = {
   lookupConditions: (lat, lng, whenIso) => lookupConditions(lat, lng, whenIso),
   savePhoto: (entry) => savePhoto(entry),
   getPhoto: (id) => getPhoto(id),
-  deletePhoto: (auth, id) => deletePhoto(auth, id)
+  deletePhoto: (auth, id) => deletePhoto(auth, id),
+  boardSync: (id, ops, rev, who) => boardSync(id, ops, rev, who),
+  listBoards: () => listBoards(),
+  deleteBoard: (id, who) => deleteBoard(id, who)
 };
 function api_(fn, args) {
   let out;
@@ -602,6 +608,73 @@ function deleteCyl(a, id) {
 }
 
 /* ---------- rules shared with the page (copied in by build.py) ---------- */
+/* ---------- shared dive boards (on-scene / training dive board shared between phones) ----------
+   Only the dive board syncs: divers, tanks, checks, times, PSI, depth, air checks, tags, supervisor.
+   Witness/victim forms and divers' vitals never come here (the page strips them, and applyBoardOps refuses vitals). */
+function boardSheet_() {
+  const ss = SpreadsheetApp.getActive(); let sh = ss.getSheetByName(BOARDS);
+  if (!sh) { sh = ss.insertSheet(BOARDS); sh.getRange(1, 1, 1, BOARD_HEADERS.length).setValues([BOARD_HEADERS]).setFontWeight('bold'); sh.setFrozenRows(1); }
+  return sh;
+}
+function boardId_(id) { id = String(id || ''); if (!/^p[a-z0-9]{4,30}$/i.test(id)) throw new Error('Bad board'); return id; }
+function boardRead_(id) {
+  const cache = CacheService.getScriptCache(), hit = cache.get('brd_' + id);
+  if (hit) { try { return JSON.parse(hit); } catch (e) {} }
+  const sh = boardSheet_(), n = sh.getLastRow(); if (n < 2) return null;
+  const ids = sh.getRange(2, 1, n - 1, 1).getValues(), k = ids.findIndex(x => String(x[0]) === id); if (k < 0) return null;
+  const row = sh.getRange(k + 2, 1, 1, BOARD_HEADERS.length).getValues()[0];
+  let board = null; try { board = JSON.parse(row.slice(8).map(x => String(x).replace(/^~/, '')).join('')); } catch (e) { return null; }
+  const rec = { rev: Number(row[2]) || 0, board: board, row: k + 2 };
+  try { cache.put('brd_' + id, JSON.stringify(rec), 21600); } catch (e) {}
+  return rec;
+}
+function boardWrite_(rec) {
+  const sh = boardSheet_(), b = rec.board, json = JSON.stringify(b);
+  if (json.length > BOARD_CHUNK * 8) throw new Error('This board is too big to share – start a new one');
+  const chunks = []; for (let i = 0; i < 8; i++) { const c = json.slice(i * BOARD_CHUNK, (i + 1) * BOARD_CHUNK); chunks.push(c ? '~' + c : ''); }   // ~ so a chunk never starts with =
+  const inW = (b.items || []).filter(i => i.timeIn && !i.timeOut).length;
+  const name = b.mode === 'training' ? 'Training' + (b.title ? ' – ' + b.title : '') : (b.caseNo ? 'Case ' + b.caseNo : 'Incident');
+  const vals = [b.id, new Date(), rec.rev, b.mode === 'training' ? 'Training' : 'Incident', clean_(name, 120), clean_(b.date, 20), clean_(b.location, 200), inW].concat(chunks);
+  if (!rec.row) { const ids = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues() : []; const k = ids.findIndex(x => String(x[0]) === b.id); rec.row = k >= 0 ? k + 2 : sh.getLastRow() + 1; }
+  sh.getRange(rec.row, 1, 1, vals.length).setNumberFormat('@').setValues([vals.map(v => v instanceof Date ? v.toISOString() : String(v))]);
+  try { CacheService.getScriptCache().put('brd_' + b.id, JSON.stringify(rec), 21600); } catch (e) {}
+}
+/** Send this phone's changes (ops) and get the board back. No ops + same rev = nothing changed (fast, no lock). */
+function boardSync(id, ops, rev, who) {
+  id = boardId_(id); ops = Array.isArray(ops) ? ops.slice(0, 400) : []; who = clean_(who, 60);
+  if (!ops.length) { const cur = boardRead_(id); if (!cur) return { gone: true }; if (Number(rev) === cur.rev) return { rev: cur.rev, same: true }; return { rev: cur.rev, board: cur.board }; }
+  if (!who) throw new Error('Sign in first');
+  if (JSON.stringify(ops).length > 300000) throw new Error('Too much at once');
+  return withLock_(() => {
+    CacheService.getScriptCache().remove('brd_' + id);
+    const rec = boardRead_(id) || { rev: 0, board: { id: id, items: [] }, row: 0 };
+    if (!rec.rev && Number(rev) > 0) return { gone: true };   // it was ended on another phone
+    const conflicts = applyBoardOps(rec.board, ops, who);
+    rec.rev += 1; rec.board.id = id; boardWrite_(rec);
+    return { rev: rec.rev, board: rec.board, conflicts: conflicts };
+  });
+}
+/** Boards changed in the last BOARD_DAYS days, newest first. Older ones are removed. */
+function listBoards() {
+  const sh = boardSheet_(), n = sh.getLastRow(); if (n < 2) return [];
+  const rows = sh.getRange(2, 1, n - 1, 8).getValues(), cut = Date.now() - BOARD_DAYS * 864e5, out = [], old = [];
+  rows.forEach((r, i) => { const t = Date.parse(r[1]); if (!(t > cut)) { old.push(i + 2); return; }
+    out.push({ id: String(r[0]), updated: String(r[1]), rev: Number(r[2]) || 0, mode: r[3] === 'Training' ? 'training' : 'incident', name: String(r[4]), date: String(r[5]), location: String(r[6]), inWater: Number(r[7]) || 0 }); });
+  if (old.length) withLock_(() => { old.reverse().forEach(r => sh.deleteRow(r)); });
+  return out.sort((a, b) => b.updated.localeCompare(a.updated)).slice(0, 30);
+}
+/** End a board for everyone (refused while a diver is in the water). */
+function deleteBoard(id, who) {
+  id = boardId_(id); if (!clean_(who, 60)) throw new Error('Sign in first');
+  return withLock_(() => {
+    CacheService.getScriptCache().remove('brd_' + id);
+    const rec = boardRead_(id); if (!rec) return { ok: true };
+    if ((rec.board.items || []).some(i => i.timeIn && !i.timeOut)) throw new Error('A diver is still in the water');
+    boardSheet_().deleteRow(rec.row); CacheService.getScriptCache().remove('brd_' + id);
+    return { ok: true };
+  });
+}
+
 /*__SHARED__*/
 
 const SEED_CREW = /*__CREW__*/;

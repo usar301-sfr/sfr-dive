@@ -36,7 +36,10 @@ const LOG_HEADERS = ['Timestamp', 'Action', 'Item ID', 'Item', 'Serial', 'Result
 const CREW_HEADERS = ['Shift', 'Unit', 'Position', 'Name'];
 const ADMIN_HEADERS = ['Name', 'PIN'];
 const SEED_ADMINS = ['Chris Savage'];
-const API_VERSION = 7;
+const API_VERSION = 8;   // 8: shared dive boards (boardSync, listBoards, deleteBoard)
+const BOARDS = 'Boards';
+const BOARD_HEADERS = ['Board ID', 'Updated', 'Rev', 'Type', 'Name', 'Date', 'Location', 'In Water', 'JSON', 'JSON 2', 'JSON 3', 'JSON 4', 'JSON 5', 'JSON 6', 'JSON 7', 'JSON 8'];
+const BOARD_CHUNK = 45000;   // a Sheet cell holds 50,000 characters
 
 
 /* ---------- setup (Run ▸ setup – it is the first function in the Run list) ---------- */
@@ -152,7 +155,10 @@ const API_FNS = {
   lookupConditions: (lat, lng, whenIso) => lookupConditions(lat, lng, whenIso),
   savePhoto: (entry) => savePhoto(entry),
   getPhoto: (id) => getPhoto(id),
-  deletePhoto: (auth, id) => deletePhoto(auth, id)
+  deletePhoto: (auth, id) => deletePhoto(auth, id),
+  boardSync: (id, ops, rev, who) => boardSync(id, ops, rev, who),
+  listBoards: () => listBoards(),
+  deleteBoard: (id, who) => deleteBoard(id, who)
 };
 function api_(fn, args) {
   let out;
@@ -602,6 +608,73 @@ function deleteCyl(a, id) {
 }
 
 /* ---------- rules shared with the page (copied in by build.py) ---------- */
+/* ---------- shared dive boards (on-scene / training dive board shared between phones) ----------
+   Only the dive board syncs: divers, tanks, checks, times, PSI, depth, air checks, tags, supervisor.
+   Witness/victim forms and divers' vitals never come here (the page strips them, and applyBoardOps refuses vitals). */
+function boardSheet_() {
+  const ss = SpreadsheetApp.getActive(); let sh = ss.getSheetByName(BOARDS);
+  if (!sh) { sh = ss.insertSheet(BOARDS); sh.getRange(1, 1, 1, BOARD_HEADERS.length).setValues([BOARD_HEADERS]).setFontWeight('bold'); sh.setFrozenRows(1); }
+  return sh;
+}
+function boardId_(id) { id = String(id || ''); if (!/^p[a-z0-9]{4,30}$/i.test(id)) throw new Error('Bad board'); return id; }
+function boardRead_(id) {
+  const cache = CacheService.getScriptCache(), hit = cache.get('brd_' + id);
+  if (hit) { try { return JSON.parse(hit); } catch (e) {} }
+  const sh = boardSheet_(), n = sh.getLastRow(); if (n < 2) return null;
+  const ids = sh.getRange(2, 1, n - 1, 1).getValues(), k = ids.findIndex(x => String(x[0]) === id); if (k < 0) return null;
+  const row = sh.getRange(k + 2, 1, 1, BOARD_HEADERS.length).getValues()[0];
+  let board = null; try { board = JSON.parse(row.slice(8).map(x => String(x).replace(/^~/, '')).join('')); } catch (e) { return null; }
+  const rec = { rev: Number(row[2]) || 0, board: board, row: k + 2 };
+  try { cache.put('brd_' + id, JSON.stringify(rec), 21600); } catch (e) {}
+  return rec;
+}
+function boardWrite_(rec) {
+  const sh = boardSheet_(), b = rec.board, json = JSON.stringify(b);
+  if (json.length > BOARD_CHUNK * 8) throw new Error('This board is too big to share – start a new one');
+  const chunks = []; for (let i = 0; i < 8; i++) { const c = json.slice(i * BOARD_CHUNK, (i + 1) * BOARD_CHUNK); chunks.push(c ? '~' + c : ''); }   // ~ so a chunk never starts with =
+  const inW = (b.items || []).filter(i => i.timeIn && !i.timeOut).length;
+  const name = b.mode === 'training' ? 'Training' + (b.title ? ' – ' + b.title : '') : (b.caseNo ? 'Case ' + b.caseNo : 'Incident');
+  const vals = [b.id, new Date(), rec.rev, b.mode === 'training' ? 'Training' : 'Incident', clean_(name, 120), clean_(b.date, 20), clean_(b.location, 200), inW].concat(chunks);
+  if (!rec.row) { const ids = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues() : []; const k = ids.findIndex(x => String(x[0]) === b.id); rec.row = k >= 0 ? k + 2 : sh.getLastRow() + 1; }
+  sh.getRange(rec.row, 1, 1, vals.length).setNumberFormat('@').setValues([vals.map(v => v instanceof Date ? v.toISOString() : String(v))]);
+  try { CacheService.getScriptCache().put('brd_' + b.id, JSON.stringify(rec), 21600); } catch (e) {}
+}
+/** Send this phone's changes (ops) and get the board back. No ops + same rev = nothing changed (fast, no lock). */
+function boardSync(id, ops, rev, who) {
+  id = boardId_(id); ops = Array.isArray(ops) ? ops.slice(0, 400) : []; who = clean_(who, 60);
+  if (!ops.length) { const cur = boardRead_(id); if (!cur) return { gone: true }; if (Number(rev) === cur.rev) return { rev: cur.rev, same: true }; return { rev: cur.rev, board: cur.board }; }
+  if (!who) throw new Error('Sign in first');
+  if (JSON.stringify(ops).length > 300000) throw new Error('Too much at once');
+  return withLock_(() => {
+    CacheService.getScriptCache().remove('brd_' + id);
+    const rec = boardRead_(id) || { rev: 0, board: { id: id, items: [] }, row: 0 };
+    if (!rec.rev && Number(rev) > 0) return { gone: true };   // it was ended on another phone
+    const conflicts = applyBoardOps(rec.board, ops, who);
+    rec.rev += 1; rec.board.id = id; boardWrite_(rec);
+    return { rev: rec.rev, board: rec.board, conflicts: conflicts };
+  });
+}
+/** Boards changed in the last BOARD_DAYS days, newest first. Older ones are removed. */
+function listBoards() {
+  const sh = boardSheet_(), n = sh.getLastRow(); if (n < 2) return [];
+  const rows = sh.getRange(2, 1, n - 1, 8).getValues(), cut = Date.now() - BOARD_DAYS * 864e5, out = [], old = [];
+  rows.forEach((r, i) => { const t = Date.parse(r[1]); if (!(t > cut)) { old.push(i + 2); return; }
+    out.push({ id: String(r[0]), updated: String(r[1]), rev: Number(r[2]) || 0, mode: r[3] === 'Training' ? 'training' : 'incident', name: String(r[4]), date: String(r[5]), location: String(r[6]), inWater: Number(r[7]) || 0 }); });
+  if (old.length) withLock_(() => { old.reverse().forEach(r => sh.deleteRow(r)); });
+  return out.sort((a, b) => b.updated.localeCompare(a.updated)).slice(0, 30);
+}
+/** End a board for everyone (refused while a diver is in the water). */
+function deleteBoard(id, who) {
+  id = boardId_(id); if (!clean_(who, 60)) throw new Error('Sign in first');
+  return withLock_(() => {
+    CacheService.getScriptCache().remove('brd_' + id);
+    const rec = boardRead_(id); if (!rec) return { ok: true };
+    if ((rec.board.items || []).some(i => i.timeIn && !i.timeOut)) throw new Error('A diver is still in the water');
+    boardSheet_().deleteRow(rec.row); CacheService.getScriptCache().remove('brd_' + id);
+    return { ok: true };
+  });
+}
+
 const HYDRO_MONTHS = 60;   // DOT-3AL: hydrostatic requalification every 5 years
 const VISUAL_MONTHS = 12;  // visual inspection every 12 months (dive-industry / team practice)
 const SOON_DAYS = 60;      // "due soon" window
@@ -809,6 +882,30 @@ function noaaTide(j, whenMs, st){ const ev=((j&&j.predictions)||[]).map(p=>({t:n
   const nm=t=>t==='H'?'high':'low', ft=v=>(Math.round(v*10)/10).toFixed(1)+' ft';
   return (next.type==='H'? 'Rising (flood)' : 'Falling (ebb)')+' – '+nm(prev.type)+' '+eastern(prev.t)+' '+ft(prev.v)+', next '+nm(next.type)+' '+eastern(next.t)+' '+ft(next.v)+' · NOAA '+st.name+' ('+st.mi+' mi), MLLW'; }
 function placeFromOsm(j){ const a=(j&&j.address)||{}, out=[]; [j&&j.name, a.road, a.city||a.town||a.village||a.hamlet||a.county].forEach(v=>{ if(v && out.indexOf(v)<0) out.push(v); }); return out.join(', '); }
+
+/* ---------- shared dive boards: what syncs and how changes merge – same rules on the phone and in Code.gs ---------- */
+const BOARD_HDR = ['mode','title','caseNo','date','location','lat','lng','staff','waterTemp','vis','planMin','warnMin','acMin','cond','by','created'];
+const BOARD_PRIVATE = ['bpSys','bpDia','pulse','resp','bgl','vitalsTime'];   // vitals stay on the phone they were taken on
+const BOARD_STAMPS = ['timeIn','timeOut'];                                     // first stamp wins
+const BOARD_DAYS = 14;
+function boardItem(it){ const o={}; Object.keys(it||{}).forEach(k=>{ if(BOARD_PRIVATE.indexOf(k)<0 && k.charAt(0)!=='_') o[k]=it[k]; }); return o; }
+function boardOf(p){ const b={id:p.id, items:(p.items||[]).filter(i=>i.kind==='dive').map(boardItem)}; BOARD_HDR.forEach(k=>{ if(p[k]!==undefined) b[k]=p[k]; }); return b; }
+function boardDiff(from, to){ const ops=[], J=JSON.stringify, f=from||{items:[]};
+  BOARD_HDR.forEach(k=>{ if(to[k]!==undefined && J(f[k])!==J(to[k])) ops.push({t:'hdr', k:k, v:to[k]}); });
+  const old={}; (f.items||[]).forEach(i=>{ old[i.id]=i; });
+  (to.items||[]).forEach(i=>{ const o=old[i.id]; if(!o){ ops.push({t:'add', item:i}); return; } delete old[i.id];
+    Object.keys(Object.assign({}, o, i)).forEach(k=>{ if(J(o[k])!==J(i[k])) ops.push({t:'set', id:i.id, k:k, v:i[k]===undefined? '' : i[k]}); }); });
+  Object.keys(old).forEach(id=>ops.push({t:'del', id:id})); return ops; }
+/** Applies changes to a board in place; returns what was refused (a stamp someone else already made, removing a diver who is in the water). */
+function applyBoardOps(b, ops, who){ const out=[], items=b.items||(b.items=[]), find=id=>items.filter(i=>i.id===id)[0];
+  (ops||[]).slice(0,400).forEach(op=>{ if(!op) return;
+    if(op.t==='hdr'){ if(BOARD_HDR.indexOf(op.k)>=0) b[op.k]=op.v; }
+    else if(op.t==='add'){ if(op.item && op.item.kind==='dive' && op.item.id && !find(op.item.id) && items.length<80) items.push(boardItem(op.item)); }
+    else if(op.t==='set'){ const it=find(op.id), k=String(op.k||''); if(!it || !k || k==='id' || BOARD_PRIVATE.indexOf(k)>=0 || k.charAt(0)==='_') return;
+      if(BOARD_STAMPS.indexOf(k)>=0){ if(it[k] && op.v!==it[k]){ out.push({id:op.id, k:k, kept:it[k], diver:it.diver}); return; } if(op.v && !it[k] && who) it[k+'By']=who; }
+      it[k]=op.v; }
+    else if(op.t==='del'){ const n=items.findIndex(i=>i.id===op.id); if(n<0) return; if(items[n].timeIn && !items[n].timeOut){ out.push({id:op.id, k:'del', diver:items[n].diver}); return; } items.splice(n,1); } });
+  return out; }
 
 
 const SEED_CREW = [{"shift":"Staff","unit":"Fire Chief","pos":"Chief","name":"Brent Melcher"},{"shift":"Staff","unit":"Deputy Chief of Operations","pos":"DC","name":"Richie Evangelista"},{"shift":"Staff","unit":"Deputy Chief of Administration","pos":"DC","name":"Tony Failla"},{"shift":"Staff","unit":"Deputy Chief of Training","pos":"DC","name":"Christopher Tennyson"},{"shift":"Staff","unit":"Battalion Chief of EMS","pos":"BC","name":"Jen Jaggers"},{"shift":"Staff","unit":"Special Operations","pos":"Chief","name":"Chris Savage"},{"shift":"Staff","unit":"Training Captain","pos":"CAPT","name":"Johnathan Knapp"},{"shift":"A","unit":"Battalion Chief","pos":"BC","name":"John Kahler"},{"shift":"A","unit":"Eng. 301","pos":"CAPT","name":"Brett Medlock"},{"shift":"A","unit":"Eng. 301","pos":"ENG","name":"Marion Gibbs"},{"shift":"A","unit":"Eng. 301","pos":"FF","name":"William Porter"},{"shift":"A","unit":"Eng. 301","pos":"PFF","name":"Moses Rathbun"},{"shift":"A","unit":"Eng. 302","pos":"CAPT","name":"David Hanley"},{"shift":"A","unit":"Eng. 302","pos":"ENG","name":"Ethen Woods"},{"shift":"A","unit":"Eng. 302","pos":"PFF","name":"Alex (Tommy) Thompson"},{"shift":"A","unit":"Eng. 302","pos":"PFF","name":"Jonathan Marrero"},{"shift":"A","unit":"Eng. 303","pos":"CAPT","name":"Beau Archambeau"},{"shift":"A","unit":"Eng. 303","pos":"ENG","name":"Dusty McLendon"},{"shift":"A","unit":"Eng. 303","pos":"FF","name":"Eric McGee"},{"shift":"A","unit":"Eng. 303","pos":"PFF","name":"Tyler Harp"},{"shift":"A","unit":"Eng. 304","pos":"CAPT","name":"David Fuseler"},{"shift":"A","unit":"Eng. 304","pos":"ENG-TDA","name":"David Bruce"},{"shift":"A","unit":"Eng. 304","pos":"PFF","name":"Alexander Pabrezis"},{"shift":"A","unit":"Eng. 304","pos":"PFF","name":"Nick Quattlebaum"},{"shift":"A","unit":"Eng. 305","pos":"CAPT","name":"Brandon Browder"},{"shift":"A","unit":"Eng. 305","pos":"ENG","name":"Joseph DeRocker"},{"shift":"A","unit":"Eng. 305","pos":"FF","name":"Andi Zuniga"},{"shift":"A","unit":"Eng. 305","pos":"PFF","name":"Luke Gerber"},{"shift":"A","unit":"Eng. 306","pos":"CAPT","name":"Caleb Martin"},{"shift":"A","unit":"Eng. 306","pos":"ENG","name":"Zach Thomas"},{"shift":"A","unit":"Eng. 306","pos":"FF","name":"Logan Brudzinski"},{"shift":"A","unit":"Eng. 306","pos":"PFF","name":"Brandon Smith"},{"shift":"A","unit":"Lad. 301","pos":"CAPT","name":"Jonathan Amrhein"},{"shift":"A","unit":"Lad. 301","pos":"ENG-TDA","name":"Aaron Parry"},{"shift":"A","unit":"Lad. 301","pos":"TD-ETDA","name":"Chris Becker"},{"shift":"A","unit":"Lad. 301","pos":"TD-ENG","name":"Alec Rowe"},{"shift":"A","unit":"Lad. 302","pos":"CAPT","name":"Chad Lobo"},{"shift":"A","unit":"Lad. 302","pos":"ENG-TDA","name":"Trey Burdette"},{"shift":"A","unit":"Lad. 302","pos":"TD-TDA","name":"Parker Warder"},{"shift":"A","unit":"Lad. 302","pos":"TD-E","name":"Alex Brooks"},{"shift":"B","unit":"Battalion Chief","pos":"BC","name":"Andrew Quattlebaum"},{"shift":"B","unit":"Eng. 301","pos":"CAPT","name":"Glen McLendon"},{"shift":"B","unit":"Eng. 301","pos":"ENG","name":"Jalin Strickland"},{"shift":"B","unit":"Eng. 301","pos":"PFF","name":"Carson Hedrick"},{"shift":"B","unit":"Eng. 301","pos":"PFF","name":"Brandon Zuvala"},{"shift":"B","unit":"Eng. 302","pos":"CAPT","name":"Tom Harrell"},{"shift":"B","unit":"Eng. 302","pos":"ENG","name":"Ben Doss"},{"shift":"B","unit":"Eng. 302","pos":"FF","name":"Chandler Ward"},{"shift":"B","unit":"Eng. 302","pos":"FF","name":"AJ Kovacs"},{"shift":"B","unit":"Eng. 303","pos":"CAPT","name":"Ryan Howlett"},{"shift":"B","unit":"Eng. 303","pos":"ENG-TDA","name":"Brandon Bangsund"},{"shift":"B","unit":"Eng. 303","pos":"FF","name":"Sean Doyle"},{"shift":"B","unit":"Eng. 303","pos":"PFF","name":"Devon Johnson"},{"shift":"B","unit":"Eng. 304","pos":"CAPT","name":"Jason Lindner"},{"shift":"B","unit":"Eng. 304","pos":"ENG","name":"Matthew Cavall"},{"shift":"B","unit":"Eng. 304","pos":"TD-E","name":"Alex Baum"},{"shift":"B","unit":"Eng. 304","pos":"PFF","name":"Lucas Smith"},{"shift":"B","unit":"Eng. 305","pos":"CAPT","name":"Michael Hunt"},{"shift":"B","unit":"Eng. 305","pos":"ENG","name":"Michael Garofolo"},{"shift":"B","unit":"Eng. 305","pos":"FF","name":"Shawn Kemp"},{"shift":"B","unit":"Eng. 305","pos":"PFF","name":"Jordan Oliver"},{"shift":"B","unit":"Eng. 306","pos":"CAPT","name":"Connor Warren"},{"shift":"B","unit":"Eng. 306","pos":"TD-E","name":"Eliezer Velez"},{"shift":"B","unit":"Eng. 306","pos":"TD-E","name":"Christian Woods"},{"shift":"B","unit":"Eng. 306","pos":"FF","name":"Richard Rea"},{"shift":"B","unit":"Lad. 301","pos":"CAPT","name":"Kevin Pool"},{"shift":"B","unit":"Lad. 301","pos":"ENG-TDA","name":"Joey Walsh"},{"shift":"B","unit":"Lad. 301","pos":"TD-TDA","name":"Brandon Webber"},{"shift":"B","unit":"Lad. 301","pos":"TM","name":"Jamie Rowe"},{"shift":"B","unit":"Lad. 302","pos":"CAPT","name":"James Chappell"},{"shift":"B","unit":"Lad. 302","pos":"TD-TDAE","name":"Garrett Black"},{"shift":"B","unit":"Lad. 302","pos":"TD-TDA","name":"Wyatt Rowland"},{"shift":"B","unit":"Lad. 302","pos":"PFF","name":"David Bailey"},{"shift":"C","unit":"Battalion Chief","pos":"BC","name":"Phillip Judge"},{"shift":"C","unit":"Eng. 301","pos":"CAPT","name":"Travis Long"},{"shift":"C","unit":"Eng. 301","pos":"ENG","name":"Jason Varella"},{"shift":"C","unit":"Eng. 301","pos":"FF","name":"Ryan Freeland"},{"shift":"C","unit":"Eng. 301","pos":"PFF","name":"Stephen Brandt"},{"shift":"C","unit":"Eng. 302","pos":"CAPT","name":"Cory Merritt"},{"shift":"C","unit":"Eng. 302","pos":"ENG","name":"Oliver McNeil"},{"shift":"C","unit":"Eng. 302","pos":"TD-E","name":"Cecilio Ojeda"},{"shift":"C","unit":"Eng. 302","pos":"PFF","name":"Connor Button"},{"shift":"C","unit":"Eng. 303","pos":"CAPT","name":"Alex Mitchum"},{"shift":"C","unit":"Eng. 303","pos":"ENG","name":"James Kerr-Simmons"},{"shift":"C","unit":"Eng. 303","pos":"PFF","name":"Korvic Giddings"},{"shift":"C","unit":"Eng. 303","pos":"PFF","name":"Michael Sabo"},{"shift":"C","unit":"Eng. 304","pos":"CAPT","name":"Brian McLendon"},{"shift":"C","unit":"Eng. 304","pos":"ENG","name":"Aaron Johnston"},{"shift":"C","unit":"Eng. 304","pos":"PFF","name":"John Kahler IV"},{"shift":"C","unit":"Eng. 304","pos":"PFF","name":"Dillion Johnson"},{"shift":"C","unit":"Eng. 305","pos":"CAPT","name":"TJ Carroll"},{"shift":"C","unit":"Eng. 305","pos":"TD-E","name":"Jerrell Lawrence"},{"shift":"C","unit":"Eng. 305","pos":"PFF","name":"Jackson Callaghan"},{"shift":"C","unit":"Eng. 306","pos":"CAPT","name":"Joey Fougerousse"},{"shift":"C","unit":"Eng. 306","pos":"FF","name":"James Boshell"},{"shift":"C","unit":"Eng. 306","pos":"PFF","name":"Mia Rogers"},{"shift":"C","unit":"Eng. 306","pos":"PFF","name":"Jacquel Winfield"},{"shift":"C","unit":"Lad. 301","pos":"CAPT","name":"James Maloney"},{"shift":"C","unit":"Lad. 301","pos":"ENG-TDA","name":"Henry Black"},{"shift":"C","unit":"Lad. 301","pos":"TD-ETDA","name":"Brock Patterson"},{"shift":"C","unit":"Lad. 301","pos":"FF","name":"Joshua Glick"},{"shift":"C","unit":"Lad. 302","pos":"CAPT","name":"Wesley Specht"},{"shift":"C","unit":"Lad. 302","pos":"ENG-TDA","name":"Joseph Ferraro"},{"shift":"C","unit":"Lad. 302","pos":"TD-ETM","name":"Brandon Banks"},{"shift":"C","unit":"Lad. 302","pos":"FF","name":"Logan Gilder"}];

@@ -51,7 +51,7 @@ const ctx = { console, Date, JSON, Math, String, Number, Object, Array, RegExp, 
   UrlFetchApp: { fetch: (url, opt) => { fetchLog.push({ url, ua: opt && opt.headers && opt.headers['User-Agent'] }); const j = fetchRoutes(url);
     return { getResponseCode: () => (j ? 200 : 404), getContentText: () => JSON.stringify(j || {}) }; } } };
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync('Code.gs', 'utf8') + '\nthis.__t={setup,getData,logEntry,adminLogin,saveCyl,deleteCyl,api_,readCyls_,gearEntry,deleteGear,saveDiver,saveDive,deleteDive,lookupConditions,savePhoto,getPhoto,deletePhoto};', ctx);
+vm.runInContext(fs.readFileSync('Code.gs', 'utf8') + '\nthis.__t={setup,getData,logEntry,adminLogin,saveCyl,deleteCyl,api_,readCyls_,gearEntry,deleteGear,saveDiver,saveDive,deleteDive,lookupConditions,savePhoto,getPhoto,deletePhoto,boardSync,listBoards,deleteBoard,boardDiff,boardOf};', ctx);
 const G = ctx.__t, cyl = () => ss.getSheetByName('Cylinders');
 const err = (f, re) => { try { f(); } catch (e) { assert.match(e.message, re); return; } assert.fail('expected error ' + re); };
 
@@ -252,4 +252,42 @@ err(() => G.adminLogin(A), /Too many/);
 // API wrapper
 assert.match(G.api_('nope', []).t, /Unknown request/);
 assert.ok(JSON.parse(G.api_('getData', []).t).result.cyls.length === 2);
+// shared dive boards
+{
+  const J = x => JSON.parse(JSON.stringify(x));
+  const p = { id: 'pabc123', mode: 'training', title: 'Search', date: '2026-12-06', location: 'Tail Race Canal', staff: 'Chris Savage',
+    items: [{ kind: 'dive', id: 'f1', diver: 'Kevin Pool', tank: '80-1', checks: { mask: true }, bpSys: '120', pulse: '70', psiIn: '3000' },
+            { kind: 'witness', id: 'w1', name: 'Someone', ssn: '000-00-0000' }] };
+  err(() => G.boardSync('../x', [], 0, 'Chris Savage'), /Bad board/);
+  assert.deepStrictEqual(J(G.boardSync('pnone1', [], 0, 'Chris')), { gone: true });
+  err(() => G.boardSync(p.id, G.boardDiff(null, G.boardOf(p)), 0, ''), /Sign in/);
+  let r = J(G.boardSync(p.id, G.boardDiff(null, G.boardOf(p)), 0, 'Chris Savage'));
+  assert.strictEqual(r.rev, 1); assert.strictEqual(r.board.items.length, 1);                       // witness form never sent
+  assert.ok(!('bpSys' in r.board.items[0]) && !('pulse' in r.board.items[0]));                       // vitals never sent
+  const row = ss.getSheetByName('Boards').data[1]; assert.strictEqual(row[0], p.id); assert.strictEqual(row[4], 'Training – Search'); assert.ok(String(row[8]).startsWith('~{'));
+  assert.ok(!JSON.stringify(ss.getSheetByName('Boards').data).includes('000-00-0000'));
+  // a set of vitals straight to the server is refused too
+  r = J(G.boardSync(p.id, [{ t: 'set', id: 'f1', k: 'bgl', v: '99' }, { t: 'set', id: 'f1', k: 'timeIn', v: '10:00:00' }], 1, 'Ryan Howlett'));
+  assert.ok(!('bgl' in r.board.items[0])); assert.strictEqual(r.board.items[0].timeIn, '10:00:00'); assert.strictEqual(r.board.items[0].timeInBy, 'Ryan Howlett');
+  // second phone stamps a different Time In: first one wins
+  r = J(G.boardSync(p.id, [{ t: 'set', id: 'f1', k: 'timeIn', v: '10:00:05' }], 2, 'Chad Lobo'));
+  assert.strictEqual(r.board.items[0].timeIn, '10:00:00'); assert.strictEqual(r.conflicts[0].kept, '10:00:00');
+  // nothing new = fast answer; stale rev gets the board
+  assert.deepStrictEqual(J(G.boardSync(p.id, [], 3, 'x')), { rev: 3, same: true });
+  assert.strictEqual(J(G.boardSync(p.id, [], 1, 'x')).board.items[0].timeIn, '10:00:00');
+  // can't remove or end while a diver is in the water
+  r = J(G.boardSync(p.id, [{ t: 'del', id: 'f1' }], 3, 'Chris Savage')); assert.strictEqual(r.board.items.length, 1); assert.strictEqual(r.conflicts[0].k, 'del');
+  err(() => G.deleteBoard(p.id, 'Chris Savage'), /still in the water/);
+  const L = J(G.listBoards()); assert.strictEqual(L.length, 1); assert.strictEqual(L[0].inWater, 1); assert.strictEqual(L[0].mode, 'training');
+  // big boards are split across cells and read back whole (cache cleared to force a Sheet read)
+  const big = Array.from({ length: 70 }, (_, i) => ({ t: 'add', item: { kind: 'dive', id: 'b' + i, diver: 'Diver ' + i, notes: 'x'.repeat(1500) } }));
+  r = J(G.boardSync(p.id, big, 4, 'Chris Savage')); assert.strictEqual(r.board.items.length, 71);
+  assert.ok(String(ss.getSheetByName('Boards').data[1][9]).startsWith('~'));
+  Object.keys(cache).forEach(k => delete cache[k]); assert.strictEqual(J(G.boardSync(p.id, [], 0, 'x')).board.items.length, 71);
+  // out of the water → can end it; a phone still on it then hears it's gone
+  G.boardSync(p.id, [{ t: 'set', id: 'f1', k: 'timeOut', v: '10:30:00' }], 5, 'Chris Savage');
+  assert.deepStrictEqual(J(G.deleteBoard(p.id, 'Chris Savage')), { ok: true }); assert.strictEqual(ss.getSheetByName('Boards').getLastRow(), 1);
+  assert.deepStrictEqual(J(G.boardSync(p.id, [{ t: 'set', id: 'f1', k: 'psiOut', v: '900' }], 6, 'Chad Lobo')), { gone: true });
+  assert.deepStrictEqual(J(G.listBoards()), []);
+}
 console.log('Code.gs mock: all checks passed');

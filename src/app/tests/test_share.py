@@ -1,0 +1,64 @@
+"""Two phones on one shared dive board, both talking to the real Code.gs (tests/gs/gs_server.js).
+Run from src/app: python3 tests/test_share.py   (prints "errors: []" when clean)"""
+import asyncio, os, sys, json, subprocess, time, urllib.request
+from playwright.async_api import async_playwright
+PORT = 8767; API = 'https://fake-gas.test/exec'
+async def main():
+    srv = subprocess.Popen(['node', 'tests/gs/gs_server.js', str(PORT)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT); time.sleep(0.8)
+    errs = []
+    try:
+        async with async_playwright() as p:
+            b = await p.chromium.launch(executable_path="/usr/bin/google-chrome")
+            async def phone(name):
+                ctx = await b.new_context(viewport={"width": 390, "height": 900}, device_scale_factor=2)
+                await ctx.add_init_script(f"window.SFRDIVE_API={json.dumps(API)}; localStorage.setItem('sfrdive_me', JSON.stringify({{name:{json.dumps(name)}, unit:'Special Operations'}}));")
+                async def relay(route):
+                    body = route.request.post_data or '{}'
+                    req = urllib.request.Request(f'http://127.0.0.1:{PORT}/', data=body.encode(), headers={'Content-Type': 'text/plain'})
+                    out = await asyncio.get_event_loop().run_in_executor(None, lambda: urllib.request.urlopen(req).read())
+                    await route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin': '*'}, body=out)
+                await ctx.route(API + '*', relay)
+                for host in ("https://api.weather.gov/**", "https://nominatim.openstreetmap.org/**", "https://api.tidesandcurrents.noaa.gov/**", "https://fonts.googleapis.com/**", "https://fonts.gstatic.com/**"):
+                    await ctx.route(host, lambda r: r.abort())
+                pg = await ctx.new_page(); pg.on("pageerror", lambda e: errs.append(name + ': ' + str(e)))
+                await pg.goto("file://" + os.getcwd() + "/Index.html"); await pg.wait_for_timeout(900)
+                return pg
+            A = await phone('Chris Savage'); B = await phone('Ryan Howlett')
+            # phone A starts a training board and adds Kevin on surface-supplied air
+            await A.evaluate("go('forms')"); await A.wait_for_timeout(200); await A.click('#pkNewT'); await A.wait_for_timeout(300)
+            await A.fill('#pkTitle', 'Shared test'); await A.dispatch_event('#pkTitle', 'change')
+            await A.click('#pkAddDiver'); await A.select_option('#sheet [data-f="diver"]', 'Kevin Pool'); await A.select_option('#adTank', 'SSA'); await A.click('#adGo'); await A.wait_for_timeout(300)
+            for i in range(12): await A.locator('#sheet [data-ck]').nth(i).check()
+            await A.fill('#sheet [data-f="bpSys"]', '128'); await A.fill('#sheet [data-f="pulse"]', '72')   # vitals – must stay on phone A
+            await A.click('#ckSave'); await A.wait_for_timeout(1500)
+            assert 'Shared live with the team' in await A.inner_text('#pkSync'), await A.inner_text('#pkSync')
+            # phone B finds it under Team dive boards and joins
+            await B.evaluate("go('forms')"); await B.wait_for_timeout(1500)
+            assert 'Training – Shared test' in await B.inner_text('#view'), await B.inner_text('#view')
+            await B.click('[data-join]'); await B.wait_for_timeout(600)
+            assert await B.evaluate("S.route") == 'packet' and await B.locator('.bcard').count() == 1
+            kb = await B.evaluate("pktById(S.sel).items[0]"); assert kb['diver'] == 'Kevin Pool' and 'bpSys' not in kb and 'pulse' not in kb and kb['supervisor'] == 'Chris Savage', kb
+            # B stamps Time In → A sees Kevin in the water within a few seconds
+            await B.click('.bcard [data-stamp="timeIn"]'); await B.wait_for_timeout(5500)
+            ka = await A.evaluate("pktById(S.sel).items[0]"); assert ka['timeIn'] and ka['timeInBy'] == 'Ryan Howlett' and ka['bpSys'] == '128', ka
+            assert '1 in the water' in (await A.inner_text('#diveBar')).lower()
+            # A logs an air check → B sees it
+            await A.click('.bcard [data-air]'); await A.wait_for_timeout(250); await A.fill('#acPsi', '2100'); await A.click('#acGo'); await A.wait_for_timeout(5500)
+            assert '2100 psi' in await B.inner_text('.bcard'), await B.inner_text('.bcard')
+            await B.screenshot(path='/tmp/sfrdive_shots/46_shared_B.png')
+            # both stamp Time Out at the same moment – one time is kept everywhere
+            await asyncio.gather(A.click('.bcard [data-stamp="timeOut"]'), B.click('.bcard [data-stamp="timeOut"]')); await A.wait_for_timeout(6000)
+            ta = await A.evaluate("pktById(S.sel).items[0].timeOut"); tb = await B.evaluate("pktById(S.sel).items[0].timeOut"); assert ta and ta == tb, (ta, tb)
+            # B adds a diver from its phone → A gets the new card
+            await B.click('#pkAddDiver'); await B.select_option('#sheet [data-f="diver"]', 'Chad Lobo'); await B.select_option('#adTank', 'SSA'); await B.click('#adGo'); await B.wait_for_timeout(300)
+            await B.evaluate("closeSheet()"); await B.wait_for_timeout(5500)
+            assert await A.locator('.bcard').count() == 2 and 'Chad Lobo' in await A.inner_text('#view')
+            assert await A.evaluate("pktById(S.sel).items.find(i=>i.diver==='Chad Lobo').tag") == '2'
+            # A ends the board for everyone → B is told
+            await A.click('#pkEnd'); await A.click('#pkEnd'); await A.wait_for_timeout(600); assert await A.evaluate("S.route") == 'forms'
+            await B.wait_for_timeout(5500); assert 'Ended on another phone' in await B.inner_text('#pkSync'), await B.inner_text('#pkSync')
+            await b.close()
+    finally:
+        srv.kill()
+    print("errors:", errs); sys.exit(1 if errs else 0)
+asyncio.run(main())
