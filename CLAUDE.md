@@ -94,6 +94,11 @@ Claude cannot deploy Apps Script. After changing `Code.template.gs` or a SHARED 
 - Time reports show **training days** per diver (days on a Training dive in any role) against the SOG's 9 of 12.
 - Tests: `tests/test_forms.py` (packet, gate, stamps, next dive, forms, PDF, SOG, delete).
 
+## Export to personal dive apps (added 12/6/2026)
+- Dive page ▸ "📤 Export to my dive app" and Dive log ▸ "Export my dives" (`exportSheet`): pick the diver (anyone in the water), range (this year / 12 mo / all), narrative on/off (default off when any Mission dive is included).
+- **UDDF 3.2** (`toUddf`, SI units: m, K, s; site name + GPS in `divesite`, in-water teammates as `buddy`, air temp, surface interval, greatest depth, duration, water temp, visibility; weather, tide, water type, entry, current, cylinder/gas used, EGS, equipment, support and narrative in `notes`). No samples (no computer profile). **CSV** (`toCsv`, 31 imperial columns, BOM). **Text** (`toText`) for apps you type into. Files go out via the Web Share API, else download.
+- On-scene: packet "Use my location" also runs `getConditions` and stores `p.cond`; `condFill()` puts air/water temp, wind, tide times, weather boxes, tide state and sources into every dive card (blanks only), new divers and next dives. `diveFromForm` carries weather, tide, wtSource and wxSource into the team-log draft.
+
 ## Dark mode (added 12/6/2026)
 - Menu ▸ Appearance: Auto (follows the phone) / Light / Dark, saved in localStorage `sfrdive_theme`; `applyTheme()` sets `html[data-theme]`. Dark CSS is inside `@media screen` so printouts stay black on white. Menu binds every `[data-go]`, so the dive bar uses `data-dgo`.
 

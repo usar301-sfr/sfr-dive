@@ -28,6 +28,30 @@ async def main():
         # board: add diver, Time In locked until check + PSI
         await pg.click('#pkAddDiver'); await pg.select_option('#sheet [data-f="diver"]', 'Kevin Pool'); await pg.select_option('#adTank', '80-2')
         await pg.select_option('#sheet [data-f="tender"]', 'Ryan Howlett'); await pg.select_option('#sheet [data-f="safety"]', 'Chad Lobo'); await pg.click('#adGo'); await pg.wait_for_timeout(300)
+        # GPS on the packet filled weather / NOAA into the new diver's Dive Log, and they carry to the team log draft
+        k = await pg.evaluate("packets()[0].items[0]"); assert k['airTemp'] == 57 and k['waterTemp'] not in ('', None) and 'Cloudy' in k['weather'] and k['tide'] and k['highTide'], k
+        dr = await pg.evaluate("diveFromForm(packets()[0], packets()[0].items[0])"); assert dr['weather'] == k['weather'] and dr['tide'] == k['tide'] and dr['wtSource'] and dr['site'].startswith('Brittlebank Park') and dr['lat'] == 32.7911, dr
+        # export for personal dive apps: UDDF (SI units) + CSV + text
+        ex = await pg.evaluate("""(()=>{ const d={id:'DV-0042', date:'2026-12-03', time:'09:30', purpose:'Training', goals:['Evidence Search'], incident:'', site:'Brittlebank Park', lat:32.7911, lng:-79.9412, water:'Saltwater', entry:'Shore',
+            weather:['Cloudy'], wxSource:'NWS KCHS: Mostly Cloudy', airTemp:'61', waterTemp:'58', current:'0.5', vis:'3', tide:'Rising (flood)', wtSource:'NOAA 8665530', notes:'Grid search & recovery <drill>', people:[
+            {diver:'Kevin Pool', role:'Primary diver', depth:'22', bottom:'34', surfInt:'60', cyl:'80-2', gasUsed:'1800', egsCyl:'', egsUsed:'', equip:['FFM','Comms'], exposure:'No', exposureHow:[]},
+            {diver:'Chad Lobo', role:'Safety diver', depth:'15', bottom:'10', surfInt:'', cyl:'80-3', gasUsed:'500', egsCyl:'', egsUsed:'', equip:[], exposure:'No', exposureHow:[]},
+            {diver:'Ryan Howlett', role:'Tender', depth:'', bottom:'', surfInt:'', cyl:'', gasUsed:'', egsCyl:'', egsUsed:'', equip:[], exposure:'', exposureHow:[]}]};
+          const rows=[expRow(d,'Kevin Pool')], x=toUddf('Kevin Pool', rows, true), doc=new DOMParser().parseFromString(x,'application/xml');
+          const g=t=>{ const e=doc.getElementsByTagName(t)[0]; return e? e.textContent : null; };
+          window.EXD=d; return {err: doc.getElementsByTagName('parsererror').length, depth:g('greatestdepth'), dur:g('diveduration'), wt:g('lowesttemperature'), at:g('airtemperature'), si:g('passedtime'), lat:g('latitude'), site:g('name'),
+            buddy:doc.getElementsByTagName('buddy').length, notes:g('notes'), dt:g('datetime'), csv:toCsv(rows,false), txt:toText(rows,true)}; })()""")
+        assert ex['err'] == 0 and ex['depth'] == '6.71' and ex['dur'] == '2040' and ex['si'] == '3600' and ex['lat'] == '32.7911' and ex['buddy'] == 1, ex
+        assert ex['wt'] == '287.59' and ex['at'] == '289.26', ex
+        assert 'Tide: Rising (flood)' in ex['notes'] and 'Cloudy' in ex['notes'] and 'Ryan Howlett (Tender)' in ex['notes'] and '<drill>' in ex['notes'], ex['notes']
+        hdr = ex['csv'].lstrip('\ufeff').split('\r\n')[0].split(','); row = ex['csv'].split('\r\n')[1]
+        assert len(hdr) == 31 and row.startswith('2026-12-03,09:30,Brittlebank Park,32.7911,-79.9412,22,34,60,58,61,3,Cloudy') and 'Grid search' not in ex['csv'], row
+        assert 'Max depth: 22 ft' in ex['txt'] and 'Grid search' in ex['txt']
+        await pg.evaluate("exportSheet([EXD], 'Kevin Pool')"); await pg.wait_for_timeout(200)
+        sh = await pg.inner_text('#sheet'); assert '1 dive' in sh and 'UDDF' in sh and 'Max depth: 22 ft' in sh, sh[:300]
+        await pg.screenshot(path=SHOTS + '/40_export.png')
+        await pg.select_option('#exWho', 'Chad Lobo'); await pg.wait_for_timeout(150); assert 'Max depth: 15 ft' in await pg.inner_text('#sheet')
+        await pg.evaluate("closeSheet()"); await pg.wait_for_timeout(250); await pg.click('.bcard [data-chk]'); await pg.wait_for_timeout(250)
         # check sheet opened: tick 11 of 12 → still locked
         boxes = pg.locator('#sheet [data-ck]'); n = await boxes.count(); assert n == 12
         for i in range(11): await boxes.nth(i).check()
