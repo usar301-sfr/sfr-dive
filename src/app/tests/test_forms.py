@@ -233,6 +233,28 @@ async def main():
         assert bgp != 'rgb(14, 19, 25)', bgp   # printouts stay light
         await pg.evaluate("localStorage.setItem('sfrdive_theme','auto'); applyTheme()")
         await pg.evaluate("savePackets(packets().filter(x=>x.mode!=='training' && x.title!=='Search patterns'))")
+        # nitrox math (fsw, 33 fsw/atm): MOD rounds down, EAD rounds up
+        m = await pg.evaluate("[modFt(.32,1.4), modFt(.32,1.6), modFt(.36,1.4), modFt(.36,1.6), eadFt(.32,100), eadFt(.36,90), po2At(.32,111), eadFt(.21,60)]")
+        assert m == [111, 132, 95, 113, 82, 67, 1.4, 60], m
+        g = await pg.evaluate("""[gasAlerts({o2:'32',maxDepth:'100'}).length, gasAlerts({o2:'32',maxDepth:'120'})[0].lvl, gasAlerts({o2:'32',maxDepth:'140'})[0].lvl, gasAlerts({o2:'21',maxDepth:'190'}).length]""")
+        assert g == [0, 1, 2, 0], g
+        # surface-supplied air: no PSI needed to unlock Time In; under-10-minute surface interval flagged
+        st = await pg.evaluate("""(()=>{ const it={kind:'dive',tank:'SSA',checks:{}}; CHECKS.forEach(([k])=>it.checks[k]=true); const d=new Date(Date.now()-5*60000);
+            const prev=[d.getHours(),d.getMinutes(),d.getSeconds()].map(n=>String(n).padStart(2,'0')).join(':');
+            return [diveState(it), diveState(Object.assign({},it,{tank:'80-1'})), siAlerts({prevOut:prev}).length, siAlerts({prevOut:'00:00:00', timeIn:'00:30:00'}).length]; })()""")
+        assert st == ['ready', 'check', 1, 0], st
+        # on a card: pick EAN32, enter 120 ft → warning shown with MOD
+        await pg.evaluate("""(()=>{ const q=putPacket({id:'pg', mode:'training', title:'Gas', created:new Date().toISOString(), date:todayIso(), location:'', lat:'', lng:'', items:[], by:'Chris Savage'});
+            const it=Object.assign(blankItem('dive'),{diver:'Kevin Pool', tank:'80-1', checks:{}, psiIn:'3000', timeIn:nowHms()}); CHECKS.forEach(([k])=>it.checks[k]=true); q.items.push(it); putPacket(q); go('packet','pg'); })()""")
+        await pg.wait_for_timeout(200)
+        await pg.evaluate("(()=>{ const q=pktById('pg'); q.items[0].timeIn=''; putPacket(q); render(); })()"); await pg.wait_for_timeout(150)
+        await pg.select_option('.bcard [data-gas]', '32'); await pg.wait_for_timeout(200)
+        assert 'MOD 111 ft (1.4)' in await pg.inner_text('.bcard')
+        await pg.fill('.bcard [data-bpsi="maxDepth"]', '120'); await pg.dispatch_event('.bcard [data-bpsi="maxDepth"]', 'change'); await pg.wait_for_timeout(200)
+        t = await pg.inner_text('.bcard [data-alerts]'); assert 'PO2 1.48 at 120 ft' in t and 'working limit' in t, t
+        assert 'EAN32' in (await pg.evaluate("diveFromForm(pktById('pg'), pktById('pg').items[0]).notes")) and await pg.evaluate("diveFromForm(pktById('pg'), pktById('pg').items[0]).people[0].equip") == ['Nitrox']
+        await pg.screenshot(path=SHOTS + '/44_nitrox.png')
+        await pg.evaluate("savePackets(packets().filter(x=>x.id!=='pg'))")
         # time report shows training days
         await pg.evaluate("go('divestats')"); await pg.wait_for_timeout(200); assert 'training days' in (await pg.inner_text('#view')).lower()
         await b.close(); print("errors:", errs); sys.exit(1 if errs else 0)
