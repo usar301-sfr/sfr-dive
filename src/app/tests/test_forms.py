@@ -198,9 +198,11 @@ async def main():
         await pg.evaluate("render()"); await pg.wait_for_timeout(150)
         await pg.click('#pkAddDiver'); await pg.wait_for_timeout(200); await pg.click('#adGroup'); await pg.wait_for_timeout(200)
         for n in ('Chad Lobo', 'Ethan Woods', 'James Maloney'): await pg.check(f'[data-gd="{n}"]')
-        await pg.fill('#gdOther', 'Lampkin'); await pg.click('#gdGo'); await pg.wait_for_timeout(300)
+        await pg.fill('#gdOther', 'Lampkin'); await pg.click('#gdGo'); await pg.wait_for_timeout(200)
+        assert await pg.locator('#sheet.open').count() == 1   # outside divers need an agency
+        await pg.select_option('#gdAg', 'BCSO'); await pg.click('#gdGo'); await pg.wait_for_timeout(300)
         g = await pg.evaluate("packets()[0].items.filter(i=>i.kind==='dive').map(i=>[i.diver,i.tag,i.team||''])")
-        assert g[1:] == [['Chad Lobo','1',''],['Ethan Woods','2',''],['James Maloney','3',''],['Lampkin','4','']], g
+        assert g[1:] == [['Chad Lobo','1',''],['Ethan Woods','2',''],['James Maloney','3',''],['Lampkin (BCSO)','4','']], g
         assert await pg.locator('[data-bf="team"]').count() == 0
         # weight on a card applies to that diver
         await pg.locator('.bcard').nth(1).locator('[data-bf="weightLbs"]').fill('14'); await pg.locator('.bcard').nth(1).locator('[data-bf="weightLbs"]').dispatch_event('change'); await pg.wait_for_timeout(200)

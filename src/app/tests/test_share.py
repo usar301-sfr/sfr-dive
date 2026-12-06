@@ -12,7 +12,9 @@ async def main():
             async def phone(name):
                 ctx = await b.new_context(viewport={"width": 390, "height": 900}, device_scale_factor=2)
                 await ctx.add_init_script(f"window.SFRDIVE_API={json.dumps(API)}; localStorage.setItem('sfrdive_me', JSON.stringify({{name:{json.dumps(name)}, unit:'Special Operations'}}));")
+                state = {'off': False}
                 async def relay(route):
+                    if state['off']: await route.abort('internetdisconnected'); return
                     body = route.request.post_data or '{}'
                     req = urllib.request.Request(f'http://127.0.0.1:{PORT}/', data=body.encode(), headers={'Content-Type': 'text/plain'})
                     out = await asyncio.get_event_loop().run_in_executor(None, lambda: urllib.request.urlopen(req).read())
@@ -20,7 +22,7 @@ async def main():
                 await ctx.route(API + '*', relay)
                 for host in ("https://api.weather.gov/**", "https://nominatim.openstreetmap.org/**", "https://api.tidesandcurrents.noaa.gov/**", "https://fonts.googleapis.com/**", "https://fonts.gstatic.com/**"):
                     await ctx.route(host, lambda r: r.abort())
-                pg = await ctx.new_page(); pg.on("pageerror", lambda e: errs.append(name + ': ' + str(e)))
+                pg = await ctx.new_page(); pg.on("pageerror", lambda e: errs.append(name + ': ' + str(e))); pg.ctx = ctx; pg.state = state
                 await pg.goto("file://" + os.getcwd() + "/Index.html"); await pg.wait_for_timeout(900)
                 return pg
             A = await phone('Chris Savage'); B = await phone('Ryan Howlett')
@@ -83,6 +85,28 @@ async def main():
             assert (await A.evaluate("pktById(S.sel).items.find(i=>i.diver==='Ethan Woods').timeInBy")) == 'David Hanley'
             assert '1 in the water' in (await B.inner_text('#diveBar')).lower()
             await C.screenshot(path='/tmp/sfrdive_shots/47_join_link.png')
+            # phone A loses signal mid-dive: still works, changes wait, then send when the signal is back
+            await A.evaluate("go('packet', %r)" % iid); await A.wait_for_timeout(300)
+            await A.ctx.set_offline(True); A.state['off'] = True; await A.wait_for_timeout(300)
+            await A.click('#pkAddDiver'); await A.select_option('#sheet [data-f="diver"]', '__other')
+            await A.fill('#sheet [data-o="diver"]', 'Sam Diver'); await A.click('#adGo'); await A.wait_for_timeout(200)
+            assert await A.locator('#sheet.open').count() == 1   # agency required for an outside diver
+            await A.select_option('#sheet [data-oa="diver"]', 'SCDNR'); await A.select_option('#adTank', 'SSA'); await A.click('#adGo'); await A.wait_for_timeout(300)
+            await A.evaluate("closeSheet()"); await A.wait_for_timeout(4500)
+            st = await A.inner_text('#pkSync'); assert 'No signal' in st and 'will send when the signal is back' in st, st
+            assert 'Sam Diver (SCDNR)' in await A.inner_text('#view')
+            assert 'Sam Diver' not in await B.inner_text('#view')
+            # reload with no signal: last loaded data and the board are still there
+            await A.reload(); await A.wait_for_timeout(1500)
+            assert 'Kevin Pool' in await A.evaluate("JSON.stringify(S.divers)") and await A.evaluate("S.stale") is not None
+            await A.evaluate("go('packet', %r)" % iid); await A.wait_for_timeout(300); assert 'Sam Diver (SCDNR)' in await A.inner_text('#view')
+            await A.ctx.set_offline(False); A.state['off'] = False; await A.wait_for_timeout(6000)
+            assert 'Sam Diver (SCDNR)' in await B.inner_text('#view'), 'B never got the offline change'
+            assert 'Shared live' in await A.inner_text('#pkSync')
+            # the outside diver is remembered for next time under "Other agencies"
+            await A.click('#pkAddDiver'); await A.wait_for_timeout(200)
+            assert await A.locator('#sheet [data-f="diver"] optgroup[label="Other agencies"] option', has_text='Sam Diver (SCDNR)').count() == 1
+            await A.evaluate("closeSheet()")
             await b.close()
     finally:
         srv.kill()

@@ -13,6 +13,7 @@ Gear app for the **Summerville Fire & Rescue Dive Team** (Special Operations). O
 | `index.html`, `sandbox/` | **Published builds** – do not edit by hand |
 | `config.js` | `window.SFRDIVE_API = '<Apps Script /exec URL>'` – empty = Preview mode (practice data) |
 | `manifest.webmanifest`, icons | Home-screen install. Icons are made from `src/app/DiveTeamPatch.svg` |
+| `sw.js` | Offline helper (hand-written, not built) – serves the saved app when there's no signal; also used by `sandbox/` |
 | `src/app/Index.template.html` | **App source** – all HTML/CSS/JS in one file |
 | `src/app/Code.template.gs` | **Backend source**. `build.py` copies the `/*<SHARED>*/ … /*</SHARED>*/` blocks from the page into it so page and server follow the same rules |
 | `src/app/Code.gs` | Built backend – this is what gets pasted into Apps Script |
@@ -32,7 +33,8 @@ Gear app for the **Summerville Fire & Rescue Dive Team** (Special Operations). O
 cd src/app
 python3 build.py
 python3 tests/test_cyl.py        # prints "errors: []" when clean (uses /usr/bin/google-chrome)
-python3 tests/test_forms.py; python3 tests/test_share.py   # dive board / forms / two-phone sharing
+python3 tests/test_forms.py; python3 tests/test_share.py   # dive board / forms / two-phone sharing + offline board
+python3 tests/test_offline.py     # after copying builds to the root: app opens with no signal (sw.js)
 node tests/gs/gs_mock.js         # backend checks
 cp github/index.html ../../index.html && cp github/sandbox/* ../../sandbox/   # commit src + built files together
 ```
@@ -127,6 +129,16 @@ Claude cannot deploy Apps Script. After changing `Code.template.gs` or a SHARED 
 - Dive page ▸ "📤 Export to my dive app" and Dive log ▸ "Export my dives" (`exportSheet`): pick the diver (anyone in the water), range (this year / 12 mo / all), narrative on/off (default off when any Mission dive is included).
 - **UDDF 3.2** (`toUddf`, SI units: m, K, s; site name + GPS in `divesite`, in-water teammates as `buddy`, air temp, surface interval, greatest depth, duration, water temp, visibility; weather, tide, water type, entry, current, cylinder/gas used, EGS, equipment, support and narrative in `notes`). No samples (no computer profile). **CSV** (`toCsv`, 31 imperial columns, BOM). **Text** (`toText`) for apps you type into. Files go out via the Web Share API, else download.
 - On-scene: packet "Use my location" also runs `getConditions` and stores `p.cond`; `condFill()` puts air/water temp, wind, tide times, weather boxes, tide state and sources into every dive card (blanks only), new divers and next dives. `diveFromForm` carries weather, tide, wtSource and wxSource into the team-log draft.
+
+## Offline (added 12/6/2026 – divers work at lakes and on boats with no signal)
+- `sw.js` (repo root, scope covers `sandbox/`): **network first** with a 5 s limit, then the saved copy; saved under the path without the query, so `?c=`/`?b=`/`?v=` links open offline. Fonts saved on first use. Google (Apps Script) calls are never cached by it. Bump `CACHE` in sw.js only if the shell files list changes.
+- `load()` keeps the last good `getData` in localStorage `sfrdive_lastdata_v1` (Live only); with no signal the app shows that (`S.stale` = when it was loaded) and says so. Network failures in `gas()` become `OFFLINE_MSG`.
+- Dive boards work fully offline (they live on the phone). Shared boards keep trying every 4 s; the status line says "No signal – N changes will send when the signal is back"; the `online` event syncs right away. Other saves (logging a fill, the team dive log) still need a signal.
+- Tests: `tests/test_offline.py` (serves the repo root on localhost, goes offline, opens both copies and uses the board); offline phone in `tests/test_share.py`.
+
+## Other agencies (added 12/6/2026)
+- Divers from Berkeley County Sheriff's Office (BCSO), Dorchester County Sheriff's Office (DCSO), SC DNR (SCDNR) and others dive with the team. Anyone not on the roster is stored as **"Name (AGENCY)"** everywhere (board, roster, PDF, team log, exports) – no new Sheet columns. `AGENCIES` list + "Other agency…" free text; `splitAgency()` reads it back.
+- Every person picker (`personSelect` + `pickVal`/`bindPicks`; the team-log person card uses `otherFields('data-po','x')`) offers the roster, then an **Other agencies** group (`guestList()`: names remembered on this phone in `sfrdive_guests` + anyone on boards or in the team log not on the roster), then "Someone else – other agency…" (name + agency). An outside **diver** must have an agency on the dive board (Add a diver, Add several – typed names share one agency picker).
 
 ## Dark mode (added 12/6/2026)
 - Menu ▸ Appearance: Auto (follows the phone) / Light / Dark, saved in localStorage `sfrdive_theme`; `applyTheme()` sets `html[data-theme]`. Dark CSS is inside `@media screen` so printouts stay black on white. Menu binds every `[data-go]`, so the dive bar uses `data-dgo`.

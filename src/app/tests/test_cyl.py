@@ -128,7 +128,7 @@ async def main():
         await c1.locator('[data-p="role"]').select_option('Backup diver'); await c1.locator('[data-p="diver"]').select_option('James Maloney')
         assert (await c1.locator('[data-p="egsCyl"]').input_value()) == 'P-5'   # his pony filled in as EGS
         await pg.click('#dfAdd'); c2 = pg.locator('.pcard').nth(2)
-        await c2.locator('[data-p="role"]').select_option('Tender'); await c2.locator('[data-p="diver"]').select_option('__other'); await c2.locator('[data-p="other"]').fill('Mutual Aid Diver')
+        await c2.locator('[data-p="role"]').select_option('Tender'); await c2.locator('[data-p="diver"]').select_option('__other'); await c2.locator('[data-po="x"]').fill('Mutual Aid Diver'); await c2.locator('[data-poa="x"]').select_option('DCSO')
         await pg.click('[data-set="risks"] .chip[data-v="Water Movement"]'); await pg.click('[data-set="tested"] .chip[data-v="No"]'); await pg.click('[data-set="prevIssues"] .chip[data-v="None/Unknown"]')
         await pg.fill('#dfNotes', 'Test mission: vehicle check.')
         await pg.click('#dfSave'); await pg.wait_for_timeout(300)
@@ -144,7 +144,7 @@ async def main():
         assert w == [1600, 1067], w   # shrunk from 3000 x 2000
         assert dv['waterTemp'] == 61 and 'Falling (ebb)' in dv['tide'] and dv['wtSource'].startswith('NOAA Test Cooper River Station'), dv
         assert dv and dv['purpose'] == 'Mission' and dv['goals'] == ['Rescue'] and dv['lat'] == 33.2012 and dv['weather'] == ['Partly sunny', 'Windy'], dv
-        assert len(dv['people']) == 3 and dv['people'][0]['bottom'] == 22 and dv['people'][0]['equip'] == ['FFM', 'Comms'] and dv['people'][2]['diver'] == 'Mutual Aid Diver', dv['people']
+        assert len(dv['people']) == 3 and dv['people'][0]['bottom'] == 22 and dv['people'][0]['equip'] == ['FFM', 'Comms'] and dv['people'][2]['diver'] == 'Mutual Aid Diver (DCSO)', dv['people']
         assert dv['people'][1]['egsCyl'] == '' and dv['people'][1]['depth'] == '', dv['people'][1]   # backup never went in: no air fields kept
         await pg.click(f'[data-dive="{dv["id"]}"]'); await pg.wait_for_timeout(200)
         async with pg.expect_file_chooser() as fc: await pg.click('#dsAddPh')
