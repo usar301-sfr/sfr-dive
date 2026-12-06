@@ -11,15 +11,15 @@ rd = lambda f: open(f).read().strip()
 t = open('Index.template.html').read()
 t = (t.replace('/*__QRLIB__*/', open('qrcode.js').read())
       .replace('__PATCH__', rd('patch_b64.txt')).replace('__FAVICON__', rd('favicon_b64.txt'))
-      .replace('__SEED__', rd('seed.json')).replace('__GEAR__', rd('gear_seed.json')).replace('__DIVES__', rd('dives_seed.json')).replace('__SOG__', rd('sog.json')).replace('__DIVERS__', rd('divers.json')).replace('__CREW__', rd('crew.json')))
+      .replace('__SEED__', rd('seed.json')).replace('__GEAR__', rd('gear_seed.json')).replace('__DIVES__', rd('dives_seed.json')).replace('__SOG__', rd('sog.json')).replace('__DIVERS__', rd('divers.json')).replace('__CREW__', rd('crew.json')).replace('__LOCATIONS__', rd('locations_seed.json')))
 assert '__' + 'SEED__' not in t and '__PATCH' + '__' not in t
 open('Index.html', 'w').write(t.replace('__GH_HEAD__', ''))
 
 BUILD = str(int(time.time()))
-UPD = """<script>window.SFRDIVE_BUILD="%s";
+UPD = """<script>window.SFRDIVE_BUILD=\"%s\";
 (function(){ // auto-update: if a newer version is on GitHub, load it (skips while a pop-up is open)
   function chk(){ try{ if(location.protocol!=='https:'||document.querySelector('#sheet.open')) return; var u=location.pathname;
-    fetch(u+'?nc='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(t){ var m=t.match(/SFRDIVE_BUILD="(\\d+)"/);
+    fetch(u+'?nc='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(t){ var m=t.match(/SFRDIVE_BUILD=\"(\\d+)\"/);
       if(m&&m[1]!==window.SFRDIVE_BUILD&&!sessionStorage.getItem('sfrdive_upd_'+m[1])){ sessionStorage.setItem('sfrdive_upd_'+m[1],'1'); var c=(location.search.match(/[?&]c=[^&]+/)||[''])[0].replace(/^[?&]/,'&'); location.replace(u+'?v='+m[1]+c); } }).catch(function(){}); }catch(e){} }
   window.addEventListener('load',chk); document.addEventListener('visibilitychange',function(){ if(!document.hidden) chk(); });
 })();</script>
