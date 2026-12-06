@@ -36,7 +36,7 @@ const LOG_HEADERS = ['Timestamp', 'Action', 'Item ID', 'Item', 'Serial', 'Result
 const CREW_HEADERS = ['Shift', 'Unit', 'Position', 'Name'];
 const ADMIN_HEADERS = ['Name', 'PIN'];
 const SEED_ADMINS = ['Chris Savage'];
-const API_VERSION = 6;
+const API_VERSION = 7;
 
 
 /* ---------- setup (Run ▸ setup – it is the first function in the Run list) ---------- */
@@ -534,7 +534,7 @@ function noaaConditions_(lat, lng, whenMs) {
   } catch (e) {}
   try {
     const st = near('tidepredictions');
-    if (st) { const t = noaaTide(getJson_(noaaUrl(st.id, 'predictions', whenMs - 14 * 3600e3, whenMs + 14 * 3600e3, '&interval=hilo&datum=MLLW')), whenMs, st); if (t) out.tide = t; }
+    if (st) { const pj = getJson_(noaaUrl(st.id, 'predictions', whenMs - 14 * 3600e3, whenMs + 14 * 3600e3, '&interval=hilo&datum=MLLW')), t = noaaTide(pj, whenMs, st); if (t) out.tide = t; out.tideTimes = noaaTideTimes(pj, whenMs); }
   } catch (e) {}
   return out;
 }

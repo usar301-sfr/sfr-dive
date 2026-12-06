@@ -1,0 +1,97 @@
+"""On-scene packet, dive board gate, forms → PDF, SOG screen. Run from src/app: python3 tests/test_forms.py"""
+import asyncio, os, sys, base64, json, datetime as dt
+from playwright.async_api import async_playwright
+SHOTS = os.environ.get('SHOTS', '/tmp/sfrdive_shots'); os.makedirs(SHOTS, exist_ok=True)
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome")
+        ctx = await b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, geolocation={"latitude": 32.7911, "longitude": -79.9412}, permissions=["geolocation"])
+        now = dt.datetime.now(dt.timezone.utc); stamp = lambda d: d.strftime('%Y-%m-%d %H:%M')
+        async def fake(route):
+            u = route.request.url
+            body = ({"stations": [{"id": "8665530", "name": "Charleston, Cooper River Entrance", "state": "SC", "lat": 32.7808, "lng": -79.9236}]} if "stations.json" in u else
+                    {"data": [{"t": stamp(now - dt.timedelta(minutes=6)), "v": "58.6"}]} if "product=water_temperature" in u else
+                    {"predictions": [{"t": stamp(now - dt.timedelta(hours=2)), "v": "5.20", "type": "H"}, {"t": stamp(now + dt.timedelta(hours=4)), "v": "0.30", "type": "L"}]} if "product=predictions" in u else
+                    {"properties": {"observationStations": "https://api.weather.gov/gridpoints/CHS/1,1/stations"}} if "/points/" in u else
+                    {"features": [{"properties": {"stationIdentifier": "KCHS", "name": "Charleston Intl"}}]} if "/gridpoints/" in u else
+                    {"features": [{"properties": {"timestamp": (now - dt.timedelta(minutes=10)).isoformat(), "textDescription": "Mostly Cloudy", "temperature": {"value": 14}, "windSpeed": {"value": 22}, "windDirection": {"value": 225}}}]} if "/observations" in u else
+                    {"name": "Brittlebank Park", "address": {"road": "Lockwood Dr", "city": "Charleston"}})
+            await route.fulfill(status=200, content_type="application/json", headers={"Access-Control-Allow-Origin": "*"}, body=json.dumps(body))
+        for host in ("https://api.weather.gov/**", "https://nominatim.openstreetmap.org/**", "https://api.tidesandcurrents.noaa.gov/**"): await ctx.route(host, fake)
+        pg = await ctx.new_page(); errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
+        await pg.goto("file://" + os.getcwd() + "/Index.html"); await pg.wait_for_timeout(600)
+        await pg.evaluate("S.me={name:'Chris Savage',unit:'Special Operations'}; go('forms')"); await pg.wait_for_timeout(200)
+        await pg.click('#pkNew'); await pg.wait_for_timeout(200)
+        await pg.fill('#pkCase', '26-004512'); await pg.dispatch_event('#pkCase', 'change')
+        await pg.click('#pkGps'); await pg.wait_for_timeout(1500)
+        assert 'Brittlebank Park' in await pg.input_value('#pkLoc')
+        # board: add diver, Time In locked until check + PSI
+        await pg.click('#pkAddDiver'); await pg.select_option('#sheet [data-f="diver"]', 'Kevin Pool'); await pg.select_option('#adTank', '80-2')
+        await pg.select_option('#sheet [data-f="tender"]', 'Ryan Howlett'); await pg.select_option('#sheet [data-f="safety"]', 'Chad Lobo'); await pg.click('#adGo'); await pg.wait_for_timeout(300)
+        # check sheet opened: tick 11 of 12 → still locked
+        boxes = pg.locator('#sheet [data-ck]'); n = await boxes.count(); assert n == 12
+        for i in range(11): await boxes.nth(i).check()
+        await pg.fill('#sheet [data-f="airPsi"]', '3200'); await pg.fill('#sheet [data-f="bpSys"]', '128'); await pg.fill('#sheet [data-f="bpDia"]', '82'); await pg.fill('#sheet [data-f="pulse"]', '76')
+        await pg.click('#ckSave'); await pg.wait_for_timeout(300)
+        assert await pg.locator('[data-stamp="timeIn"]').is_disabled()
+        assert '11/12' in await pg.inner_text('.bcard')
+        await pg.click('.bcard [data-chk]'); await pg.locator('#sheet [data-ck]').nth(11).check(); await pg.click('#ckSave'); await pg.wait_for_timeout(300)
+        assert await pg.input_value('.bcard [data-bpsi="psiIn"]') == '3200'   # from the "Air On" tank pressure
+        assert not await pg.locator('[data-stamp="timeIn"]').is_disabled()
+        await pg.screenshot(path=SHOTS + '/30_board_ready.png', full_page=True)
+        await pg.click('[data-stamp="timeIn"]'); await pg.wait_for_timeout(2300)
+        clk = await pg.inner_text('.bcard [data-since]'); assert clk.startswith('0:00:0') and clk != '0:00:00', clk   # live timer ticking
+        assert 'in the water' in (await pg.inner_text('#view')).lower()
+        await pg.screenshot(path=SHOTS + '/31_board_in.png', full_page=True)
+        # pretend 23 minutes went by, then stamp out
+        await pg.evaluate("(()=>{ const q=packets()[0]; const it=q.items[0]; const d=new Date(Date.now()-23*60e3-5e3); it.timeIn=[d.getHours(),d.getMinutes(),d.getSeconds()].map(n=>String(n).padStart(2,'0')).join(':'); putPacket(q); render(); })()")
+        await pg.fill('.bcard [data-bpsi="psiOut"]', '1400'); await pg.dispatch_event('.bcard [data-bpsi="psiOut"]', 'change'); await pg.wait_for_timeout(200)
+        await pg.click('[data-stamp="timeOut"]'); await pg.wait_for_timeout(300)
+        it = await pg.evaluate("packets()[0].items[0]"); assert it['bottom'] == '23' and it['psiOut'] == '1400', it
+        # next dive: new check needed, SI from previous time out
+        await pg.click('.bcard [data-next]'); await pg.wait_for_timeout(300)
+        assert await pg.locator('.bcard').count() == 2 and await pg.locator('.bcard').nth(1).locator('[data-stamp="timeIn"]').is_disabled()
+        await pg.evaluate("(()=>{ const q=packets()[0]; const it=q.items[1]; CHECKS.forEach(([k])=>{ it.checks[k]=true; }); it.psiIn='3100'; const d=new Date(Date.now()-60e3*0); it.prevOut=(x=>{ x.setMinutes(x.getMinutes()-15); return [x.getHours(),x.getMinutes(),x.getSeconds()].map(n=>String(n).padStart(2,'0')).join(':'); })(new Date()); putPacket(q); render(); })()")
+        await pg.locator('.bcard').nth(1).locator('[data-stamp="timeIn"]').click(); await pg.wait_for_timeout(200)
+        it2 = await pg.evaluate("packets()[0].items[1]"); assert it2['numDives'] == '2' and it2['si'] == '15', it2
+        # full dive log form: conditions from weather + NOAA
+        await pg.locator('.bcard').nth(0).locator('[data-det]').click(); await pg.wait_for_timeout(200)
+        await pg.click('#fWx'); await pg.wait_for_timeout(1500)
+        assert await pg.input_value('#sheet [data-f="windDir"]') == 'SW' and await pg.input_value('#sheet [data-f="waterTemp"]') == '59'
+        assert 'PM' in await pg.input_value('#sheet [data-f="lowTide"]') or 'AM' in await pg.input_value('#sheet [data-f="lowTide"]')
+        await pg.locator('#sheet [data-set="bottomType"] .chip[data-v="Silt"]').click(); await pg.locator('#sheet [data-set="waterKind"] .chip[data-v="Contaminated"]').click()
+        await pg.fill('#sheet [data-f="vis"]', '2'); await pg.fill('#sheet [data-f="contaminant"]', 'Fuel sheen'); await pg.fill('#sheet [data-f="maxDepth"]', '18'); await pg.fill('#sheet [data-f="avgDepth"]', '12')
+        await pg.click('#fSave'); await pg.wait_for_timeout(200)
+        # witness + victim
+        await pg.click('[data-add="witness"]'); await pg.fill('#sheet [data-f="name"]', 'Test Witness'); await pg.fill('#sheet [data-f="ssn"]', '000-00-0000'); await pg.fill('#sheet [data-f="saw"]', 'Saw the kayak flip about 40 yards off the dock, person went under near the pilings.'); await pg.click('#fSave')
+        await pg.click('[data-add="victim"]'); await pg.fill('#sheet [data-f="name"]', 'Test Victim'); await pg.fill('#sheet [data-f="clothes"]', 'Blue life vest (not worn), red shorts'); await pg.fill('#sheet [data-f="swim"]', 'Weak'); await pg.click('#fSave'); await pg.wait_for_timeout(200)
+        await pg.screenshot(path=SHOTS + '/32_packet.png', full_page=True)
+        # nothing from the packet reached the (practice) Sheet data
+        d1 = await pg.evaluate("packets()[0].items[0]")
+        assert len([k for k,v in d1['checks'].items() if v]) == 12 and d1['bottomType'] == ['Silt'] and d1['waterKind'] == ['Contaminated'] and 'name' not in d1, d1   # other forms didn't overwrite it
+        store = await pg.evaluate("JSON.stringify(demo.load())"); assert 'Test Witness' not in store and '000-00-0000' not in store
+        # PDF
+        b64 = await pg.evaluate("packetPdf(packets()[0]).then(b=>b.arrayBuffer()).then(a=>{ let s=''; new Uint8Array(a).forEach(c=>s+=String.fromCharCode(c)); return btoa(s); })")
+        open('/tmp/sfrdive_packet.pdf', 'wb').write(base64.b64decode(b64))
+        await pg.click('#pkPdf'); await pg.wait_for_timeout(800)
+        assert 'pdf ready' in (await pg.inner_text('#sheet')).lower(); assert await pg.locator('#pdSave').count() == 1
+        await pg.screenshot(path=SHOTS + '/33_pdf_ready.png')
+        # team dive log from the on-scene form (no vitals)
+        await pg.evaluate("closeSheet()"); await pg.locator('.bcard').nth(0).locator('[data-det]').click(); await pg.wait_for_timeout(200); await pg.click('#fLog'); await pg.wait_for_timeout(300)
+        assert await pg.input_value('#dfInc') == '26-004512' and 'Brittlebank' in await pg.input_value('#dfSite')
+        c0 = pg.locator('.pcard').nth(0); assert await c0.locator('[data-p="depth"]').input_value() == '18' and await c0.locator('[data-p="gasUsed"]').input_value() == '1800'
+        assert await pg.locator('.pcard').count() == 3
+        await pg.evaluate("closeSheet()")
+        # SOG
+        await pg.evaluate("go('sog')"); await pg.wait_for_timeout(200)
+        assert 'Come to the Surface' in await pg.inner_text('#view')
+        await pg.screenshot(path=SHOTS + '/34_sog.png')
+        await pg.fill('#sogq', '3000 psi'); await pg.wait_for_timeout(200); t = await pg.inner_text('#view'); assert 'Equipment' in t or 'EQUIPMENT' in t, t[:300]
+        assert await pg.locator('mark').count() >= 1
+        # delete packet
+        await pg.evaluate("go('packet', packets()[0].id)"); await pg.wait_for_timeout(150); await pg.click('#pkDel'); await pg.click('#pkDel'); await pg.wait_for_timeout(200)
+        assert await pg.evaluate("packets().length") == 0
+        # time report shows training days
+        await pg.evaluate("go('divestats')"); await pg.wait_for_timeout(200); assert 'training days' in (await pg.inner_text('#view')).lower()
+        await b.close(); print("errors:", errs); sys.exit(1 if errs else 0)
+asyncio.run(main())

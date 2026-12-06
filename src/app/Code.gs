@@ -36,7 +36,7 @@ const LOG_HEADERS = ['Timestamp', 'Action', 'Item ID', 'Item', 'Serial', 'Result
 const CREW_HEADERS = ['Shift', 'Unit', 'Position', 'Name'];
 const ADMIN_HEADERS = ['Name', 'PIN'];
 const SEED_ADMINS = ['Chris Savage'];
-const API_VERSION = 6;
+const API_VERSION = 7;
 
 
 /* ---------- setup (Run ▸ setup – it is the first function in the Run list) ---------- */
@@ -534,7 +534,7 @@ function noaaConditions_(lat, lng, whenMs) {
   } catch (e) {}
   try {
     const st = near('tidepredictions');
-    if (st) { const t = noaaTide(getJson_(noaaUrl(st.id, 'predictions', whenMs - 14 * 3600e3, whenMs + 14 * 3600e3, '&interval=hilo&datum=MLLW')), whenMs, st); if (t) out.tide = t; }
+    if (st) { const pj = getJson_(noaaUrl(st.id, 'predictions', whenMs - 14 * 3600e3, whenMs + 14 * 3600e3, '&interval=hilo&datum=MLLW')), t = noaaTide(pj, whenMs, st); if (t) out.tide = t; out.tideTimes = noaaTideTimes(pj, whenMs); }
   } catch (e) {}
   return out;
 }
@@ -720,7 +720,7 @@ const RISKS = ['None','Dangerous Marine Life','Safe Entries/Exits','Visible Poll
 const WQ_ISSUES = ['None/Unknown','Bacteriological','Viral','Chemical','Radiological'];
 const EQUIPMENT = ['None','FFM','EGS','Rigging','Lift Bags','Comms','Tether','Dry Suit','Nitrox'];
 const EXPOSURE_HOW = ['Puncture of suit','Seal leak','Zipper failure','Pinholes in suit','Inhalation','Skin absorption','Ingestion','Splashing face'];
-const DIVE_ROLES = ['Primary diver','Backup diver','90% diver','Tender','Dive supervisor','Safety / EMS','Other'];
+const DIVE_ROLES = ['Primary diver','Backup diver','Safety diver','90% diver','Tender','Dive supervisor','Safety / EMS','Other'];
 const DIVE_FIELDS = ['id','date','time','purpose','goals','incident','site','lat','lng','water','entry','weather','wxSource','airTemp','waterTemp','current','vis','risks','tested','testResults','prevIssues','notes','certBy','certAt'];
 const PERSON_FIELDS = ['diver','role','depth','bottom','surfInt','cyl','gasUsed','egsCyl','egsUsed','equip','exposure','exposureHow'];
 const DIVE_LISTS = ['goals','weather','risks','prevIssues'], PERSON_LISTS = ['equip','exposureHow'];
@@ -784,7 +784,7 @@ const kmhToMph = k => k==null? null : Math.round(k*0.621371);
 function pickObs(features, whenMs){ let best=null, bd=Infinity; (features||[]).forEach(f=>{ const p=f.properties||{}; if(!p.timestamp||!p.temperature||p.temperature.value==null) return;
   const dd=Math.abs(Date.parse(p.timestamp)-whenMs); if(dd<bd){ bd=dd; best=p; } }); return bd<=2*3600e3? best : null; }
 function obsToConditions(p, station){ const mph=kmhToMph(p.windSpeed&&p.windSpeed.value);
-  return {weather:nwsToWeather(p.textDescription, mph), airTemp:cToF(p.temperature.value),
+  const deg=p.windDirection&&p.windDirection.value; return {weather:nwsToWeather(p.textDescription, mph), airTemp:cToF(p.temperature.value), windMph:mph==null?'':mph, windDir:deg==null?'':['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][Math.round(deg/22.5)%16],
     wxSource:'NWS '+station+', '+new Date(p.timestamp).toLocaleString('en-US',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/New_York'})+': '+(p.textDescription||'—')+(mph!=null?', wind '+mph+' mph':'')}; }
 /* ---------- NOAA Tides & Currents (CO-OPS): nearest station's water temperature and tide at the dive time ---------- */
 const NOAA_APP = 'SFR_Dive_Team_App';
@@ -799,6 +799,10 @@ function noaaUrl(station, product, fromMs, toMs, extra){ return 'https://api.tid
 /* water temperature reading closest to the dive time (within 90 min) */
 function noaaWaterTemp(j, whenMs, st){ let best=null, bd=Infinity; ((j&&j.data)||[]).forEach(r=>{ const v=parseFloat(r.v), dd=Math.abs(noaaMs(r.t)-whenMs); if(isFinite(v) && dd<bd){ bd=dd; best={v, t:noaaMs(r.t)}; } });
   return best && bd<=90*60e3? {waterTemp:Math.round(best.v), wtSource:'NOAA '+st.name+' ('+st.mi+' mi), '+eastern(best.t,true)+': '+best.v.toFixed(1)+' °F'} : null; }
+/* nearest high and nearest low to the dive time (for the on-scene Dive Log's "Tide Times") */
+function noaaTideTimes(j, whenMs){ const ev=((j&&j.predictions)||[]).map(p=>({t:noaaMs(p.t), v:parseFloat(p.v), type:p.type})).filter(e=>isFinite(e.t)), out={};
+  ['H','L'].forEach(k=>{ let b=null; ev.filter(e=>e.type===k).forEach(e=>{ if(!b||Math.abs(e.t-whenMs)<Math.abs(b.t-whenMs)) b=e; }); if(b) out[k==='H'?'high':'low']=eastern(b.t)+' ('+(Math.round(b.v*10)/10).toFixed(1)+' ft)'; });
+  return out; }
 /* tide state at the dive time from the high/low predictions */
 function noaaTide(j, whenMs, st){ const ev=((j&&j.predictions)||[]).map(p=>({t:noaaMs(p.t), v:parseFloat(p.v), type:p.type})).filter(e=>isFinite(e.t)).sort((a,b)=>a.t-b.t);
   let prev=null, next=null; ev.forEach(e=>{ if(e.t<=whenMs) prev=e; else if(!next) next=e; }); if(!prev||!next) return null;

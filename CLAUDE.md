@@ -21,6 +21,8 @@ Gear app for the **Summerville Fire & Rescue Dive Team** (Special Operations). O
 | `src/app/patch_b64.txt`, `favicon_b64.txt`, `DiveTeamPatch.svg` | Dive Team patch artwork (SVG is the master; the frog is an embedded 1230×2724 PNG) |
 | `src/app/qrcode.js` | qrcode-generator 1.4.4 (MIT, Kazuhiko Arase) – QR labels and Share screen |
 | `src/app/tests/test_cyl.py` | Playwright phone-screen walk-through |
+| `src/app/tests/test_forms.py` | Playwright test of on-scene packets, dive board, PDF and SOG |
+| `src/app/sog.json` | SOG 300.17 Dive Operations text, by section |
 | `src/app/tests/gs/gs_mock.js` | Node stand-in for Google Sheets that exercises `Code.gs` |
 | `src/app/DEPLOY.md` | First-time Google setup for the Chief |
 
@@ -80,5 +82,17 @@ Claude cannot deploy Apps Script. After changing `Code.template.gs` or a SHARED 
 - Admin-only `deletePhoto` trashes both files (Drive keeps trash 30 days). A dive with photos can't be deleted until its photos are.
 - Practice copy: photos stay in memory only and are gone after a reload.
 
+## On-scene forms, dive board & SOG (added 12/6/2026)
+- Source: the department's **SOG 300.17 Dive Operations** (effective 08/27/2024) and its forms PDF: **Dive Log** (per diver per dive: pre-dive check list, vitals BP/P/R/BGL, water entry times, tender, safety diver, environmental conditions), **Witness Information**, **Victim(s) Information**. The SOG references a "scene survey form" that was not in the forms PDF (not built).
+- Route `forms` → **packets** (one per call: case #, date, location, GPS) → route `packet` with the **dive board** + witness and victim forms. Witness/victim forms add a "what the witness saw" / "last seen" field from SOG F.1–3.
+- **Packets never go to the Google Sheet.** They hold SSNs, DOBs, race, medical history, drug/alcohol use and divers' vitals, and the app has no real login. They live only in the phone's localStorage (`sfrdive_packets_v1`) and are deleted automatically `PKT_DAYS` (14) days after the last change, or by the user. Don't add server storage for them without proper authentication and the Chief's decision.
+- **Dive board** (Chief's request, modeled on the Georgia Smoke Diver check-off app): a card per diver per dive. **Time In is locked until all 12 pre-dive check items are ticked and PSI in is entered** (`diveState`: check → ready → in → out). Tap-to-stamp Time In / Time Out (HH:MM:SS), live in-water timer (1 s interval on `[data-since]`), PSI in/out, bottom time computed at Time Out, **Next dive** creates the diver's next Dive Log (SOG: each re-entry is a new dive) and the surface interval is computed at its Time In. The board lives on one phone only.
+- **PDF**: a small built-in PDF writer (`PdfPage`, `pdfBytes`: Helvetica/WinAnsi, lines, boxes, the patch as a JPEG) lays pages out like the paper forms (`divePage`, `infoPage`), one page per form, footer "Prepared by … Page x of y". Share via the Web Share API (Mail, Messages, Files, AirDrop, Print) when the phone supports file sharing; otherwise open/save + mailto.
+- "Save + start a team dive log entry" turns an on-scene Dive Log into a team dive-log draft (`diveFromForm`) – **vitals are not carried over**.
+- "Fill from weather & NOAA" uses `lookupConditions`, which now also returns `windMph`, `windDir` and `tideTimes` {high, low} (`noaaTideTimes`). Role list gained **Safety diver**.
+- Route `sog`: the SOG text (from `src/app/sog.json`, injected as `SOG`) with search + highlight, quick reference (Rescue vs Recovery, 3 techs + 1 support, 3000 psi, 9 of 12 training days) and the line-signal table (also shown in the Dive Log form). The repo is public, so the SOG text is publicly readable.
+- Time reports show **training days** per diver (days on a Training dive in any role) against the SOG's 9 of 12.
+- Tests: `tests/test_forms.py` (packet, gate, stamps, next dive, forms, PDF, SOG, delete).
+
 ## Roadmap (from the project brief)
-Next: storage spots, pre-dive and monthly checks, dive-computer file uploads. (Regulator / full-face mask / drysuit service dates are covered by gear service intervals.)
+Next: storage spots; weekly issued-equipment checks and quarterly inventory (SOG 300.17 Equipment A & F); scene survey form (when the department's form is provided); dive-computer file uploads. (Regulator / full-face mask / drysuit service dates are covered by gear service intervals.)
