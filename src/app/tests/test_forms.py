@@ -188,13 +188,14 @@ async def main():
         assert await pg.evaluate("diveFromForm(packets()[0], Object.assign(blankItem('dive'),{diver:'Kevin Pool'})).purpose") == 'Training'
         await pg.evaluate("(()=>{ const q=packets()[0]; q.items.push(Object.assign(blankItem('dive'),{diver:'Kevin Pool',tank:'80-2',checks:{}})); putPacket(q); })()")
         blob_n = await pg.evaluate("packetPdf(packets()[0]).then(b=>b.text()).then(t=>(t.match(/\\/Type \\/Page\\b/g)||[]).length)"); assert blob_n == 2, blob_n   # roster + 1 dive log
-        # DAN-roster style: add a group, tags in order, teams of two
+        # DAN-roster style: add a group, tags in order (no team letters)
         await pg.evaluate("render()"); await pg.wait_for_timeout(150)
         await pg.click('#pkAddDiver'); await pg.wait_for_timeout(200); await pg.click('#adGroup'); await pg.wait_for_timeout(200)
         for n in ('Chad Lobo', 'Ethan Woods', 'James Maloney'): await pg.check(f'[data-gd="{n}"]')
         await pg.fill('#gdOther', 'Lampkin'); await pg.click('#gdGo'); await pg.wait_for_timeout(300)
-        g = await pg.evaluate("packets()[0].items.filter(i=>i.kind==='dive').map(i=>[i.diver,i.tag,i.team])")
-        assert g[1:] == [['Chad Lobo','1','A'],['Ethan Woods','2','A'],['James Maloney','3','B'],['Lampkin','4','B']], g
+        g = await pg.evaluate("packets()[0].items.filter(i=>i.kind==='dive').map(i=>[i.diver,i.tag,i.team||''])")
+        assert g[1:] == [['Chad Lobo','1',''],['Ethan Woods','2',''],['James Maloney','3',''],['Lampkin','4','']], g
+        assert await pg.locator('[data-bf="team"]').count() == 0
         # weight on a card applies to that diver
         await pg.locator('.bcard').nth(1).locator('[data-bf="weightLbs"]').fill('14'); await pg.locator('.bcard').nth(1).locator('[data-bf="weightLbs"]').dispatch_event('change'); await pg.wait_for_timeout(200)
         assert await pg.evaluate("packets()[0].items[1].weightLbs") == '14'
@@ -213,7 +214,7 @@ async def main():
         await pg.click('#pkRoster'); await pg.wait_for_timeout(200); r = await pg.inner_text('#sheet')
         assert 'Lampkin' in r and 'Chad Lobo' in r and '3000' in r and 'Vis 5 ft' in r, r
         await pg.screenshot(path=SHOTS + '/41_roster.png'); await pg.evaluate("closeSheet()")
-        dr = await pg.evaluate("diveFromForm(packets()[0], packets()[0].items[1])"); assert 'Air checks: ' in dr['notes'] and 'Weight: 14 lbs' in dr['notes'] and 'Team A' in dr['notes'], dr['notes']
+        dr = await pg.evaluate("diveFromForm(packets()[0], packets()[0].items[1])"); assert 'Air checks: ' in dr['notes'] and 'Weight: 14 lbs' in dr['notes'] and 'Tag #1' in dr['notes'] and 'Team' not in dr['notes'], dr['notes']
         await pg.evaluate("packetPdf(packets()[0]).then(b=>b.arrayBuffer()).then(a=>{ window.PDFB=btoa(String.fromCharCode(...new Uint8Array(a))); })"); await pg.wait_for_timeout(500)
         open('/tmp/sfrdive_shots/roster.pdf','wb').write(base64.b64decode(await pg.evaluate("PDFB")))
         await pg.evaluate("(()=>{ const q=packets()[0]; q.items[1].timeOut=nowHms(); putPacket(q); render(); })()")
