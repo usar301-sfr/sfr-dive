@@ -125,6 +125,31 @@ async def main():
         # delete packet
         await pg.evaluate("go('packet', packets()[0].id)"); await pg.wait_for_timeout(150); await pg.click('#pkDel'); await pg.click('#pkDel'); await pg.wait_for_timeout(200)
         assert await pg.evaluate("packets().length") == 0
+        # training packet: dive board + dive logs only, no witness/victim, Training purpose
+        await pg.evaluate("go('forms')"); await pg.wait_for_timeout(150); await pg.click('#pkNewT'); await pg.wait_for_timeout(200)
+        await pg.fill('#pkTitle', 'Search patterns'); await pg.dispatch_event('#pkTitle', 'change')
+        v = await pg.inner_text('#view'); assert 'Training' in v and 'Witnesses' not in v and 'Victims' not in v, v[:400]
+        assert await pg.locator('[data-add="witness"]').count() == 0
+        pk = await pg.evaluate("packets()[0]"); assert pk['mode'] == 'training' and pk['title'] == 'Search patterns'
+        assert (await pg.evaluate("pdfName(packets()[0])")).startswith('SFR Dive Training Search-patterns')
+        assert await pg.evaluate("diveFromForm(packets()[0], Object.assign(blankItem('dive'),{diver:'Kevin Pool'})).purpose") == 'Training'
+        await pg.evaluate("(()=>{ const q=packets()[0]; q.items.push(Object.assign(blankItem('dive'),{diver:'Kevin Pool',tank:'80-2',checks:{}})); putPacket(q); })()")
+        blob_n = await pg.evaluate("packetPdf(packets()[0]).then(b=>b.text()).then(t=>(t.match(/\\/Type \\/Page\\b/g)||[]).length)"); assert blob_n == 1, blob_n
+        await pg.click('#pkMode'); await pg.wait_for_timeout(200)
+        assert await pg.locator('[data-add="witness"]').count() == 1 and await pg.evaluate("packets()[0].mode") == 'incident'
+        await pg.evaluate("go('forms')"); await pg.wait_for_timeout(150); assert 'Incident' in await pg.inner_text('#view')
+        # dark mode: menu switch, saved, readable cards
+        await pg.click('#menuBtn'); await pg.wait_for_timeout(250); await pg.click('[data-theme-set="dark"]'); await pg.wait_for_timeout(150)
+        assert await pg.evaluate("document.documentElement.dataset.theme") == 'dark' and await pg.evaluate("localStorage.getItem('sfrdive_theme')") == 'dark'
+        await pg.evaluate("closeDrawer()"); await pg.evaluate("go('packet', packets()[0].id)"); await pg.wait_for_timeout(300)
+        bg = await pg.evaluate("getComputedStyle(document.querySelector('.bcard')).backgroundColor"); assert bg == 'rgb(24, 32, 42)', bg
+        await pg.screenshot(path=SHOTS + '/37_dark_board.png')
+        await pg.evaluate("go('home')"); await pg.wait_for_timeout(300); await pg.screenshot(path=SHOTS + '/38_dark_home.png')
+        await pg.evaluate("go('cyls')"); await pg.wait_for_timeout(300); await pg.screenshot(path=SHOTS + '/39_dark_cyls.png')
+        await pg.emulate_media(media='print'); bgp = await pg.evaluate("getComputedStyle(document.body).backgroundColor"); await pg.emulate_media(media='screen')
+        assert bgp != 'rgb(14, 19, 25)', bgp   # printouts stay light
+        await pg.evaluate("localStorage.setItem('sfrdive_theme','auto'); applyTheme()")
+        await pg.evaluate("savePackets(packets().filter(x=>x.mode!=='training' && x.title!=='Search patterns'))")
         # time report shows training days
         await pg.evaluate("go('divestats')"); await pg.wait_for_timeout(200); assert 'training days' in (await pg.inner_text('#view')).lower()
         await b.close(); print("errors:", errs); sys.exit(1 if errs else 0)
