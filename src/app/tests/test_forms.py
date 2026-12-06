@@ -27,7 +27,7 @@ async def main():
         await pg.click('#pkGps'); await pg.wait_for_timeout(1500)
         assert 'Brittlebank Park' in await pg.input_value('#pkLoc')
         # board: add diver, Time In locked until check + PSI
-        await pg.click('#pkAddDiver'); await pg.select_option('#sheet [data-f="diver"]', 'Kevin Pool'); await pg.select_option('#adTank', '80-2')
+        await pg.click('#pkAddDiver'); await pg.select_option('#sheet [data-f="diver"]', 'Kevin Pool'); assert await pg.locator('#adTank').count() == 0
         await pg.select_option('#sheet [data-f="tender"]', 'Ryan Howlett'); await pg.select_option('#sheet [data-f="safety"]', 'Chad Lobo'); await pg.click('#adGo'); await pg.wait_for_timeout(300)
         # GPS on the packet filled weather / NOAA into the new diver's Dive Log, and they carry to the team log draft
         k = await pg.evaluate("packets()[0].items[0]"); assert k['airTemp'] == 57 and k['waterTemp'] not in ('', None) and 'Cloudy' in k['weather'] and k['tide'] and k['highTide'], k
@@ -97,33 +97,34 @@ async def main():
         await pg.evaluate("closeSheet()"); await pg.wait_for_timeout(250)
         # next dive: new check needed, SI from previous time out
         await pg.click('.bcard [data-next]'); await pg.wait_for_timeout(300)
-        assert '1400 psi' in await pg.inner_text('#sheet')   # same-tank option shows what's left
-        # decision tree path 1: same tank + quick check → everything carries over, PSI = what's left, ready for Time In
-        assert await pg.input_value('#ndPsi') == '1400' and await pg.is_checked('input[name="ndC"][value="quick"]')
+        assert '1400 psi' in await pg.inner_text('#sheet') and await pg.locator('#ndTank').count() == 0   # no tank picking; last dive's ending psi shown
+        # path 1: quick check → everything carries over; "Same tank" fills what was left; ready for Time In
+        assert await pg.input_value('#ndPsi') == '' and await pg.is_checked('input[name="ndC"][value="quick"]')
+        await pg.click('#ndGo'); await pg.wait_for_timeout(200); assert await pg.locator('.bcard').count() == 1   # needs the tank pressure
+        await pg.click('#ndSame'); assert await pg.input_value('#ndPsi') == '1400'
         await pg.click('#ndGo'); await pg.wait_for_timeout(400)
         q1 = await pg.evaluate("packets()[0].items[1]"); assert q1['supervisor'] == 'David Hanley', q1
-        assert q1['checkMode'] == 'quick' and q1['psiIn'] == '1400' and all(q1['checks'].values()) and q1['tank'] == '80-2', q1
+        assert q1['checkMode'] == 'quick' and q1['psiIn'] == '1400' and all(q1['checks'].values()), q1
         assert not await pg.locator('.bcard').nth(1).locator('[data-stamp="timeIn"]').is_disabled() and 'quick' in await pg.inner_text('.bcard >> nth=1')
         await pg.evaluate("(()=>{ const q=packets()[0]; q.items.splice(1,1); putPacket(q); render(); })()")
-        # path 2: fresh tank + something changed (weights, mask) → only those unchecked, check sheet opens on them
+        # path 2: different tank + something changed (weights, mask) → only those unchecked, check sheet opens on them
         await pg.click('.bcard [data-next]'); await pg.wait_for_timeout(300)
-        await pg.select_option('#ndTank', '80-3'); assert await pg.input_value('#ndPsi') == ''
-        await pg.click('#ndGo'); await pg.wait_for_timeout(200); assert await pg.locator('.bcard').count() == 1   # needs the new tank's PSI
         await pg.check('input[name="ndC"][value="changed"]'); await pg.click('[data-chg="weights"]'); await pg.click('[data-chg="mask"]')
         await pg.fill('#ndLbs', '16'); await pg.fill('#ndPsi', '3100'); await pg.click('#ndGo'); await pg.wait_for_timeout(600)
         it2 = await pg.evaluate("packets()[0].items[1]")
-        assert it2['tank'] == '80-3' and it2['psiIn'] == '3100' and it2['numDives'] == '2' and it2['weightLbs'] == '16' and it2['checkMode'] == 'changed', it2
+        assert it2['psiIn'] == '3100' and it2['numDives'] == '2' and it2['weightLbs'] == '16' and it2['checkMode'] == 'changed', it2
         assert not it2['checks']['weights'] and not it2['checks']['mask'] and it2['checks']['airOn'] and it2['checks']['fins'], it2['checks']
         assert 'Changed since dive 1: Weights, Mask' in await pg.inner_text('#sheet')
         await pg.evaluate("closeSheet()"); await pg.wait_for_timeout(250)
         assert await pg.locator('.bcard').count() == 2 and await pg.locator('.bcard').nth(1).locator('[data-stamp="timeIn"]').is_disabled()
-        # tank swap before Time In clears the Air On check and PSI in
-        await pg.evaluate("(()=>{ const q=packets()[0]; const it=q.items[1]; CHECKS.forEach(([k])=>{ it.checks[k]=true; }); it.psiIn='3100'; putPacket(q); render(); })()")
-        assert not await pg.locator('.bcard').nth(1).locator('[data-stamp="timeIn"]').is_disabled()
-        await pg.locator('.bcard').nth(1).locator('[data-tank]').select_option('80-4'); await pg.wait_for_timeout(200)
-        it2 = await pg.evaluate("packets()[0].items[1]"); assert it2['tank'] == '80-4' and it2['psiIn'] == '' and not it2['checks']['airOn'], it2
+        assert await pg.locator('.bcard [data-tank]').count() == 0   # no tank picker on the cards
+        # surface-supplied air is picked under Gas: no PSI needed for Time In
+        await pg.evaluate("(()=>{ const q=packets()[0]; const it=q.items[1]; CHECKS.forEach(([k])=>{ it.checks[k]=true; }); it.psiIn=''; putPacket(q); render(); })()")
         assert await pg.locator('.bcard').nth(1).locator('[data-stamp="timeIn"]').is_disabled()
-        assert await pg.locator('.bcard').nth(0).locator('[data-tank]').is_disabled()   # tank locked once the dive started
+        await pg.locator('.bcard').nth(1).locator('[data-gas]').select_option('SSA'); await pg.wait_for_timeout(200)
+        assert await pg.evaluate("packets()[0].items[1].tank") == 'SSA' and not await pg.locator('.bcard').nth(1).locator('[data-stamp="timeIn"]').is_disabled()
+        await pg.locator('.bcard').nth(1).locator('[data-gas]').select_option('21'); await pg.wait_for_timeout(200)
+        assert await pg.evaluate("packets()[0].items[1].tank") == ''
         # planned dive time: two divers in at once, warning + alarm, status bar, silence, +5
         await pg.evaluate("""(()=>{ window.VIB=[]; navigator.vibrate=x=>{ VIB.push(x); return true; };
           const ago=m=>{ const d=new Date(Date.now()-m*60000); return [d.getHours(),d.getMinutes(),d.getSeconds()].map(n=>String(n).padStart(2,'0')).join(':'); };

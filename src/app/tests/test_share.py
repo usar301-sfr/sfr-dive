@@ -29,10 +29,10 @@ async def main():
             # phone A starts a training board and adds Kevin on surface-supplied air
             await A.evaluate("go('forms')"); await A.wait_for_timeout(200); await A.click('#pkNewT'); await A.wait_for_timeout(300)
             await A.fill('#pkTitle', 'Shared test'); await A.dispatch_event('#pkTitle', 'change')
-            await A.click('#pkAddDiver'); await A.select_option('#sheet [data-f="diver"]', 'Kevin Pool'); await A.select_option('#adTank', 'SSA'); await A.click('#adGo'); await A.wait_for_timeout(300)
+            await A.click('#pkAddDiver'); await A.select_option('#sheet [data-f="diver"]', 'Kevin Pool'); await A.click('#adGo'); await A.wait_for_timeout(300)
             for i in range(12): await A.locator('#sheet [data-ck]').nth(i).check()
             await A.fill('#sheet [data-f="bpSys"]', '128'); await A.fill('#sheet [data-f="pulse"]', '72')   # vitals – must stay on phone A
-            await A.select_option('#sheet [data-f="supervisor"]', 'David Hanley'); await A.click('#ckSave'); await A.wait_for_timeout(1500)
+            await A.fill('#sheet [data-f="airPsi"]', '3000'); await A.select_option('#sheet [data-f="supervisor"]', 'David Hanley'); await A.click('#ckSave'); await A.wait_for_timeout(1500)
             assert 'Shared live with the team' in await A.inner_text('#pkSync'), await A.inner_text('#pkSync')
             # phone B finds it under Team dive boards and joins
             await B.evaluate("go('forms')"); await B.wait_for_timeout(1500)
@@ -52,7 +52,7 @@ async def main():
             await asyncio.gather(A.click('.bcard [data-stamp="timeOut"]'), B.click('.bcard [data-stamp="timeOut"]')); await A.wait_for_timeout(6000)
             ta = await A.evaluate("pktById(S.sel).items[0].timeOut"); tb = await B.evaluate("pktById(S.sel).items[0].timeOut"); assert ta and ta == tb, (ta, tb)
             # B adds a diver from its phone → A gets the new card
-            await B.click('#pkAddDiver'); await B.select_option('#sheet [data-f="diver"]', 'Chad Lobo'); await B.select_option('#adTank', 'SSA'); await B.click('#adGo'); await B.wait_for_timeout(300)
+            await B.click('#pkAddDiver'); await B.select_option('#sheet [data-f="diver"]', 'Chad Lobo'); await B.click('#adGo'); await B.wait_for_timeout(300)
             await B.evaluate("closeSheet()"); await B.wait_for_timeout(5500)
             assert await A.locator('.bcard').count() == 2 and 'Chad Lobo' in await A.inner_text('#view')
             assert await A.evaluate("pktById(S.sel).items.find(i=>i.diver==='Chad Lobo').tag") == '2'
@@ -63,7 +63,7 @@ async def main():
             await A.evaluate("go('forms')"); await A.wait_for_timeout(200); await A.click('#pkNew'); await A.wait_for_timeout(300)
             await A.fill('#pkCase', '26-0099'); await A.dispatch_event('#pkCase', 'change')
             await A.evaluate("(()=>{ const q=pktById(S.sel); q.items.push(Object.assign(blankItem('witness'),{name:'Jane Witness', ssn:'123-45-6789'})); putPacket(q); render(); })()")
-            await A.click('#pkAddDiver'); await A.select_option('#sheet [data-f="diver"]', 'Ethen Woods'); await A.select_option('#adTank', 'SSA'); await A.click('#adGo'); await A.wait_for_timeout(300)
+            await A.click('#pkAddDiver'); await A.select_option('#sheet [data-f="diver"]', 'Ethen Woods'); await A.click('#adGo'); await A.wait_for_timeout(300)
             await A.evaluate("closeSheet()"); await A.wait_for_timeout(1500)
             iid = await A.evaluate("S.sel")
             await A.click('[data-invite]'); await A.wait_for_timeout(250)
@@ -81,7 +81,7 @@ async def main():
             # C runs Ethen's check and stamps him in → A and B both see it
             await C.click('.bcard [data-chk]'); await C.wait_for_timeout(250)
             for i in range(12): await C.locator('#sheet [data-ck]').nth(i).check()
-            await C.select_option('#sheet [data-f="supervisor"]', 'Chris Savage'); await C.click('#ckSave'); await C.wait_for_timeout(300); await C.click('.bcard [data-stamp="timeIn"]'); await C.wait_for_timeout(5500)
+            await C.fill('#sheet [data-f="airPsi"]', '2800'); await C.select_option('#sheet [data-f="supervisor"]', 'Chris Savage'); await C.click('#ckSave'); await C.wait_for_timeout(300); await C.click('.bcard [data-stamp="timeIn"]'); await C.wait_for_timeout(5500)
             assert (await A.evaluate("pktById(S.sel).items.find(i=>i.diver==='Ethen Woods').timeInBy")) == 'David Hanley'
             assert '1 in the water' in (await B.inner_text('#diveBar')).lower()
             await C.screenshot(path='/tmp/sfrdive_shots/47_join_link.png')
@@ -105,7 +105,7 @@ async def main():
             await A.click('#pkAddDiver'); await A.select_option('#sheet [data-f="diver"]', '__other')
             await A.fill('#sheet [data-o="diver"]', 'Sam Diver'); await A.click('#adGo'); await A.wait_for_timeout(200)
             assert await A.locator('#sheet.open').count() == 1   # agency required for an outside diver
-            await A.select_option('#sheet [data-oa="diver"]', 'SCDNR'); await A.select_option('#adTank', 'SSA'); await A.click('#adGo'); await A.wait_for_timeout(300)
+            await A.select_option('#sheet [data-oa="diver"]', 'SCDNR'); await A.click('#adGo'); await A.wait_for_timeout(300)
             await A.evaluate("closeSheet()"); await A.wait_for_timeout(4500)
             st = await A.inner_text('#pkSync'); assert 'No signal' in st and 'will send when the signal is back' in st, st
             assert 'Sam Diver (SCDNR)' in await A.inner_text('#view')

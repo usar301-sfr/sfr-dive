@@ -1421,11 +1421,10 @@ function boardCard(it, p){ const st=diveState(it), n=checksDone(it), dur=it.time
   const stamp=(k,label,enabled,why)=>it[k]? `<div class="stamp done"><small>${label}</small><b>${esc(it[k])}</b></div>` : `<button class="stamp" data-stamp="${k}" ${enabled?'':'disabled'}><small>${label}</small><b>${enabled?'Tap to stamp':esc(why)}</b></button>`;
   return `<div class="bcard ${st}${t&&t.lvl===2?' over':t&&t.lvl===1?' warn':''}${t&&t.acked?' acked':''}" data-bc="${esc(it.id)}"><div class="row" style="justify-content:space-between;align-items:flex-start">
      <div style="flex:1;min-width:0"><div class="nm" style="font-size:20px">${esc(it.diver||'Diver ?')}</div><div class="meta">Dive ${esc(it.numDives||1)}${it.si?' · SI '+esc(it.si)+' min':''}${it.supervisor?' · Supervisor: '+esc(it.supervisor):''}</div>
-      <select class="in" data-tank="1" style="margin-top:6px;padding:7px 10px;font-weight:700;width:auto;max-width:100%" ${st==='in'||st==='out'?'disabled':''}><option value="">Tank…</option>${tankOptions(p,it)}</select>
-      <div class="row" style="gap:6px;margin-top:6px;font-size:12.5px;font-weight:700;flex-wrap:wrap"><span>Tag #</span><input class="in" data-bf="tag" inputmode="numeric" value="${esc(it.tag||'')}" style="width:58px;padding:6px 8px">
+            <div class="row" style="gap:6px;margin-top:6px;font-size:12.5px;font-weight:700;flex-wrap:wrap"><span>Tag #</span><input class="in" data-bf="tag" inputmode="numeric" value="${esc(it.tag||'')}" style="width:58px;padding:6px 8px">
        <span>Lbs</span><input class="in" data-bf="weightLbs" inputmode="numeric" value="${esc(it.weightLbs||'')}" style="width:58px;padding:6px 8px"></div>
-      <div class="row" style="gap:6px;margin-top:6px;font-size:12.5px;font-weight:700;flex-wrap:wrap"><span>Gas</span><select class="in" data-gas="1" style="width:auto;padding:6px 8px" ${st==='in'||st==='out'?'disabled':''}>${[['21','Air'],['32','EAN32'],['36','EAN36']].map(([v,l])=>`<option value="${v}" ${String(o2Of(it))===v?'selected':''}>${l}</option>`).join('')}<option value="x" ${[21,32,36].includes(o2Of(it))?'':'selected'}>Nitrox – other %</option></select>
-       ${[21,32,36].includes(o2Of(it))?'':`<input class="in" data-o2="1" inputmode="numeric" value="${esc(o2Of(it))}" style="width:58px;padding:6px 8px" ${st==='in'||st==='out'?'disabled':''}><span>% O2</span>`}
+      <div class="row" style="gap:6px;margin-top:6px;font-size:12.5px;font-weight:700;flex-wrap:wrap"><span>Gas</span><select class="in" data-gas="1" style="width:auto;padding:6px 8px" ${st==='in'||st==='out'?'disabled':''}>${[['21','Air (scuba)'],['32','EAN32'],['36','EAN36']].map(([v,l])=>`<option value="${v}" ${!isSSA(it)&&String(o2Of(it))===v?'selected':''}>${l}</option>`).join('')}<option value="x" ${!isSSA(it)&&![21,32,36].includes(o2Of(it))?'selected':''}>Nitrox – other %</option><option value="SSA" ${isSSA(it)?'selected':''}>Surface-supplied air</option></select>
+       ${isSSA(it)||[21,32,36].includes(o2Of(it))?'':`<input class="in" data-o2="1" inputmode="numeric" value="${esc(o2Of(it))}" style="width:58px;padding:6px 8px" ${st==='in'||st==='out'?'disabled':''}><span>% O2</span>`}
        ${o2Of(it)>21?`<span class="muted" style="font-weight:600">MOD ${modFt(o2Of(it)/100,PO2_WORK)} ft (1.4) · ${modFt(o2Of(it)/100,PO2_MAX)} ft (1.6)${Number(it.maxDepth)>0?' · EAD '+eadFt(o2Of(it)/100,Number(it.maxDepth))+' ft':''}</span>`:''}</div></div>
      <span class="badge ${st==='in'?'b-over':st==='out'?'b-ok':st==='ready'?'b-pend':'b-soon'}">${st==='in'?'In the water':st==='out'?'Out':st==='ready'?'Ready':'Equipment check'}</span></div>
     <div class="bgrid"><button class="stamp ${checkedOK(it)?'done':''}" data-chk="1"><small>Pre-dive check</small><b>${n}/${CHECKS.length}${checkedOK(it)?' ✓':''}${it.checkMode==='quick'?' <span style="font-size:12px;font-family:var(--body)">quick</span>':it.checkMode==='changed'?' <span style="font-size:12px;font-family:var(--body)">changes</span>':''}</b></button>
@@ -1499,16 +1498,15 @@ BIND.packet = () => { const p=pktById(S.sel); if(!p) return;
     const upd=fn=>{ const q=pktById(p.id), it=q.items.find(i=>i.id===id); fn(it, q); putPacket(q); render(); };
     card.querySelector('[data-chk]').onclick=()=>checkSheet(p, item());
     card.querySelector('[data-det]').onclick=()=>formSheet(p, JSON.parse(JSON.stringify(item())), false);
-    card.querySelector('[data-tank]').onchange=e=>{ const v=e.target.value, busy=e.target.selectedOptions[0]&&/in use/.test(e.target.selectedOptions[0].textContent);
-      upd(it=>{ if(it.tank!==v){ it.tank=v; it.psiIn=''; it.airPsi=''; if(it.checks) it.checks.airOn=false; } });
-      toast(busy? 'Heads up – that tank is on another diver’s card' : 'Tank changed – check its pressure (Air On) and enter PSI in'); };
     card.querySelector('[data-plan]').onchange=e=>{ const v=e.target.value; upd((it,q)=>{ it.planMin=v; it.ackPlan=''; if(v) q.planMin=v; }); toast(v? 'Planned dive time '+v+' min' : 'No planned time – no alarm'); };
     const ex=card.querySelector('[data-ext]'); ex&&(ex.onclick=()=>upd(it=>{ const t=diveTimes(it,p); it.planMin=String(Math.max(t.plan, Math.ceil(t.el/60))+5); toast(it.diver+' – planned time now '+it.planMin+' min'); }));
     const ak=card.querySelector('[data-ack]'); ak&&(ak.onclick=()=>ackDive(p.id, id));
     const ac=card.querySelector('[data-air]'); ac&&(ac.onclick=()=>airSheet(p.id, id));
     card.querySelectorAll('[data-bf]').forEach(i=>i.onchange=()=>{ const k=i.dataset.bf, v=k==='team'? i.value : i.value.replace(/\D/g,'');
       upd((it,q)=>{ q.items.forEach(x=>{ if(x===it || (x.kind==='dive' && it.diver && x.diver===it.diver)) x[k]=v; }); }); });
-    card.querySelector('[data-gas]').onchange=e=>{ const v=e.target.value; upd(it=>{ it.o2= v==='x'? (o2Of(it)>21&&![32,36].includes(o2Of(it))? String(o2Of(it)) : '30') : v; }); if(v!=='21') toast('Nitrox – analyze the tank and check the MOD'); };
+    card.querySelector('[data-gas]').onchange=e=>{ const v=e.target.value;
+      if(v==='SSA'){ upd(it=>{ it.tank='SSA'; it.o2=''; }); toast('Surface-supplied air – PSI in not needed'); return; }
+      upd(it=>{ if(it.tank==='SSA') it.tank=''; it.o2= v==='x'? (o2Of(it)>21&&![32,36].includes(o2Of(it))? String(o2Of(it)) : '30') : v; }); if(v!=='21') toast('Nitrox – analyze the tank and check the MOD'); };
     const o2i=card.querySelector('[data-o2]'); o2i&&(o2i.onchange=()=>{ const v=Number(o2i.value.replace(/\D/g,'')); if(!(v>=22&&v<=40)){ toast('Nitrox for scuba is 22–40% O2'); render(); return; } upd(it=>{ it.o2=String(v); }); });
     card.querySelectorAll('[data-bpsi]').forEach(i=>i.onchange=()=>{ const v=i.dataset.bpsi==='maxDepth'? i.value.replace(/[^\d.]/g,'') : i.value.replace(/\D/g,''); upd(it=>{ it[i.dataset.bpsi]=v; }); if(i.dataset.bpsi==='maxDepth') raiseAlerts(pktById(p.id), item()); });
     card.querySelectorAll('[data-stamp]').forEach(b=>b.onclick=()=>upd(it=>{ const k=b.dataset.stamp; it[k]=nowHms();
@@ -1552,45 +1550,41 @@ function personSelect(k, label, v){ const gl=guestList(), known=!v||S.divers.inc
 /* next dive – a short decision tree:
    1) same tank (what's left carries over) or a fresh one
    2) pre-dive check: quick (nothing changed – confirm air on + PSI, the rest carries over) · something changed (only those items) · full list */
-function nextDiveSheet(p, it){ const tk=cylById(it.tank), left=String(it.psiOut||'').trim(), num=(Number(it.numDives)||1)+1, prevOK=checkedOK(it);
+function nextDiveSheet(p, it){ const left=String(it.psiOut||'').trim(), num=(Number(it.numDives)||1)+1, prevOK=checkedOK(it), ssa=isSSA(it);
   const step=(n,t)=>`<div class="row" style="gap:8px;margin:16px 0 6px"><span class="badge b-pend" style="font-size:13px">${n}</span><b style="font-size:15px">${t}</b></div>`;
   const opt=(name,val,on,html,dis)=>`<label class="card row" style="gap:10px;cursor:pointer;padding:12px;margin:6px 0;flex-wrap:wrap;${dis?'opacity:.5':''}"><input type="radio" name="${name}" value="${val}" ${on?'checked':''} ${dis?'disabled':''} style="width:22px;height:22px;flex:none">${html}</label>`;
-  openSheet(`<h3>Dive ${num} – ${esc(it.diver)}</h3><p class="sub">Last dive: ${esc(tk?tk.label:'no tank')}${left?' · '+esc(left)+' psi left':''}. Each re-entry is a new dive (SOG 300.17).</p>
-    ${step(1,'Tank')}
-    ${opt('ndT','same',!!it.tank,`<span><b>Same tank</b> – ${esc(tk?tk.label:'—')}${left?` <span class="muted">(${esc(left)} psi)</span>`:''}</span>`,!it.tank)}
-    ${opt('ndT','swap',!it.tank,`<b>Fresh tank</b><select class="in" id="ndTank" style="flex:1 1 100%;margin-top:6px"><option value="">Pick a tank…</option>${tankOptions(p, {id:'__new', tank:''})}</select>`)}
-    ${step(2,'Pre-dive check')}
+  openSheet(`<h3>Dive ${num} – ${esc(it.diver)}</h3><p class="sub">${ssa?'Surface-supplied air':esc(gasName(it))}${left&&!ssa?' · dive '+(num-1)+' ended at '+esc(left)+' psi':''}. Each re-entry is a new dive (SOG 300.17).</p>
+    ${step(1,'Pre-dive check')}
     <div class="row" style="gap:8px;font-size:13.5px;font-weight:700"><span>Dive supervisor</span><select class="in" id="ndSup" style="flex:1">${supOptions(supDefault(p,it))}</select></div>
-    ${opt('ndC','quick',prevOK,`<span style="flex:1"><b>✅ Quick check – nothing changed</b><br><span class="muted" style="font-size:12.5px">Same gear as dive ${num-1}. Confirm air on and tank pressure; the other ${CHECKS.length-1} checks carry over.</span></span>`,!prevOK)}
+    ${opt('ndC','quick',prevOK,`<span style="flex:1"><b>✅ Quick check – nothing changed</b><br><span class="muted" style="font-size:12.5px">Same gear as dive ${num-1}. Confirm air on${ssa?'':' and tank pressure'}; the other ${CHECKS.length-1} checks carry over.</span></span>`,!prevOK)}
     ${opt('ndC','changed',false,`<span style="flex:1"><b>✏️ Something changed</b><br><span class="muted" style="font-size:12.5px">Pick what – only those get checked again.</span></span>
       <div id="ndWhat" class="chipset" style="flex:1 1 100%;margin-top:8px;display:none">${CHECKS.filter(([k])=>k!=='airOn').map(([k,l])=>`<button type="button" class="chip" data-chg="${k}">${esc(l.replace(' Test','').replace(' Properly',''))}</button>`).join('')}</div>
       <div id="ndW" class="row" style="flex:1 1 100%;margin-top:8px;display:none;font-size:13.5px;font-weight:700"><span>New weight</span><input class="in" id="ndLbs" inputmode="numeric" value="${esc(it.weightLbs||'')}" style="width:80px;padding:7px"><span>lbs</span></div>`,!prevOK)}
     ${opt('ndC','full',!prevOK,`<span style="flex:1"><b>🔁 Full check list</b><br><span class="muted" style="font-size:12.5px">All ${CHECKS.length} items again.</span></span>`)}
     ${prevOK?'':`<p class="muted" style="font-size:12.5px">Dive ${num-1}'s check wasn't complete, so this dive needs the full list.</p>`}
-    <div id="ndAir">${step(3,'Air on – tank pressure')}<div class="row"><input class="in" id="ndPsi" inputmode="numeric" placeholder="PSI" value="${it.tank?esc(left):''}" style="font-size:22px!important;font-weight:800;font-family:ui-monospace,Menlo,monospace;flex:1"><span class="muted" style="font-size:13px">Read the gauge with the air on</span></div></div>
+    ${ssa?'':`<div id="ndAir">${step(2,'Air on – tank pressure')}<div class="row"><input class="in" id="ndPsi" inputmode="numeric" placeholder="PSI" style="font-size:22px!important;font-weight:800;font-family:ui-monospace,Menlo,monospace;flex:1"><span class="muted" style="font-size:13px">Read the gauge with the air on</span></div>
+      ${left?`<button type="button" class="btn" id="ndSame" style="margin-top:6px;padding:8px 12px">Same tank – ${esc(left)} psi</button>`:''}</div>`}
     <div style="height:12px"></div><button class="btn primary block" id="ndGo" style="padding:14px">Start dive ${num}</button>`, ()=>{
     const val=n=>($(`input[name="${n}"]:checked`)||{}).value, chg=new Set();
-    const sync=()=>{ const t=val('ndT'), c=val('ndC'); $('#ndWhat').style.display=c==='changed'?'flex':'none'; $('#ndW').style.display=c==='changed'&&chg.has('weights')?'flex':'none'; $('#ndAir').style.display=c==='full'?'none':'block';
-      if(t==='swap' && $('#ndPsi').value===left) $('#ndPsi').value=''; if(t==='same' && !$('#ndPsi').value) $('#ndPsi').value=left;
+    const sync=()=>{ const c=val('ndC'); $('#ndWhat').style.display=c==='changed'?'flex':'none'; $('#ndW').style.display=c==='changed'&&chg.has('weights')?'flex':'none'; if($('#ndAir')) $('#ndAir').style.display=c==='full'?'none':'block';
       $('#ndGo').textContent= c==='full'? 'Start dive '+num+' – open the check list' : c==='changed'&&chg.size? 'Start dive '+num+' – check '+chg.size+' item'+(chg.size>1?'s':'') : 'Start dive '+num; };
     $$('#sheet input[type="radio"]').forEach(x=>x.onchange=sync);
-    $('#ndTank').onchange=()=>{ $('input[name="ndT"][value="swap"]').checked=true; sync(); };
+    $('#ndSame')&&($('#ndSame').onclick=()=>{ $('#ndPsi').value=left; });
     $$('[data-chg]').forEach(b=>b.onclick=()=>{ const k=b.dataset.chg; chg.has(k)? chg.delete(k) : chg.add(k); b.classList.toggle('on', chg.has(k)); sync(); });
     sync();
-    $('#ndGo').onclick=()=>{ const same=val('ndT')==='same', tank=same? it.tank : $('#ndTank').value, mode=val('ndC'), psi=$('#ndPsi').value.replace(/\D/g,'');
-      if(!tank){ toast('Pick the fresh tank'); return; }
-      if(mode!=='full' && !psi && tank!=='SSA'){ toast('Enter the tank pressure (air on)'); return; }
+    $('#ndGo').onclick=()=>{ const mode=val('ndC'), psi=ssa? '' : $('#ndPsi').value.replace(/\D/g,'');
+      if(mode!=='full' && !psi && !ssa){ toast('Enter the tank pressure (air on)'); return; }
       const sup=$('#ndSup').value; if(!sup){ toast('Pick the dive supervisor'); return; }
       if(mode==='changed' && !chg.size){ toast('Pick what changed – or choose Quick check'); return; }
       const q=pktById(p.id), checks={};
       if(mode!=='full'){ CHECKS.forEach(([k])=>{ checks[k]= k==='airOn'? true : !chg.has(k) && !!(it.checks||{})[k]; }); }
-      const n=Object.assign(blankItem('dive'), {diver:it.diver, tank, tender:it.tender, safety:it.safety, numDives:String(num), checks, planMin:it.planMin||q.planMin||'', tag:it.tag||'', o2: same? (it.o2||'') : '',
+      const n=Object.assign(blankItem('dive'), {diver:it.diver, tank: ssa? 'SSA' : '', tender:it.tender, safety:it.safety, numDives:String(num), checks, planMin:it.planMin||q.planMin||'', tag:it.tag||'', o2: it.o2||'',
         weightLbs: mode==='changed'&&chg.has('weights')? $('#ndLbs').value.replace(/\D/g,'') : it.weightLbs||'', altPsi: mode==='full'? '' : it.altPsi||'',
-        airPsi: mode==='full'? (same? left : '') : psi, psiIn: mode==='full'? (same? left : '') : psi,
+        airPsi: psi, psiIn: psi,
         checkMode: mode, changed:[...chg], supervisor: (q.lastSup=sup), checkBy: S.me? S.me.name : '', checkAt: nowHms(),
         airTemp:it.airTemp, waterTemp:it.waterTemp, windSpeed:it.windSpeed, windDir:it.windDir, highTide:it.highTide, lowTide:it.lowTide, bottomType:it.bottomType, vis:it.vis, waterKind:it.waterKind, contaminant:it.contaminant, wxNote:it.wxNote, prevOut:it.timeOut});
       condFill(n, q.cond); q.items.push(n); putPacket(q); closeSheet(); render();
-      if(checkedOK(n) && n.psiIn) toast('Dive '+num+' for '+it.diver+' – quick check done, ready for Time In');
+      if(checkedOK(n) && (n.psiIn || ssa)) toast('Dive '+num+' for '+it.diver+' – quick check done, ready for Time In');
       else { toast(mode==='full'? 'Run the full check list' : 'Check what changed'); setTimeout(()=>checkSheet(pktById(p.id), n), 300); } }; }); }
 /* air check: stamp the time, enter the gauge reading */
 function airSheet(pid, iid){ const q=pktById(pid), it=q&&q.items.find(i=>i.id===iid); if(!it) return; const a=airChecks(it);
@@ -1669,13 +1663,12 @@ function sendSheet(p, it){ const diverDives=it? p.items.filter(i=>i.kind==='dive
         busy=false; b.disabled=false; b.textContent='📤 Send again'; }; }); };
   draw(); }
 function addDiverSheet(p){ const on=p.items.filter(i=>i.kind==='dive'&&diveState(i)!=='out').map(i=>i.diver);
-  openSheet(`<h3>Add a diver to the board</h3>${personSelect('diver','Diver','')}<label class="f">Tank</label><select class="in" id="adTank"><option value=""></option>${tankOptions(p,{id:'__new',tank:''})}</select>
-    ${personSelect('tender','Line tender','')}${personSelect('safety','Safety diver','')}<div style="height:14px"></div><button class="btn primary block" id="adGo">Add – then run the equipment check</button><button class="btn block" id="adGroup" style="margin-top:8px">👥 Add several divers at once</button>`, ()=>{
+  openSheet(`<h3>Add a diver to the board</h3>${personSelect('diver','Diver','')}    ${personSelect('tender','Line tender','')}${personSelect('safety','Safety diver','')}<div style="height:14px"></div><button class="btn primary block" id="adGo">Add – then run the equipment check</button><button class="btn block" id="adGroup" style="margin-top:8px">👥 Add several divers at once</button>`, ()=>{
     $('#adGroup').onclick=()=>addGroupSheet(p);
     const sh=$('#sheet'); bindPicks(sh);
     const val=k=>pickVal(sh,k);
     $('#adGo').onclick=()=>{ if(pickNeedsAgency(sh,'diver')){ toast('Pick their agency'); return; } const d=val('diver'); if(!d){ toast('Pick the diver'); return; } if(on.includes(d)){ toast(d+' is already on the board'); return; }
-      const q=pktById(p.id), it=Object.assign(blankItem('dive'), {diver:d, tank:$('#adTank').value, tender:val('tender'), safety:val('safety'), planMin:q.planMin||'30', tag:nextTag(q), supervisor:supDefault(q), checks:{}}); condFill(it, q.cond); q.items.push(it); putPacket(q); render(); checkSheet(q, it); }; }); }
+      const q=pktById(p.id), it=Object.assign(blankItem('dive'), {diver:d, tank:'', tender:val('tender'), safety:val('safety'), planMin:q.planMin||'30', tag:nextTag(q), supervisor:supDefault(q), checks:{}}); condFill(it, q.cond); q.items.push(it); putPacket(q); render(); checkSheet(q, it); }; }); }
 /* the equipment-check gate: check list + tank pressure + vitals */
 const supDefault = (p, it) => (it&&it.supervisor) || (p&&p.lastSup) || '';   // last supervisor picked on this board – never the person filling it out
 function supOptions(v){ const names=[...new Set(S.divers.concat(v?[v]:[]))]; return `<option value="">Pick…</option>${names.map(n=>`<option ${n===v?'selected':''}>${esc(n)}</option>`).join('')}`; }
