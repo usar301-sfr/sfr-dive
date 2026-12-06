@@ -10,6 +10,7 @@ function makeSheet(name) {
       const rng = {
         setValues(v) { ensure(); v.forEach((row, i) => row.forEach((x, j) => { s.data[r - 1 + i][c - 1 + j] = x; })); return rng; },
         getValues() { return Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => { const row = s.data[r - 1 + i] || []; const v = row[c - 1 + j]; return v === undefined ? '' : v; })); },
+        getValue() { return rng.getValues()[0][0]; },
         getDisplayValues() { return rng.getValues().map(row => row.map(v => String(v))); },
         setFormula(f) { ensure(); s.data[r - 1][c - 1] = f; return rng; },
         setValue(v) { ensure(); s.data[r - 1][c - 1] = v; return rng; },
@@ -51,7 +52,7 @@ const ctx = { console, Date, JSON, Math, String, Number, Object, Array, RegExp, 
   UrlFetchApp: { fetch: (url, opt) => { fetchLog.push({ url, ua: opt && opt.headers && opt.headers['User-Agent'] }); const j = fetchRoutes(url);
     return { getResponseCode: () => (j ? 200 : 404), getContentText: () => JSON.stringify(j || {}) }; } } };
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync('Code.gs', 'utf8') + '\nthis.__t={setup,getData,logEntry,adminLogin,saveCyl,deleteCyl,api_,readCyls_,gearEntry,deleteGear,saveDiver,saveDive,deleteDive,lookupConditions,savePhoto,getPhoto,deletePhoto,boardSync,listBoards,deleteBoard,boardDiff,boardOf};', ctx);
+vm.runInContext(fs.readFileSync('Code.gs', 'utf8') + '\nthis.__t={setup,getData,logEntry,adminLogin,saveCyl,deleteCyl,api_,readCyls_,gearEntry,deleteGear,saveDiver,saveDive,deleteDive,lookupConditions,savePhoto,getPhoto,deletePhoto,boardSync,listBoards,deleteBoard,boardDiff,boardOf,findBoard};', ctx);
 const G = ctx.__t, cyl = () => ss.getSheetByName('Cylinders');
 const err = (f, re) => { try { f(); } catch (e) { assert.match(e.message, re); return; } assert.fail('expected error ' + re); };
 
@@ -263,6 +264,14 @@ assert.ok(JSON.parse(G.api_('getData', []).t).result.cyls.length === 2);
   err(() => G.boardSync(p.id, G.boardDiff(null, G.boardOf(p)), 0, ''), /Sign in/);
   let r = J(G.boardSync(p.id, G.boardDiff(null, G.boardOf(p)), 0, 'Chris Savage'));
   assert.strictEqual(r.rev, 1); assert.strictEqual(r.board.items.length, 1);                       // witness form never sent
+  // 4-digit join code: set by the server, can't be changed from a phone, finds the board
+  assert.match(r.board.code, /^\d{4}$/); const code = r.board.code;
+  assert.strictEqual(ss.getSheetByName('Boards').data[0][16], 'Code'); assert.strictEqual(String(ss.getSheetByName('Boards').data[1][16]), code);
+  assert.deepStrictEqual(J(G.findBoard(code)), { id: p.id, name: 'Training – Search' });
+  assert.deepStrictEqual(J(G.findBoard(' ' + code.slice(0, 2) + '-' + code.slice(2))), { id: p.id, name: 'Training – Search' });
+  err(() => G.findBoard('12'), /4-digit/); err(() => G.findBoard(code === '9999' ? '9998' : '9999'), /No dive board/);
+  { const r2 = J(G.boardSync('potherb1', [{ t: 'hdr', k: 'code', v: code }, { t: 'hdr', k: 'mode', v: 'incident' }], 0, 'Chad Lobo'));
+    assert.notStrictEqual(r2.board.code, code); G.deleteBoard('potherb1', 'Chad Lobo'); }   // a phone can't take another board's code
   assert.ok(!('bpSys' in r.board.items[0]) && !('pulse' in r.board.items[0]));                       // vitals never sent
   const row = ss.getSheetByName('Boards').data[1]; assert.strictEqual(row[0], p.id); assert.strictEqual(row[4], 'Training – Search'); assert.ok(String(row[8]).startsWith('~{'));
   assert.ok(!JSON.stringify(ss.getSheetByName('Boards').data).includes('000-00-0000'));

@@ -36,9 +36,9 @@ const LOG_HEADERS = ['Timestamp', 'Action', 'Item ID', 'Item', 'Serial', 'Result
 const CREW_HEADERS = ['Shift', 'Unit', 'Position', 'Name'];
 const ADMIN_HEADERS = ['Name', 'PIN'];
 const SEED_ADMINS = ['Chris Savage'];
-const API_VERSION = 8;   // 8: shared dive boards (boardSync, listBoards, deleteBoard)
+const API_VERSION = 9;   // 8: shared dive boards (boardSync, listBoards, deleteBoard) · 9: 4-digit join codes (findBoard)
 const BOARDS = 'Boards';
-const BOARD_HEADERS = ['Board ID', 'Updated', 'Rev', 'Type', 'Name', 'Date', 'Location', 'In Water', 'JSON', 'JSON 2', 'JSON 3', 'JSON 4', 'JSON 5', 'JSON 6', 'JSON 7', 'JSON 8'];
+const BOARD_HEADERS = ['Board ID', 'Updated', 'Rev', 'Type', 'Name', 'Date', 'Location', 'In Water', 'JSON', 'JSON 2', 'JSON 3', 'JSON 4', 'JSON 5', 'JSON 6', 'JSON 7', 'JSON 8', 'Code'];   // Code added in v9 (last, so older tabs keep their columns)
 const BOARD_CHUNK = 45000;   // a Sheet cell holds 50,000 characters
 
 
@@ -158,7 +158,8 @@ const API_FNS = {
   deletePhoto: (auth, id) => deletePhoto(auth, id),
   boardSync: (id, ops, rev, who) => boardSync(id, ops, rev, who),
   listBoards: () => listBoards(),
-  deleteBoard: (id, who) => deleteBoard(id, who)
+  deleteBoard: (id, who) => deleteBoard(id, who),
+  findBoard: (code) => findBoard(code)
 };
 function api_(fn, args) {
   let out;
@@ -614,6 +615,7 @@ function deleteCyl(a, id) {
 function boardSheet_() {
   const ss = SpreadsheetApp.getActive(); let sh = ss.getSheetByName(BOARDS);
   if (!sh) { sh = ss.insertSheet(BOARDS); sh.getRange(1, 1, 1, BOARD_HEADERS.length).setValues([BOARD_HEADERS]).setFontWeight('bold'); sh.setFrozenRows(1); }
+  else if (String(sh.getRange(1, 17).getValue()) !== 'Code') sh.getRange(1, 17).setValue('Code').setFontWeight('bold');
   return sh;
 }
 function boardId_(id) { id = String(id || ''); if (!/^p[a-z0-9]{4,30}$/i.test(id)) throw new Error('Bad board'); return id; }
@@ -623,7 +625,7 @@ function boardRead_(id) {
   const sh = boardSheet_(), n = sh.getLastRow(); if (n < 2) return null;
   const ids = sh.getRange(2, 1, n - 1, 1).getValues(), k = ids.findIndex(x => String(x[0]) === id); if (k < 0) return null;
   const row = sh.getRange(k + 2, 1, 1, BOARD_HEADERS.length).getValues()[0];
-  let board = null; try { board = JSON.parse(row.slice(8).map(x => String(x).replace(/^~/, '')).join('')); } catch (e) { return null; }
+  let board = null; try { board = JSON.parse(row.slice(8, 16).map(x => String(x).replace(/^~/, '')).join('')); } catch (e) { return null; }
   const rec = { rev: Number(row[2]) || 0, board: board, row: k + 2 };
   try { cache.put('brd_' + id, JSON.stringify(rec), 21600); } catch (e) {}
   return rec;
@@ -634,7 +636,7 @@ function boardWrite_(rec) {
   const chunks = []; for (let i = 0; i < 8; i++) { const c = json.slice(i * BOARD_CHUNK, (i + 1) * BOARD_CHUNK); chunks.push(c ? '~' + c : ''); }   // ~ so a chunk never starts with =
   const inW = (b.items || []).filter(i => i.timeIn && !i.timeOut).length;
   const name = b.mode === 'training' ? 'Training' + (b.title ? ' – ' + b.title : '') : (b.caseNo ? 'Case ' + b.caseNo : 'Incident');
-  const vals = [b.id, new Date(), rec.rev, b.mode === 'training' ? 'Training' : 'Incident', clean_(name, 120), clean_(b.date, 20), clean_(b.location, 200), inW].concat(chunks);
+  const vals = [b.id, new Date(), rec.rev, b.mode === 'training' ? 'Training' : 'Incident', clean_(name, 120), clean_(b.date, 20), clean_(b.location, 200), inW].concat(chunks).concat([b.code || '']);
   if (!rec.row) { const ids = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues() : []; const k = ids.findIndex(x => String(x[0]) === b.id); rec.row = k >= 0 ? k + 2 : sh.getLastRow() + 1; }
   sh.getRange(rec.row, 1, 1, vals.length).setNumberFormat('@').setValues([vals.map(v => v instanceof Date ? v.toISOString() : String(v))]);
   try { CacheService.getScriptCache().put('brd_' + b.id, JSON.stringify(rec), 21600); } catch (e) {}
@@ -650,16 +652,33 @@ function boardSync(id, ops, rev, who) {
     const rec = boardRead_(id) || { rev: 0, board: { id: id, items: [] }, row: 0 };
     if (!rec.rev && Number(rev) > 0) return { gone: true };   // it was ended on another phone
     const conflicts = applyBoardOps(rec.board, ops, who);
+    if (!/^\d{4}$/.test(String(rec.board.code || ''))) rec.board.code = newBoardCode_();
     rec.rev += 1; rec.board.id = id; boardWrite_(rec);
     return { rev: rec.rev, board: rec.board, conflicts: conflicts };
   });
 }
+/** A random 4-digit code no other live board is using. */
+function newBoardCode_() {
+  const sh = boardSheet_(), n = sh.getLastRow(), used = {};
+  if (n > 1) sh.getRange(2, 17, n - 1, 1).getValues().forEach(r => { used[String(r[0])] = 1; });
+  for (let i = 0; i < 200; i++) { const c = String(1000 + Math.floor(Math.random() * 9000)); if (!used[c]) return c; }
+  throw new Error('No free board codes – end some old boards');
+}
+/** Join with the 4-digit code read out on scene. */
+function findBoard(code) {
+  code = String(code || '').replace(/\D/g, ''); if (!/^\d{4}$/.test(code)) throw new Error('Enter the 4-digit code');
+  const sh = boardSheet_(), n = sh.getLastRow(); if (n < 2) throw new Error('No dive board with that code');
+  const rows = sh.getRange(2, 1, n - 1, 17).getValues(), cut = Date.now() - BOARD_DAYS * 864e5;
+  const hit = rows.filter(r => String(r[16]) === code && Date.parse(r[1]) > cut).sort((a, b) => String(b[1]).localeCompare(String(a[1])))[0];
+  if (!hit) throw new Error('No dive board with that code');
+  return { id: String(hit[0]), name: String(hit[4]) };
+}
 /** Boards changed in the last BOARD_DAYS days, newest first. Older ones are removed. */
 function listBoards() {
   const sh = boardSheet_(), n = sh.getLastRow(); if (n < 2) return [];
-  const rows = sh.getRange(2, 1, n - 1, 8).getValues(), cut = Date.now() - BOARD_DAYS * 864e5, out = [], old = [];
+  const rows = sh.getRange(2, 1, n - 1, 17).getValues(), cut = Date.now() - BOARD_DAYS * 864e5, out = [], old = [];
   rows.forEach((r, i) => { const t = Date.parse(r[1]); if (!(t > cut)) { old.push(i + 2); return; }
-    out.push({ id: String(r[0]), updated: String(r[1]), rev: Number(r[2]) || 0, mode: r[3] === 'Training' ? 'training' : 'incident', name: String(r[4]), date: String(r[5]), location: String(r[6]), inWater: Number(r[7]) || 0 }); });
+    out.push({ id: String(r[0]), code: '', updated: String(r[1]), rev: Number(r[2]) || 0, mode: r[3] === 'Training' ? 'training' : 'incident', name: String(r[4]), date: String(r[5]), location: String(r[6]), inWater: Number(r[7]) || 0 }); });
   if (old.length) withLock_(() => { old.reverse().forEach(r => sh.deleteRow(r)); });
   return out.sort((a, b) => b.updated.localeCompare(a.updated)).slice(0, 30);
 }
@@ -884,7 +903,7 @@ function noaaTide(j, whenMs, st){ const ev=((j&&j.predictions)||[]).map(p=>({t:n
 function placeFromOsm(j){ const a=(j&&j.address)||{}, out=[]; [j&&j.name, a.road, a.city||a.town||a.village||a.hamlet||a.county].forEach(v=>{ if(v && out.indexOf(v)<0) out.push(v); }); return out.join(', '); }
 
 /* ---------- shared dive boards: what syncs and how changes merge – same rules on the phone and in Code.gs ---------- */
-const BOARD_HDR = ['mode','title','caseNo','date','location','lat','lng','staff','waterTemp','vis','planMin','warnMin','acMin','cond','by','created'];
+const BOARD_HDR = ['mode','title','caseNo','date','location','lat','lng','staff','waterTemp','vis','planMin','warnMin','acMin','cond','by','created','code'];   // code: 4-digit join code, set by the server only
 const BOARD_PRIVATE = ['bpSys','bpDia','pulse','resp','bgl','vitalsTime'];   // vitals stay on the phone they were taken on
 const BOARD_STAMPS = ['timeIn','timeOut'];                                     // first stamp wins
 const BOARD_DAYS = 14;
@@ -899,7 +918,7 @@ function boardDiff(from, to){ const ops=[], J=JSON.stringify, f=from||{items:[]}
 /** Applies changes to a board in place; returns what was refused (a stamp someone else already made, removing a diver who is in the water). */
 function applyBoardOps(b, ops, who){ const out=[], items=b.items||(b.items=[]), find=id=>items.filter(i=>i.id===id)[0];
   (ops||[]).slice(0,400).forEach(op=>{ if(!op) return;
-    if(op.t==='hdr'){ if(BOARD_HDR.indexOf(op.k)>=0) b[op.k]=op.v; }
+    if(op.t==='hdr'){ if(BOARD_HDR.indexOf(op.k)>=0 && op.k!=='code') b[op.k]=op.v; }
     else if(op.t==='add'){ if(op.item && op.item.kind==='dive' && op.item.id && !find(op.item.id) && items.length<80) items.push(boardItem(op.item)); }
     else if(op.t==='set'){ const it=find(op.id), k=String(op.k||''); if(!it || !k || k==='id' || BOARD_PRIVATE.indexOf(k)>=0 || k.charAt(0)==='_') return;
       if(BOARD_STAMPS.indexOf(k)>=0){ if(it[k] && op.v!==it[k]){ out.push({id:op.id, k:k, kept:it[k], diver:it.diver}); return; } if(op.v && !it[k] && who) it[k+'By']=who; }

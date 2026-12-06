@@ -182,6 +182,8 @@ html[data-theme=dark] .cyl .tank{border-color:#8f9aa6}html[data-theme=dark] .cyl
 html[data-theme=dark] mark{background:#6b5a10;color:#fff}html[data-theme=dark] a{color:#8ea8f0}
 html[data-theme=dark] .qrbox img,html[data-theme=dark] img[alt*="QR"]{background:#fff;padding:8px;border-radius:8px}
 }
+.bcode{font-family:ui-monospace,Menlo,monospace;font-size:24px;letter-spacing:6px;background:var(--blue);color:#fff;border-radius:8px;padding:2px 10px 2px 16px}
+.codein{font-family:ui-monospace,Menlo,monospace;font-size:24px!important;letter-spacing:8px;text-align:center;font-weight:800}
 .qrbox{text-align:center}.qrbox img{width:min(80vw,320px);image-rendering:pixelated}
 /* printed cylinder log (OSHA record) and QR labels */
 .printonly{display:none}
@@ -237,7 +239,7 @@ table.osha td.over{background:#fbe3e1;font-weight:700}table.osha td.soon{backgro
 <div class="toast" id="toast"></div>
 
 <script src="config.js"></script>
-<script>window.SFRDIVE_BUILD="1796597189";
+<script>window.SFRDIVE_BUILD="1796598916";
 (function(){ // auto-update: if a newer version is on GitHub, load it (skips while a pop-up is open)
   function chk(){ try{ if(location.protocol!=='https:'||document.querySelector('#sheet.open')) return; var u=location.pathname;
     fetch(u+'?nc='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(t){ var m=t.match(/SFRDIVE_BUILD="(\d+)"/);
@@ -2835,7 +2837,7 @@ function placeFromOsm(j){ const a=(j&&j.address)||{}, out=[]; [j&&j.name, a.road
 /*</SHARED>*/
 /*<SHARED>*/
 /* ---------- shared dive boards: what syncs and how changes merge – same rules on the phone and in Code.gs ---------- */
-const BOARD_HDR = ['mode','title','caseNo','date','location','lat','lng','staff','waterTemp','vis','planMin','warnMin','acMin','cond','by','created'];
+const BOARD_HDR = ['mode','title','caseNo','date','location','lat','lng','staff','waterTemp','vis','planMin','warnMin','acMin','cond','by','created','code'];   // code: 4-digit join code, set by the server only
 const BOARD_PRIVATE = ['bpSys','bpDia','pulse','resp','bgl','vitalsTime'];   // vitals stay on the phone they were taken on
 const BOARD_STAMPS = ['timeIn','timeOut'];                                     // first stamp wins
 const BOARD_DAYS = 14;
@@ -2850,7 +2852,7 @@ function boardDiff(from, to){ const ops=[], J=JSON.stringify, f=from||{items:[]}
 /** Applies changes to a board in place; returns what was refused (a stamp someone else already made, removing a diver who is in the water). */
 function applyBoardOps(b, ops, who){ const out=[], items=b.items||(b.items=[]), find=id=>items.filter(i=>i.id===id)[0];
   (ops||[]).slice(0,400).forEach(op=>{ if(!op) return;
-    if(op.t==='hdr'){ if(BOARD_HDR.indexOf(op.k)>=0) b[op.k]=op.v; }
+    if(op.t==='hdr'){ if(BOARD_HDR.indexOf(op.k)>=0 && op.k!=='code') b[op.k]=op.v; }
     else if(op.t==='add'){ if(op.item && op.item.kind==='dive' && op.item.id && !find(op.item.id) && items.length<80) items.push(boardItem(op.item)); }
     else if(op.t==='set'){ const it=find(op.id), k=String(op.k||''); if(!it || !k || k==='id' || BOARD_PRIVATE.indexOf(k)>=0 || k.charAt(0)==='_') return;
       if(BOARD_STAMPS.indexOf(k)>=0){ if(it[k] && op.v!==it[k]){ out.push({id:op.id, k:k, kept:it[k], diver:it.diver}); return; } if(op.v && !it[k] && who) it[k+'By']=who; }
@@ -2875,7 +2877,8 @@ const api = {
   deletePhoto: (a,id) => LIVE? gas('deletePhoto', a, id) : demo.deletePhoto(a,id),
   boardSync: (id,ops,rev,who) => LIVE? gas('boardSync', id, ops, rev, who) : demoBoards.sync(id,ops,rev,who),
   listBoards: () => LIVE? gas('listBoards') : demoBoards.list(),
-  deleteBoard: (id,who) => LIVE? gas('deleteBoard', id, who) : demoBoards.del(id,who)
+  deleteBoard: (id,who) => LIVE? gas('deleteBoard', id, who) : demoBoards.del(id,who),
+  findBoard: code => LIVE? gas('findBoard', code) : demoBoards.find(code)
 };
 /* practice copy: shared boards live in this browser's storage, so two tabs act like two phones */
 const demoBoards = {
@@ -2884,10 +2887,14 @@ const demoBoards = {
   async sync(id, ops, rev, who){ const a=this.all(), cur=a[id]; ops=ops||[];
     if(!ops.length){ if(!cur) return {gone:true}; return Number(rev)===cur.rev? {rev:cur.rev, same:true} : {rev:cur.rev, board:JSON.parse(JSON.stringify(cur.board))}; }
     if(!who) throw new Error('Sign in first'); if(!cur && Number(rev)>0) return {gone:true};
-    const rec=cur||{rev:0, board:{id, items:[]}}; const conflicts=applyBoardOps(rec.board, ops, who); rec.rev++; rec.updated=new Date().toISOString(); a[id]=rec; this.put(a);
+    const rec=cur||{rev:0, board:{id, items:[]}}; const conflicts=applyBoardOps(rec.board, ops, who);
+    if(!/^\d{4}$/.test(String(rec.board.code||''))){ const used=new Set(Object.values(a).map(x=>x.board.code)); let c; do{ c=String(1000+Math.floor(Math.random()*9000)); }while(used.has(c)); rec.board.code=c; }
+    rec.rev++; rec.updated=new Date().toISOString(); a[id]=rec; this.put(a);
     return {rev:rec.rev, board:JSON.parse(JSON.stringify(rec.board)), conflicts}; },
   async list(){ const a=this.all(), cut=Date.now()-BOARD_DAYS*864e5; return Object.values(a).filter(x=>Date.parse(x.updated)>cut).map(x=>{ const b=x.board;
     return {id:b.id, updated:x.updated, rev:x.rev, mode:b.mode||'incident', name:b.mode==='training'?'Training'+(b.title?' – '+b.title:''):(b.caseNo?'Case '+b.caseNo:'Incident'), date:b.date||'', location:b.location||'', inWater:(b.items||[]).filter(i=>i.timeIn&&!i.timeOut).length}; }).sort((x,y)=>y.updated.localeCompare(x.updated)); },
+  async find(code){ code=String(code||'').replace(/\D/g,''); if(!/^\d{4}$/.test(code)) throw new Error('Enter the 4-digit code');
+    const hit=Object.values(this.all()).filter(x=>x.board.code===code && Date.parse(x.updated)>Date.now()-BOARD_DAYS*864e5)[0]; if(!hit) throw new Error('No dive board with that code'); return {id:hit.board.id}; },
   async del(id){ const a=this.all(); if(a[id] && (a[id].board.items||[]).some(i=>i.timeIn&&!i.timeOut)) throw new Error('A diver is still in the water'); delete a[id]; this.put(a); return {ok:true}; }
 };
 
@@ -3012,6 +3019,7 @@ VIEWS.home = () => { const n=counts(), ev=dueEvents().filter(e=>e.d.st!=='ok').s
   return `<img class="wm" src="${PATCH}" alt=""><div class="hero"><img src="${PATCH}" alt="Summerville Fire Dive Team patch"><h1>DIVE TEAM</h1><p class="sub">Summerville Fire &amp; Rescue · Special Operations</p></div>
   ${(()=>{ const mine=new Set(packets().filter(p=>p.shared).map(p=>p.id)), act=SYNC.live.filter(b=>Date.now()-Date.parse(b.updated)<12*36e5);
     return act.map(b=>`<div class="card row" style="justify-content:space-between;gap:10px;border:2px solid ${b.inWater?'var(--red)':'var(--blue)'}"><div><b>🤿 ${b.mode==='training'?'Training':'Incident'} dive board${b.inWater?` – <span style="color:var(--red)">${b.inWater} in the water</span>`:''}</b><br><span class="muted" style="font-size:13px">${esc(b.name)}${b.location?' · '+esc(b.location):''}</span></div>${mine.has(b.id)?`<button class="btn dark" data-openb="${esc(b.id)}">Open</button>`:`<button class="btn primary" data-join="${esc(b.id)}">Join</button>`}</div>`).join(''); })()}
+  ${S.me? codeJoinHtml() : ''}
   <div class="tiles"><button class="tile" data-f="All"><b>${S.cyls.length-n.oos-n.pend}</b><span>In service</span></button>
     <button class="tile ${n.soon?'soon':''}" data-f="Due"><b>${n.soon}</b><span>Due in ${SOON_DAYS} days</span></button>
     <button class="tile ${n.over?'over':''}" data-f="Due"><b>${n.over}</b><span>Overdue</span></button>
@@ -3028,7 +3036,7 @@ VIEWS.home = () => { const n=counts(), ev=dueEvents().filter(e=>e.d.st!=='ok').s
   <button class="card navcard" data-nav="due"><h3>📅 Due list</h3><p>Cylinder visual and hydro dates, and gear service, for the next 12 months.</p></button>
   <button class="card navcard" data-nav="log"><h3>📋 Activity log</h3><p>Every fill, inspection and status change, with who logged it.</p></button>
   <div class="card" style="background:#f6f8fc"><b>Coming next</b><p class="muted" style="margin:4px 0 0;font-size:13.5px">Storage spots, pre-dive and monthly checks, and uploading dives from personal dive computers.</p></div>`; };
-BIND.home = () => { $$('[data-join]').forEach(b=>b.onclick=()=>joinBoard(b.dataset.join)); $$('[data-openb]').forEach(b=>b.onclick=()=>go('packet', b.dataset.openb)); $$('[data-f]').forEach(b=>b.onclick=()=>{ S.cf=b.dataset.f; go('cyls'); }); $$('[data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav)); bindCyl(); bindGear(); bindDive(); };
+BIND.home = () => { bindCodeJoin(); $$('[data-join]').forEach(b=>b.onclick=()=>joinBoard(b.dataset.join)); $$('[data-openb]').forEach(b=>b.onclick=()=>go('packet', b.dataset.openb)); $$('[data-f]').forEach(b=>b.onclick=()=>{ S.cf=b.dataset.f; go('cyls'); }); $$('[data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav)); bindCyl(); bindGear(); bindDive(); };
 
 VIEWS.cyls = () => { const q=S.q.trim().toLowerCase();
   const F={All:()=>true, C80:c=>c.type!=='Pony', Pony:c=>c.type==='Pony', Due:c=>['soon','over'].includes(cylState(c).st), Out:c=>c.status==='Out of Service'||c.status==='Condemned', Pend:c=>c.status==='Pending'};
@@ -3622,7 +3630,7 @@ function syncLine(p){ if(!p) return ''; if(!p.shared) return p.ended? '⛔ Ended
   const ago=SYNC.ok[p.id]? Math.round((Date.now()-SYNC.ok[p.id])/1000) : null;
   const waiting=boardDiff(p._base, boardOf(p)).length;
   return (SYNC.err==='offline'? `📴 <b>No signal</b> – everything still works on this phone.${waiting?` <b>${waiting} change${waiting>1?'s':''}</b> will send when the signal is back.`:' Other phones’ changes will show when the signal is back.'}` : SYNC.err? `⚠️ Not syncing – ${esc(SYNC.err)}` : `🔗 <b>Shared live with the team</b>${ago!=null?' · updated '+(ago<5?'just now':ago+' s ago'):' · connecting…'}${LIVE?'':' <span class="muted">(practice copy – shared between tabs on this device only)</span>'}`)
-    +` <button class="btn dark" data-invite="1" style="padding:5px 10px;font-size:13px;margin-left:4px">📲 Invite</button>`; }
+    +(p.code? `<div style="margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span>Board code</span><b class="bcode">${esc(p.code)}</b><button class="btn dark" data-invite="1" style="padding:5px 10px;font-size:13px">📲 Invite</button></div>` : ` <button class="btn dark" data-invite="1" style="padding:5px 10px;font-size:13px;margin-left:4px">📲 Invite</button>`); }
 document.addEventListener('click', e=>{ const b=e.target.closest&&e.target.closest('[data-invite]'); if(b && S.route==='packet'){ const p=pktById(S.sel); if(p) inviteSheet(p); } });
 window.addEventListener('online', ()=>{ SYNC.lastPoll=0; SYNC.err=''; packets().filter(p=>p.shared).forEach(p=>syncBoard(p.id)); if(LIVE) load(true); toast('Signal is back – syncing'); });
 window.addEventListener('offline', ()=>{ SYNC.err='offline'; const st=$('#pkSync'), p=S.route==='packet'&&pktById(S.sel); if(st&&p) st.innerHTML=syncLine(p); });
@@ -3632,12 +3640,19 @@ function pollBoards(){ if(document.hidden || !S.me) return; const now=Date.now()
 const boardLink = id => (SANDBOX? SANDBOX_URL : LIVE_URL)+'?b='+encodeURIComponent(id);
 function inviteSheet(p){ const u=boardLink(p.id), name=pktName(p);
   openSheet(`<h3>📲 Invite to this board</h3><p class="sub">${esc(name)}${p.location?' · '+esc(p.location):''}. Anyone with the app can join – they’ll see who’s in the water and can check divers in and out.</p>
+    ${p.code?`<div class="card" style="text-align:center"><div class="muted" style="font-size:13px;font-weight:700">BOARD CODE – read it out</div><div style="font-family:ui-monospace,Menlo,monospace;font-size:46px;font-weight:800;letter-spacing:12px;margin:4px 0">${esc(p.code)}</div><div class="muted" style="font-size:12.5px">They open the app ▸ Dive board &amp; forms ▸ <b>Join with a code</b></div></div>`:'<p class="muted">The board code appears as soon as this phone has a signal.</p>'}
     <div class="card qrbox"><img src="${qrImg(u)}" alt="QR code to join this dive board"><div class="muted" style="font-size:12.5px;margin-top:6px;word-break:break-all">${esc(u)}</div></div>
     <p class="muted" style="font-size:12.5px">Point their phone camera at the code, or send the link. They can also find it under <b>Dive board &amp; forms ▸ Team dive boards</b>.</p>
     <div class="btns" style="grid-template-columns:1fr">${navigator.share?'<button class="btn primary" id="ivShare">📤 Send the link</button>':''}<button class="btn" id="ivCopy">⧉ Copy the link</button></div>
     ${LIVE?'':'<p class="muted" style="font-size:12.5px">Practice copy: boards only share between tabs on this device.</p>'}`, ()=>{
-    $('#ivShare')&&($('#ivShare').onclick=()=>navigator.share({title:'SFR Dive board – '+name, text:'Join the dive board: '+name, url:u}).catch(()=>{}));
+    $('#ivShare')&&($('#ivShare').onclick=()=>navigator.share({title:'SFR Dive board – '+name, text:'Join the dive board: '+name+(p.code?' (code '+p.code+')':''), url:u}).catch(()=>{}));
     $('#ivCopy').onclick=async()=>{ try{ await navigator.clipboard.writeText(u); toast('Link copied'); }catch(e){ toast(u); } }; }); }
+const codeJoinHtml = () => `<div class="card"><b>🔢 Join with a code</b><div class="row" style="margin-top:8px"><input class="in codein" id="jcIn" inputmode="numeric" maxlength="4" placeholder="0000" autocomplete="off" style="flex:1"><button class="btn primary" id="jcGo" style="padding:12px 18px">Join</button></div></div>`;
+function bindCodeJoin(){ const inp=$('#jcIn'), btn=$('#jcGo'); if(!inp) return; let busy=false;
+  const doJoin=async()=>{ const c=inp.value.replace(/\D/g,''); if(c.length!==4){ toast('Enter the 4-digit board code'); return; } if(busy) return; busy=true; btn.disabled=true;
+    try{ const r=await api.findBoard(c); const have=pktById(r.id); if(have && have.shared) go('packet', r.id); else await joinBoard(r.id); }catch(e){ toast(e.message); }
+    busy=false; btn.disabled=false; };
+  inp.oninput=()=>{ inp.value=inp.value.replace(/\D/g,'').slice(0,4); if(inp.value.length===4) doJoin(); }; btn.onclick=doJoin; inp.onkeydown=e=>{ if(e.key==='Enter') doJoin(); }; }
 async function joinBoard(id){ try{ const r=await api.boardSync(id, [], -1, S.me&&S.me.name||''); if(!r||!r.board){ toast('That board has ended'); return; }
     const q={id, shared:true, items:[], created:r.board.created||new Date().toISOString()}; mergeBoard(q, JSON.parse(JSON.stringify(r.board)), r.board, r.rev); q.updated=new Date().toISOString(); putPacketQuiet(q); SYNC.ok[id]=Date.now(); go('packet', id); toast('Joined – you’ll see every change from the other phones'); }
   catch(e){ toast('Couldn’t join: '+e.message); } }
@@ -3738,12 +3753,13 @@ VIEWS.forms = () => { const a=packets();
   return `<h1>Dive board &amp; forms</h1><p class="sub"><b>Training</b>: dive board and Dive Logs only. <b>Incident</b>: adds the Witness and Victim(s) Information forms (SOG 300.17). Share, email or print a PDF when done.</p>
    <div class="warn soon" style="font-weight:600">🔒 These forms stay <b>on this phone only</b> – they are never saved to the team Google Sheet, because witness and victim forms hold SSNs, birth dates and medical history. Share the PDF to the case file, then delete the packet. Packets delete themselves ${PKT_DAYS} days after the last change.</div>
    <div class="btns"><button class="btn dark" id="pkNewT" style="padding:14px">🏊 New training</button><button class="btn primary" id="pkNew" style="padding:14px">🚨 New incident</button></div>
+   ${codeJoinHtml()}
    ${(()=>{ const mine=new Set(a.map(p=>p.id)), live=SYNC.live.filter(b=>!mine.has(b.id)); return `<h2>Team dive boards</h2>${live.map(b=>`<div class="card row" style="justify-content:space-between;gap:10px"><div><b>${esc(b.name)}</b> ${b.inWater?`<span class="badge b-over">${b.inWater} in the water</span>`:''}<br><span class="muted" style="font-size:13px">${b.date?niceDay(b.date):''}${b.location?' · '+esc(b.location):''}</span></div><button class="btn dark" data-join="${esc(b.id)}">Join</button></div>`).join('')||`<div class="card muted" style="font-size:13.5px">${SYNC.lastList?'No other boards right now.':'Looking for boards…'} Boards started on other phones show up here to join.</div>`}`; })()}
    <p class="muted" style="font-size:12.5px">SOG 300.17 Dive Scene Evaluation B: “First in unit needs to complete scene survey form, victim information form and witness information form.”</p>
    <h2>On this phone</h2>${a.map(p=>`<button class="card navcard" data-pk="${esc(p.id)}"><h3 style="font-size:19px">${esc(pktName(p))}</h3><p>${modeBadge(p)} ${p.shared?'<span class="badge b-ok">🔗 Shared</span> ':''}${p.date?niceDay(p.date):''}${p.location?' · '+esc(p.location):''}<br>${['dive','witness','victim'].map(k=>{ const n=p.items.filter(i=>i.kind===k).length; return n? n+' '+(k==='dive'?'dive log':k)+(n>1?'s':'') : ''; }).filter(Boolean).join(' · ')||'No forms yet'}</p></button>`).join('')||'<div class="card empty">No packets on this phone.</div>'}`; };
 BIND.forms = () => { const mk=mode=>{ const p=putPacket({id:'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,5), shared:true, mode, created:new Date().toISOString(), caseNo:'', title:'', date:todayIso(), location:'', lat:'', lng:'', items:[], by:S.me.name}); go('packet', p.id); };
   $('#pkNew').onclick=()=>mk('incident'); $('#pkNewT').onclick=()=>mk('training');
-  SYNC.lastList=0; pollBoards(); $$('[data-join]').forEach(b=>b.onclick=()=>joinBoard(b.dataset.join));
+  SYNC.lastList=0; pollBoards(); $$('[data-join]').forEach(b=>b.onclick=()=>joinBoard(b.dataset.join)); bindCodeJoin();
   $$('[data-pk]').forEach(b=>b.onclick=()=>go('packet', b.dataset.pk)); };
 
 VIEWS.packet = () => { const p=pktById(S.sel); if(!p) return '<div class="empty">This packet is no longer on this phone.</div>';

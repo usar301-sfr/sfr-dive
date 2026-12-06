@@ -85,6 +85,20 @@ async def main():
             assert (await A.evaluate("pktById(S.sel).items.find(i=>i.diver==='Ethan Woods').timeInBy")) == 'David Hanley'
             assert '1 in the water' in (await B.inner_text('#diveBar')).lower()
             await C.screenshot(path='/tmp/sfrdive_shots/47_join_link.png')
+            # D joins by typing the 4-digit board code on the Overview
+            code = await A.evaluate("pktById(%r).code" % iid); assert code and len(code) == 4 and code.isdigit(), code
+            assert code in await A.inner_text('#pkSync')
+            await A.click('[data-invite]'); await A.wait_for_timeout(200); assert code in await A.inner_text('#sheet'); await A.evaluate("closeSheet()")
+            D = await phone('James Maloney')
+            await D.evaluate("go('home')"); await D.wait_for_timeout(300)
+            await D.fill('#jcIn', '00' if code != '0000' else '11'); await D.click('#jcGo'); await D.wait_for_timeout(600)
+            assert await D.evaluate("S.route") == 'home'   # wrong/short code: stays put
+            wrong = '1234' if code != '1234' else '4321'
+            await D.fill('#jcIn', wrong); await D.wait_for_timeout(800); assert await D.evaluate("S.route") == 'home'
+            await D.fill('#jcIn', ''); await D.type('#jcIn', code, delay=60); await D.wait_for_timeout(1500)
+            assert await D.evaluate("[S.route, S.sel]") == ['packet', iid], await D.evaluate("[S.route, S.sel]")
+            assert 'ethan woods' in (await D.inner_text('#view')).lower()
+            await D.screenshot(path='/tmp/sfrdive_shots/49_code_join.png')
             # phone A loses signal mid-dive: still works, changes wait, then send when the signal is back
             await A.evaluate("go('packet', %r)" % iid); await A.wait_for_timeout(300)
             await A.ctx.set_offline(True); A.state['off'] = True; await A.wait_for_timeout(300)
@@ -97,7 +111,10 @@ async def main():
             assert 'Sam Diver (SCDNR)' in await A.inner_text('#view')
             assert 'Sam Diver' not in await B.inner_text('#view')
             # reload with no signal: last loaded data and the board are still there
-            await A.reload(); await A.wait_for_timeout(1500)
+            await A.reload()
+            try: await A.wait_for_function("typeof S!=='undefined' && !!S.stale", timeout=15000)
+            except Exception:
+                print("DBG", await A.evaluate("[typeof S, S.stale, S.divers.length, (sget(DATA_KEY)||'').length, navigator.onLine, S.route, $('#status').textContent, location.href]")); raise
             assert 'Kevin Pool' in await A.evaluate("JSON.stringify(S.divers)") and await A.evaluate("S.stale") is not None
             await A.evaluate("go('packet', %r)" % iid); await A.wait_for_timeout(300); assert 'Sam Diver (SCDNR)' in await A.inner_text('#view')
             await A.ctx.set_offline(False); A.state['off'] = False; await A.wait_for_timeout(6000)
