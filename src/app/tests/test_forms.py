@@ -158,7 +158,36 @@ async def main():
         assert (await pg.evaluate("pdfName(packets()[0])")).startswith('SFR Dive Training Search-patterns')
         assert await pg.evaluate("diveFromForm(packets()[0], Object.assign(blankItem('dive'),{diver:'Kevin Pool'})).purpose") == 'Training'
         await pg.evaluate("(()=>{ const q=packets()[0]; q.items.push(Object.assign(blankItem('dive'),{diver:'Kevin Pool',tank:'80-2',checks:{}})); putPacket(q); })()")
-        blob_n = await pg.evaluate("packetPdf(packets()[0]).then(b=>b.text()).then(t=>(t.match(/\\/Type \\/Page\\b/g)||[]).length)"); assert blob_n == 1, blob_n
+        blob_n = await pg.evaluate("packetPdf(packets()[0]).then(b=>b.text()).then(t=>(t.match(/\\/Type \\/Page\\b/g)||[]).length)"); assert blob_n == 2, blob_n   # roster + 1 dive log
+        # DAN-roster style: add a group, tags in order, teams of two
+        await pg.evaluate("render()"); await pg.wait_for_timeout(150)
+        await pg.click('#pkAddDiver'); await pg.wait_for_timeout(200); await pg.click('#adGroup'); await pg.wait_for_timeout(200)
+        for n in ('Chad Lobo', 'Ethan Woods', 'James Maloney'): await pg.check(f'[data-gd="{n}"]')
+        await pg.fill('#gdOther', 'Lampkin'); await pg.click('#gdGo'); await pg.wait_for_timeout(300)
+        g = await pg.evaluate("packets()[0].items.filter(i=>i.kind==='dive').map(i=>[i.diver,i.tag,i.team])")
+        assert g[1:] == [['Chad Lobo','1','A'],['Ethan Woods','2','A'],['James Maloney','3','B'],['Lampkin','4','B']], g
+        # weight on a card applies to that diver
+        await pg.locator('.bcard').nth(1).locator('[data-bf="weightLbs"]').fill('14'); await pg.locator('.bcard').nth(1).locator('[data-bf="weightLbs"]').dispatch_event('change'); await pg.wait_for_timeout(200)
+        assert await pg.evaluate("packets()[0].items[1].weightLbs") == '14'
+        # staff / water / vis on the packet flow into the cards
+        await pg.fill('#pkWT', '77'); await pg.dispatch_event('#pkWT', 'change'); await pg.fill('#pkVis', '5'); await pg.dispatch_event('#pkVis', 'change'); await pg.wait_for_timeout(150)
+        assert await pg.evaluate("packets()[0].items.filter(i=>i.kind==='dive').every(i=>i.vis==='5')")
+        # air check + reminder
+        await pg.evaluate("""(()=>{ const q=packets()[0], it=q.items[1]; const d=new Date(Date.now()-6*60000); CHECKS.forEach(([k])=>{ it.checks[k]=true; }); it.psiIn='3000'; it.tank='80-5';
+          it.timeIn=[d.getHours(),d.getMinutes(),d.getSeconds()].map(n=>String(n).padStart(2,'0')).join(':'); q.acMin='5'; putPacket(q); render(); })()""")
+        await pg.wait_for_timeout(1300); assert 'Air check due' in await pg.inner_text('.bcard >> nth=1'), await pg.inner_text('.bcard >> nth=1')
+        assert 'air check due' in await pg.inner_text('#diveBar')
+        await pg.locator('.bcard').nth(1).locator('[data-air]').click(); await pg.wait_for_timeout(250); await pg.fill('#acPsi', '2200'); await pg.click('#acGo'); await pg.wait_for_timeout(1300)
+        assert (await pg.evaluate("packets()[0].items[1].airChecks"))[0]['psi'] == '2200'
+        t = await pg.inner_text('.bcard >> nth=1'); assert '2200 psi' in t and 'Next air check in' in t, t
+        assert '2200 psi' in await pg.inner_text('#diveBar')
+        await pg.click('#pkRoster'); await pg.wait_for_timeout(200); r = await pg.inner_text('#sheet')
+        assert 'Lampkin' in r and 'Chad Lobo' in r and '3000' in r and 'Vis 5 ft' in r, r
+        await pg.screenshot(path=SHOTS + '/41_roster.png'); await pg.evaluate("closeSheet()")
+        dr = await pg.evaluate("diveFromForm(packets()[0], packets()[0].items[1])"); assert 'Air checks: ' in dr['notes'] and 'Weight: 14 lbs' in dr['notes'] and 'Team A' in dr['notes'], dr['notes']
+        await pg.evaluate("packetPdf(packets()[0]).then(b=>b.arrayBuffer()).then(a=>{ window.PDFB=btoa(String.fromCharCode(...new Uint8Array(a))); })"); await pg.wait_for_timeout(500)
+        open('/tmp/sfrdive_shots/roster.pdf','wb').write(base64.b64decode(await pg.evaluate("PDFB")))
+        await pg.evaluate("(()=>{ const q=packets()[0]; q.items[1].timeOut=nowHms(); putPacket(q); render(); })()")
         await pg.click('#pkMode'); await pg.wait_for_timeout(200)
         assert await pg.locator('[data-add="witness"]').count() == 1 and await pg.evaluate("packets()[0].mode") == 'incident'
         await pg.evaluate("go('forms')"); await pg.wait_for_timeout(150); assert 'Incident' in await pg.inner_text('#view')

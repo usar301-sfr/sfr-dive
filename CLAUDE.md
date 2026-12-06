@@ -94,6 +94,13 @@ Claude cannot deploy Apps Script. After changing `Code.template.gs` or a SHARED 
 - Time reports show **training days** per diver (days on a Training dive in any role) against the SOG's 9 of 12.
 - Tests: `tests/test_forms.py` (packet, gate, stamps, next dive, forms, PDF, SOG, delete).
 
+## Supervisor logs: DAN-style roster, tags, teams, air checks (added 12/6/2026)
+- Modeled on the team's **DAN Dive Roster** (Team letter, Name, Tag #, start psi / time in / end psi / time out for Dive 1 and 2; Water temp, Visibility, Staff) and supervisors' notebook logs (entry time + psi, air checks time + psi, ending time + psi, weight).
+- Dive cards: `tag`, `team` (A–T) and `weightLbs` (same key as the check list's Weights LBS); editing them applies to all of that diver's dives. New divers get `nextTag()` / `nextTeam()` (pairs of two). "Add several divers at once" (`addGroupSheet`) for training, including people not on the roster.
+- `airChecks: [{t, psi}]` per dive, logged with 🫧 Air check while in the water. Packet `acMin` (Off/5/10/15) = air-check reminder: beep + buzz once per interval since the last check (or Time In); shown on the card and in the dive bar.
+- Packet `staff` (default the person who started it), `waterTemp`, `vis` (fill blank dive cards). `rosterSheet` on screen; `rosterPage` is page 1 of the packet PDF ("DIVE ROSTER", two dives per block, 12+ rows, emergency numbers footer).
+- Team-log drafts get weight, tag/team and air checks in the notes.
+
 ## Export to personal dive apps (added 12/6/2026)
 - Dive page ▸ "📤 Export to my dive app" and Dive log ▸ "Export my dives" (`exportSheet`): pick the diver (anyone in the water), range (this year / 12 mo / all), narrative on/off (default off when any Mission dive is included).
 - **UDDF 3.2** (`toUddf`, SI units: m, K, s; site name + GPS in `divesite`, in-water teammates as `buddy`, air temp, surface interval, greatest depth, duration, water temp, visibility; weather, tide, water type, entry, current, cylinder/gas used, EGS, equipment, support and narrative in `notes`). No samples (no computer profile). **CSV** (`toCsv`, 31 imperial columns, BOM). **Text** (`toText`) for apps you type into. Files go out via the Web Share API, else download.
