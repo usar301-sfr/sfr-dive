@@ -61,6 +61,30 @@ async def main():
         it2 = await pg.evaluate("packets()[0].items[1]"); assert it2['tank'] == '80-4' and it2['psiIn'] == '' and not it2['checks']['airOn'], it2
         assert await pg.locator('.bcard').nth(1).locator('[data-stamp="timeIn"]').is_disabled()
         assert await pg.locator('.bcard').nth(0).locator('[data-tank]').is_disabled()   # tank locked once the dive started
+        # planned dive time: two divers in at once, warning + alarm, status bar, silence, +5
+        await pg.evaluate("""(()=>{ window.VIB=[]; navigator.vibrate=x=>{ VIB.push(x); return true; };
+          const ago=m=>{ const d=new Date(Date.now()-m*60000); return [d.getHours(),d.getMinutes(),d.getSeconds()].map(n=>String(n).padStart(2,'0')).join(':'); };
+          const q=packets()[0]; const mk=(d,t,plan,m)=>{ const it=Object.assign(blankItem('dive'),{diver:d,tank:t,checks:{},psiIn:'3000',planMin:String(plan),timeIn:ago(m)}); CHECKS.forEach(([k])=>it.checks[k]=true); return it; };
+          q.items.push(mk('Ethan Woods','80-5',30,27), mk('David Hanley','80-6',20,21)); putPacket(q); render(); })()""")
+        await pg.wait_for_timeout(1300)
+        assert await pg.locator('#diveBar .dchip').count() == 2, await pg.inner_text('#diveBar')
+        assert await pg.locator('#diveBar .dchip.warn').count() == 1 and await pg.locator('#diveBar .dchip.over').count() == 1
+        assert 'OVER' in await pg.inner_text('#diveBar .dchip.over') and 'left' in await pg.inner_text('#diveBar .dchip.warn')
+        assert await pg.locator('.bcard.over').count() == 1 and await pg.locator('.bcard.warn').count() == 1
+        assert len(await pg.evaluate("VIB")) == 2, await pg.evaluate("VIB")   # one warning + one alarm
+        assert 'Kevin' in await pg.inner_text('#diveBar')   # divers out of the water listed too
+        await pg.screenshot(path=SHOTS + '/36_timer_bar.png')
+        await pg.click('#diveBar .ackb'); await pg.wait_for_timeout(300)
+        assert await pg.locator('#diveBar .ackb').count() == 0 and await pg.locator('.bcard.over.acked').count() == 1
+        david = pg.locator('.bcard.over'); await david.locator('[data-ext]').click(); await pg.wait_for_timeout(1200)
+        it = await pg.evaluate("packets()[0].items.find(i=>i.diver==='David Hanley')"); assert it['planMin'] == '27', it
+        assert await pg.locator('.bcard.over').count() == 0
+        # bar follows you to other screens while divers are in
+        await pg.evaluate("go('home')"); await pg.wait_for_timeout(1200)
+        assert await pg.locator('#diveBar .dchip').count() == 2
+        await pg.click('#diveBar .dchip >> nth=0'); await pg.wait_for_timeout(400)
+        assert await pg.evaluate("S.route") == 'packet'
+        await pg.evaluate("(()=>{ const q=packets()[0]; q.items=q.items.filter(i=>!['Ethan Woods','David Hanley'].includes(i.diver)); putPacket(q); render(); })()")
         await pg.evaluate("(()=>{ const q=packets()[0]; const it=q.items[1]; CHECKS.forEach(([k])=>{ it.checks[k]=true; }); it.psiIn='3100'; const d=new Date(Date.now()-60e3*0); it.prevOut=(x=>{ x.setMinutes(x.getMinutes()-15); return [x.getHours(),x.getMinutes(),x.getSeconds()].map(n=>String(n).padStart(2,'0')).join(':'); })(new Date()); putPacket(q); render(); })()")
         await pg.locator('.bcard').nth(1).locator('[data-stamp="timeIn"]').click(); await pg.wait_for_timeout(200)
         it2 = await pg.evaluate("packets()[0].items[1]"); assert it2['numDives'] == '2' and it2['si'] == '15', it2

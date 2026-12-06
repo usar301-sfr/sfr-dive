@@ -137,6 +137,23 @@ textarea.in{min-height:70px;resize:vertical}
 .stamp.psi{border-style:solid;border-color:#d4dae2;background:#fff}.stamp.psi input{border:0;background:transparent;font-family:ui-monospace,Menlo,monospace;font-size:21px;font-weight:700;width:100%;padding:2px 0;outline:none}
 .bcard.in [data-stamp="timeOut"]{border-color:var(--red);background:#fff4f4}.bcard.ready [data-stamp="timeIn"]{border-color:var(--blue);background:#f2f5fc}
 mark{background:#ffe58a;padding:0 1px}
+#diveBar{position:sticky;top:var(--hdrH,58px);z-index:19}
+.dbar{background:#18212b;color:#fff;padding:8px 10px 10px;box-shadow:0 3px 10px rgba(0,0,0,.25)}
+.dbh{font-size:12px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:#aab4c2;margin-bottom:6px}
+.dchips{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}
+.dchip{flex:none;min-width:116px;background:#24303d;border:2px solid #3a4756;border-radius:11px;padding:6px 10px;cursor:pointer;text-align:left}
+.dchip .dn{display:block;font-weight:800;font-size:14px}.dchip b{display:block;font-family:ui-monospace,Menlo,monospace;font-size:21px;line-height:1.15}
+.dchip small{display:block;font-size:12px;color:#cfd6df;font-weight:700}
+.dchip.warn{border-color:#f4b400;background:#4d3d06}.dchip.over{border-color:#ff6b6f;animation:dblink .8s infinite alternate}
+@keyframes dblink{from{background:#5c0d10}to{background:var(--red)}}
+.dchip .ackb{display:block;width:100%;margin-top:5px;border:0;border-radius:8px;background:#fff;color:#18212b;font:inherit;font-weight:800;font-size:13px;padding:5px;cursor:pointer}
+.dmini{display:inline-block;font-size:12.5px;font-weight:700;border-radius:999px;padding:3px 9px;margin:6px 4px 0 0;background:#2c3846}.dmini.out{background:#1f4a2a}.dmini.ready{background:#26386b}
+.bcard.warn{border-color:#f4b400;box-shadow:0 0 0 4px rgba(244,180,0,.35)}
+.bcard.over{border-color:var(--red);animation:cblink .8s infinite alternate}
+@keyframes cblink{from{box-shadow:0 0 0 3px rgba(237,31,36,.15)}to{box-shadow:0 0 0 8px rgba(237,31,36,.55);background:#fff1f1}}
+.bcard [data-ack]{display:none}.bcard.over:not(.acked) [data-ack]{display:inline-block}
+.stamp.clock .lft{text-transform:none;letter-spacing:0;font-size:13px;color:#fff;margin-top:2px}.bcard.warn .lft{color:#f4b400}.bcard.over .lft{color:#ff8a8d}
+@media (prefers-reduced-motion:reduce){.dchip.over,.bcard.over{animation:none}}
 .qrbox{text-align:center}.qrbox img{width:min(80vw,320px);image-rendering:pixelated}
 /* printed cylinder log (OSHA record) and QR labels */
 .printonly{display:none}
@@ -183,6 +200,7 @@ table.osha td.over{background:#fbe3e1;font-weight:700}table.osha td.soon{backgro
   </button>
 </header>
 <div id="sbbar"></div>
+<div id="diveBar"></div>
 <div class="drawer-bg" id="drawerBg"></div>
 <nav class="drawer" id="drawer"></nav>
 <main id="view"></main>
@@ -1127,12 +1145,19 @@ function spanSec(a,b){ const x=secOf(a), y=secOf(b); if(x==null||y==null) return
 const checksDone = it => CHECKS.filter(([k])=>(it.checks||{})[k]).length;
 const checkedOK = it => checksDone(it)===CHECKS.length;
 function diveState(it){ return it.timeOut? 'out' : it.timeIn? 'in' : checkedOK(it) && String(it.psiIn||'').trim()? 'ready' : 'check'; }
+/* planned dive time: warning a few minutes before, alarm when it's up (repeats until silenced) */
+const PLAN_OPTS=[10,15,20,25,30,35,40,45,50,60,75,90,120];
+function diveTimes(it, p){ const el=spanSec(it.timeIn, nowHms())||0, plan=Number(it.planMin)||0, left=plan? plan*60-el : null, w=(Number(p&&p.warnMin)||5)*60;
+  return {el, plan, left, lvl: left==null? 0 : left<=0? 2 : left<=w? 1 : 0, acked: plan>0 && String(it.ackPlan)===String(it.planMin)}; }
+const leftTxt = t => t.left==null? 'no planned time' : t.left>0? hms(t.left)+' left' : '+'+hms(-t.left)+' OVER';
+const tkKey = (p,it) => p.id+':'+it.id;
 /* tanks for the board: 80s in service; flags ones already on another diver's card that hasn't finished */
 function tankOptions(p, it){ const busy={}; (p? p.items : []).forEach(x=>{ if(x.kind==='dive' && x.id!==it.id && x.tank && diveState(x)!=='out') busy[x.tank]=x.diver; });
   return S.cyls.filter(c=>(c.status==='In Service' && c.type!=='Pony') || c.id===it.tank).map(c=>`<option value="${esc(c.id)}" ${c.id===it.tank?'selected':''}>${esc(c.label)}${busy[c.id]?' – in use: '+esc(busy[c.id].split(' ')[0]):''}</option>`).join(''); }
-function boardCard(it, p){ const st=diveState(it), n=checksDone(it), dur=it.timeIn&&it.timeOut? spanSec(it.timeIn,it.timeOut) : null;
+function boardCard(it, p){ const st=diveState(it), n=checksDone(it), dur=it.timeIn&&it.timeOut? spanSec(it.timeIn,it.timeOut) : null, t=st==='in'? diveTimes(it,p) : null, key=tkKey(p,it);
+  const plan=String(it.planMin||''), opts=PLAN_OPTS.map(String).concat(plan&&!PLAN_OPTS.map(String).includes(plan)?[plan]:[]).sort((a,b)=>a-b);
   const stamp=(k,label,enabled,why)=>it[k]? `<div class="stamp done"><small>${label}</small><b>${esc(it[k])}</b></div>` : `<button class="stamp" data-stamp="${k}" ${enabled?'':'disabled'}><small>${label}</small><b>${enabled?'Tap to stamp':esc(why)}</b></button>`;
-  return `<div class="bcard ${st}" data-bc="${esc(it.id)}"><div class="row" style="justify-content:space-between;align-items:flex-start">
+  return `<div class="bcard ${st}${t&&t.lvl===2?' over':t&&t.lvl===1?' warn':''}${t&&t.acked?' acked':''}" data-bc="${esc(it.id)}"><div class="row" style="justify-content:space-between;align-items:flex-start">
      <div style="flex:1;min-width:0"><div class="nm" style="font-size:20px">${esc(it.diver||'Diver ?')}</div><div class="meta">Dive ${esc(it.numDives||1)}${it.si?' · SI '+esc(it.si)+' min':''}</div>
       <select class="in" data-tank="1" style="margin-top:6px;padding:7px 10px;font-weight:700;width:auto;max-width:100%" ${st==='in'||st==='out'?'disabled':''}><option value="">Tank…</option>${tankOptions(p,it)}</select></div>
      <span class="badge ${st==='in'?'b-over':st==='out'?'b-ok':st==='ready'?'b-pend':'b-soon'}">${st==='in'?'In the water':st==='out'?'Out':st==='ready'?'Ready':'Equipment check'}</span></div>
@@ -1140,8 +1165,11 @@ function boardCard(it, p){ const st=diveState(it), n=checksDone(it), dur=it.time
      <label class="stamp psi"><small>PSI in</small><input data-bpsi="psiIn" inputmode="numeric" value="${esc(it.psiIn||'')}" placeholder="—"></label>
      ${stamp('timeIn','Time in', st==='ready', n<CHECKS.length?'Check first':'PSI in first')}
      ${stamp('timeOut','Time out', st==='in', '—')}
-     <div class="stamp clock"><small>${st==='in'?'In water':'Dive time'}</small><b ${st==='in'?`data-since="${esc(it.timeIn)}"`:''}>${st==='in'?hms(spanSec(it.timeIn,nowHms())) : dur!=null? hms(dur) : '–'}</b></div>
+     <div class="stamp clock"><small>${st==='in'?'In water':'Dive time'}</small><b ${st==='in'?`data-since="${esc(it.timeIn)}"`:''}>${st==='in'?hms(t.el) : dur!=null? hms(dur) : '–'}</b>${st==='in'?`<small class="lft" data-tk="${esc(key)}" data-part="left">${leftTxt(t)}</small>`:it.planMin&&dur!=null?`<small class="lft">planned ${esc(it.planMin)} min</small>`:''}</div>
      <label class="stamp psi"><small>PSI out</small><input data-bpsi="psiOut" inputmode="numeric" value="${esc(it.psiOut||'')}" placeholder="—" ${st==='out'||st==='in'?'':'disabled'}></label></div>
+    <div class="row" style="margin-top:8px;gap:6px;align-items:center;flex-wrap:wrap"><span style="font-size:13px;font-weight:800">⏱ Planned dive time</span>
+     <select class="in" data-plan="1" style="width:auto;padding:7px 10px;font-weight:700" ${st==='out'?'disabled':''}><option value="">None</option>${opts.map(m=>`<option value="${m}" ${m===plan?'selected':''}>${m} min</option>`).join('')}</select>
+     ${st==='in'?'<button class="btn" data-ext="1" style="padding:8px 12px">+5 min</button><button class="btn primary" data-ack="1" style="padding:8px 12px">🔕 Silence</button>':''}</div>
     <div class="row" style="margin-top:8px;gap:6px"><button class="btn" data-det="1" style="flex:1;padding:9px">📝 Full dive log</button>${st==='out'?'<button class="btn dark" data-next="1" style="flex:1;padding:9px">↻ Next dive</button>':''}</div></div>`; }
 function itemTitle(it){ if(it.kind==='dive') return (it.diver||'Diver ?')+(it.timeIn?' · in '+niceTime(it.timeIn):''); return it.name||'(no name yet)'; }
 
@@ -1158,7 +1186,8 @@ VIEWS.packet = () => { const p=pktById(S.sel); if(!p) return '<div class="empty"
   const sec=(k,label,add)=>{ const list=p.items.filter(i=>i.kind===k); return `<h2>${label}</h2>${list.map(i=>`<button class="card navcard" data-it="${esc(i.id)}" style="padding:10px 14px"><b>${esc(itemTitle(i))}</b></button>`).join('')}<button class="btn block" data-add="${k}">＋ ${add}</button>`; };
   const dl=p.items.filter(i=>i.kind==='dive'), inW=dl.filter(i=>diveState(i)==='in');
   const board=`<h2>Dive board ${inW.length?`<span class="badge b-over" style="vertical-align:middle">${inW.length} in the water</span>`:''}</h2>
-   <p class="muted" style="font-size:12.5px;margin:-4px 0 8px">Time In unlocks after the pre-dive check list is complete and PSI in is entered. Each re-entry is a new dive (SOG 300.17).</p>
+   <p class="muted" style="font-size:12.5px;margin:-4px 0 8px">Time In unlocks after the pre-dive check list is complete and PSI in is entered. Each re-entry is a new dive (SOG 300.17). Any number of divers can be in the water at once.</p>
+   <div class="row" style="gap:6px;align-items:center;margin-bottom:10px;font-size:13.5px"><span>⚠️ Warn</span><select class="in" id="pkWarn" style="width:auto;padding:6px 10px">${[2,3,5,10].map(m=>`<option ${m===(Number(p.warnMin)||5)?'selected':''}>${m}</option>`).join('')}</select><span>min before the planned time · ⏰ alarm when it’s up. Keep this screen open – the phone stays awake while divers are in.</span></div>
    ${dl.map(x=>boardCard(x,p)).join('')}<button class="btn block" id="pkAddDiver">＋ Add a diver to the board</button>`;
   return `<h1>${esc(p.caseNo?'Case '+p.caseNo:'On-scene packet')}</h1><p class="sub">Stays on this phone only. Started ${new Date(p.created).toLocaleString('en-US')} by ${esc(p.by||'')}.</p>
    <div class="card"><div class="row"><div style="flex:1"><label class="f" style="margin-top:0">Case #</label><input class="in" id="pkCase" value="${esc(p.caseNo)}"></div><div style="flex:1"><label class="f" style="margin-top:0">Date</label><input class="in" id="pkDate" type="date" value="${esc(p.date)}"></div></div>
@@ -1177,6 +1206,7 @@ BIND.packet = () => { const p=pktById(S.sel); if(!p) return;
   $$('[data-add]').forEach(b=>b.onclick=()=>{ keep(); formSheet(p, blankItem(b.dataset.add), true); });
   $$('[data-it]').forEach(b=>b.onclick=()=>{ keep(); formSheet(p, JSON.parse(JSON.stringify(p.items.find(i=>i.id===b.dataset.it))), false); });
   $('#pkAddDiver').onclick=()=>{ keep(); addDiverSheet(p); };
+  $('#pkWarn').onchange=e=>{ const q=pktById(p.id); q.warnMin=e.target.value; putPacket(q); render(); };
   $$('[data-bc]').forEach(card=>{ const id=card.dataset.bc, item=()=>pktById(p.id).items.find(i=>i.id===id);
     const upd=fn=>{ const q=pktById(p.id), it=q.items.find(i=>i.id===id); fn(it, q); putPacket(q); render(); };
     card.querySelector('[data-chk]').onclick=()=>checkSheet(p, item());
@@ -1184,9 +1214,13 @@ BIND.packet = () => { const p=pktById(S.sel); if(!p) return;
     card.querySelector('[data-tank]').onchange=e=>{ const v=e.target.value, busy=e.target.selectedOptions[0]&&/in use/.test(e.target.selectedOptions[0].textContent);
       upd(it=>{ if(it.tank!==v){ it.tank=v; it.psiIn=''; it.airPsi=''; if(it.checks) it.checks.airOn=false; } });
       toast(busy? 'Heads up – that tank is on another diver’s card' : 'Tank changed – check its pressure (Air On) and enter PSI in'); };
+    card.querySelector('[data-plan]').onchange=e=>{ const v=e.target.value; upd((it,q)=>{ it.planMin=v; it.ackPlan=''; if(v) q.planMin=v; }); toast(v? 'Planned dive time '+v+' min' : 'No planned time – no alarm'); };
+    const ex=card.querySelector('[data-ext]'); ex&&(ex.onclick=()=>upd(it=>{ const t=diveTimes(it,p); it.planMin=String(Math.max(t.plan, Math.ceil(t.el/60))+5); toast(it.diver+' – planned time now '+it.planMin+' min'); }));
+    const ak=card.querySelector('[data-ack]'); ak&&(ak.onclick=()=>ackDive(p.id, id));
     card.querySelectorAll('[data-bpsi]').forEach(i=>i.onchange=()=>{ const v=i.value.replace(/\D/g,''); upd(it=>{ it[i.dataset.bpsi]=v; }); });
     card.querySelectorAll('[data-stamp]').forEach(b=>b.onclick=()=>upd(it=>{ const k=b.dataset.stamp; it[k]=nowHms();
       if(k==='timeOut'){ const d=spanSec(it.timeIn,it.timeOut); if(d!=null) it.bottom=String(Math.round(d/60)); }
+      if(k==='timeIn') audioOn();
       if(k==='timeIn' && it.prevOut){ const si=spanSec(it.prevOut,it.timeIn); if(si!=null) it.si=String(Math.round(si/60)); } toast((k==='timeIn'?'In the water ':'Out of the water ')+it[k]); }));
     const nx=card.querySelector('[data-next]'); nx&&(nx.onclick=()=>nextDiveSheet(pktById(p.id), item())); });
   $('#pkPdf').onclick=()=>{ keep(); pdfSheet(p); };
@@ -1209,7 +1243,7 @@ function nextDiveSheet(p, it){ const tk=cylById(it.tank), left=String(it.psiOut|
     $('#ndTank').onchange=()=>{ const r=$('input[name="ndT"][value="swap"]'); r.checked=true; };
     $('#ndGo').onclick=()=>{ const same=$('input[name="ndT"]:checked').value==='same', tank=same? it.tank : $('#ndTank').value;
       if(!tank){ toast('Pick the fresh tank'); return; }
-      const q=pktById(p.id), n=Object.assign(blankItem('dive'), {diver:it.diver, tank, tender:it.tender, safety:it.safety, numDives:String((Number(it.numDives)||1)+1), checks:{},
+      const q=pktById(p.id), n=Object.assign(blankItem('dive'), {diver:it.diver, tank, tender:it.tender, safety:it.safety, numDives:String((Number(it.numDives)||1)+1), checks:{}, planMin:it.planMin||q.planMin||'',
         airPsi: same? left : '', psiIn: same? left : '',
         airTemp:it.airTemp, waterTemp:it.waterTemp, windSpeed:it.windSpeed, windDir:it.windDir, highTide:it.highTide, lowTide:it.lowTide, bottomType:it.bottomType, vis:it.vis, waterKind:it.waterKind, contaminant:it.contaminant, wxNote:it.wxNote, prevOut:it.timeOut});
       q.items.push(n); putPacket(q); closeSheet(); render(); toast('Dive '+n.numDives+' for '+it.diver+' on '+((cylById(tank)||{}).label||tank)+' – run the equipment check'); }; }); }
@@ -1219,7 +1253,7 @@ function addDiverSheet(p){ const on=p.items.filter(i=>i.kind==='dive'&&diveState
     const sh=$('#sheet'); sh.querySelectorAll('[data-pick]').forEach(s=>s.onchange=()=>{ const o=sh.querySelector('[data-o="'+s.dataset.f+'"]'); o.style.display=s.value==='__other'?'block':'none'; });
     const val=k=>{ const s=sh.querySelector('[data-f="'+k+'"]'); return s.value==='__other'? sh.querySelector('[data-o="'+k+'"]').value.trim() : s.value; };
     $('#adGo').onclick=()=>{ const d=val('diver'); if(!d){ toast('Pick the diver'); return; } if(on.includes(d)){ toast(d+' is already on the board'); return; }
-      const q=pktById(p.id), it=Object.assign(blankItem('dive'), {diver:d, tank:$('#adTank').value, tender:val('tender'), safety:val('safety'), checks:{}}); q.items.push(it); putPacket(q); render(); checkSheet(q, it); }; }); }
+      const q=pktById(p.id), it=Object.assign(blankItem('dive'), {diver:d, tank:$('#adTank').value, tender:val('tender'), safety:val('safety'), planMin:q.planMin||'30', checks:{}}); q.items.push(it); putPacket(q); render(); checkSheet(q, it); }; }); }
 /* the equipment-check gate: check list + tank pressure + vitals */
 function checkSheet(p, it){ const ck=it.checks||{};
   openSheet(`<h3>Pre-dive check – ${esc(it.diver||'')}</h3><p class="sub">Dive ${esc(it.numDives||1)}. All ${CHECKS.length} items unlock Time In.</p>
@@ -1451,14 +1485,58 @@ function render(){
     <button class="btn primary block" id="soIn" style="font-size:17px;padding:14px">Sign in</button></div>`;
     $('#soIn').onclick=()=>signIn(()=>render()); return; }
   if(r==='admin'&&!S.me) S.route='home';
-  v.innerHTML=(VIEWS[r]||VIEWS.home)(); (BIND[r]||(()=>{}))();
+  v.innerHTML=(VIEWS[r]||VIEWS.home)(); (BIND[r]||(()=>{}))(); try{ BARSIG=''; drawDiveBar(); }catch(e){}
   $$('a[data-cyl]').forEach(a=>a.addEventListener('click',e=>e.preventDefault()));
 }
 
 /* open a cylinder straight from its QR label: ?c=80-1 */
 (function(){ const m=/[?&]c=([^&]+)/.exec(location.search); if(m){ const id=decodeURIComponent(m[1]); S.route='one'; S.sel=id; try{ history.replaceState({r:'one',sel:id,i:0},''); }catch(e){} } })();
 render(); load();
-setInterval(()=>{ $$('[data-since]').forEach(b=>{ const d=spanSec(b.dataset.since, nowHms()); if(d!=null) b.textContent=hms(d); }); }, 1000);
+/* ---------- dive timers: status bar, warnings, alarms, keep-awake ---------- */
+let AC=null; function audioOn(){ try{ AC=AC||new (window.AudioContext||window.webkitAudioContext)(); if(AC.state==='suspended') AC.resume(); }catch(e){} }
+document.addEventListener('pointerdown', ()=>{ if(S.route==='packet' || AC) audioOn(); }, {passive:true});
+function beep(lvl){ if(!AC) return; try{ const n=lvl===2?4:2, f=lvl===2?1050:780;
+  for(let i=0;i<n;i++){ const o=AC.createOscillator(), g=AC.createGain(), t=AC.currentTime+i*0.32; o.type='square'; o.frequency.value=f;
+    g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.35,t+0.02); g.gain.exponentialRampToValueAtTime(0.0001,t+0.24); o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t+0.26); } }catch(e){} }
+const ALARM={};
+function alertDive(lvl, it, p){ try{ navigator.vibrate&&navigator.vibrate(lvl===2?[700,200,700,200,700]:[250,120,250]); }catch(e){} beep(lvl);
+  toast(lvl===2? '⏰ '+it.diver+' – planned dive time ('+it.planMin+' min) is UP' : '⚠️ '+it.diver+' – '+(Number(p.warnMin)||5)+' min left'); }
+function ackDive(pid, iid){ const q=pktById(pid), it=q&&q.items.find(i=>i.id===iid); if(!it) return; it.ackPlan=it.planMin; putPacket(q); toast('Alarm silenced for '+it.diver+' – still timing'); if(S.route==='packet'&&S.sel===pid) render(); tick(); }
+let WL=null, WLwait=false;
+async function wake(on){ try{ if(on && !WL && !WLwait && navigator.wakeLock && !document.hidden){ WLwait=true; WL=await navigator.wakeLock.request('screen'); WL.addEventListener('release',()=>{ WL=null; }); }
+  else if(!on && WL){ const w=WL; WL=null; await w.release(); } }catch(e){} WLwait=false; }
+let BARSIG='';
+function drawDiveBar(){ const bar=$('#diveBar'); if(!S.me){ bar.innerHTML=''; BARSIG=''; return; }
+  const onPk=S.route==='packet'? pktById(S.sel) : null, list=[];
+  if(onPk){ const latest={}; onPk.items.filter(i=>i.kind==='dive').forEach(i=>{ latest[i.diver||i.id]=i; }); Object.values(latest).forEach(i=>list.push([onPk,i])); }
+  else packets().forEach(p=>p.items.forEach(i=>{ if(i.kind==='dive' && diveState(i)==='in') list.push([p,i]); }));
+  const inW=list.filter(([,i])=>diveState(i)==='in'), rest=list.filter(([,i])=>diveState(i)!=='in');
+  const sig=JSON.stringify([S.route, list.map(([p,i])=>{ const t=diveState(i)==='in'? diveTimes(i,p) : {}; return [p.id,i.id,i.diver,diveState(i),t.lvl,t.acked,i.planMin]; })]);
+  if(sig===BARSIG) return; BARSIG=sig;
+  if(!list.length || (onPk && !inW.length && !rest.length)){ bar.innerHTML=''; return; }
+  const first=n=>esc(String(n||'Diver').split(' ')[0]);
+  bar.innerHTML=`<div class="dbar"><div class="dbh">🤿 ${inW.length? inW.length+' in the water':'Nobody in the water'}${rest.length? ' · '+rest.length+' on the surface':''}${onPk?'':' – tap a diver for the board'}</div>
+   ${inW.length?`<div class="dchips">${inW.map(([p,i])=>{ const t=diveTimes(i,p), k=esc(tkKey(p,i));
+     return `<div class="dchip ${t.lvl===2?'over':t.lvl===1?'warn':''}" data-go="${esc(p.id)}|${esc(i.id)}" role="button"><span class="dn">${first(i.diver)}${i.tank?` <span style="font-weight:600;color:#aab4c2">${esc((cylById(i.tank)||{label:i.tank}).label)}</span>`:''}</span>
+       <b data-tk="${k}" data-part="el">${hms(t.el)}</b><small data-tk="${k}" data-part="left">${leftTxt(t)}</small>${t.lvl===2&&!t.acked?`<button class="ackb" data-ack2="${esc(p.id)}|${esc(i.id)}">🔕 Silence</button>`:''}</div>`; }).join('')}</div>`:''}
+   ${rest.length?`<div>${rest.map(([p,i])=>{ const st=diveState(i); return `<span class="dmini ${st}">${first(i.diver)} · ${st==='out'? 'Out'+(i.bottom?' ('+esc(i.bottom)+' min)':'') : st==='ready'? 'Ready' : 'Equipment check'}</span>`; }).join('')}</div>`:''}</div>`;
+  bar.querySelectorAll('[data-go]').forEach(c=>c.onclick=e=>{ const a=e.target.closest('[data-ack2]'); const [pid,iid]=(a||c).dataset[a?'ack2':'go'].split('|');
+    if(a){ ackDive(pid,iid); return; }
+    if(!(S.route==='packet' && S.sel===pid)) go('packet', pid);
+    setTimeout(()=>{ const el=document.querySelector('[data-bc="'+iid+'"]'); el&&el.scrollIntoView({behavior:'smooth', block:'center'}); }, 60); }); }
+function tick(){ const now=Date.now(); let any=false;
+  document.documentElement.style.setProperty('--hdrH', $('header.top').offsetHeight+'px');
+  $$('[data-since]').forEach(b=>{ const d=spanSec(b.dataset.since, nowHms()); if(d!=null) b.textContent=hms(d); });
+  packets().forEach(p=>p.items.forEach(it=>{ if(it.kind!=='dive' || diveState(it)!=='in') return; any=true;
+    const t=diveTimes(it,p), key=tkKey(p,it), a=ALARM[key]||(ALARM[key]={lvl:0, at:0});
+    if(t.lvl<a.lvl) a.lvl=t.lvl;
+    else if(t.lvl>a.lvl){ a.lvl=t.lvl; a.at=now; if(!(t.lvl===2&&t.acked)) alertDive(t.lvl,it,p); }
+    else if(t.lvl===2 && !t.acked && now-a.at>15000){ a.at=now; alertDive(2,it,p); }   // keeps going until silenced
+    $$('[data-tk="'+key+'"]').forEach(el=>{ el.textContent= el.dataset.part==='el'? hms(t.el) : leftTxt(t); });
+    const card=S.route==='packet' && S.sel===p.id && document.querySelector('[data-bc="'+it.id+'"]');
+    if(card){ card.classList.toggle('warn', t.lvl===1); card.classList.toggle('over', t.lvl===2); card.classList.toggle('acked', t.acked); } }));
+  drawDiveBar(); wake(any); }
+setInterval(tick, 1000); document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) tick(); });
 setInterval(()=>{ if(LIVE && !document.hidden && !$('#sheet').classList.contains('open')) load(true); }, 90e3);
 </script>
 </body>
