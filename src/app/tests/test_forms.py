@@ -50,7 +50,17 @@ async def main():
         it = await pg.evaluate("packets()[0].items[0]"); assert it['bottom'] == '23' and it['psiOut'] == '1400', it
         # next dive: new check needed, SI from previous time out
         await pg.click('.bcard [data-next]'); await pg.wait_for_timeout(300)
+        assert '1400 psi' in await pg.inner_text('#sheet')   # same-tank option shows what's left
+        await pg.select_option('#ndTank', '80-3'); await pg.click('#ndGo'); await pg.wait_for_timeout(300)
         assert await pg.locator('.bcard').count() == 2 and await pg.locator('.bcard').nth(1).locator('[data-stamp="timeIn"]').is_disabled()
+        it2 = await pg.evaluate("packets()[0].items[1]"); assert it2['tank'] == '80-3' and it2['psiIn'] == '' and it2['numDives'] == '2', it2
+        # tank swap before Time In clears the Air On check and PSI in
+        await pg.evaluate("(()=>{ const q=packets()[0]; const it=q.items[1]; CHECKS.forEach(([k])=>{ it.checks[k]=true; }); it.psiIn='3100'; putPacket(q); render(); })()")
+        assert not await pg.locator('.bcard').nth(1).locator('[data-stamp="timeIn"]').is_disabled()
+        await pg.locator('.bcard').nth(1).locator('[data-tank]').select_option('80-4'); await pg.wait_for_timeout(200)
+        it2 = await pg.evaluate("packets()[0].items[1]"); assert it2['tank'] == '80-4' and it2['psiIn'] == '' and not it2['checks']['airOn'], it2
+        assert await pg.locator('.bcard').nth(1).locator('[data-stamp="timeIn"]').is_disabled()
+        assert await pg.locator('.bcard').nth(0).locator('[data-tank]').is_disabled()   # tank locked once the dive started
         await pg.evaluate("(()=>{ const q=packets()[0]; const it=q.items[1]; CHECKS.forEach(([k])=>{ it.checks[k]=true; }); it.psiIn='3100'; const d=new Date(Date.now()-60e3*0); it.prevOut=(x=>{ x.setMinutes(x.getMinutes()-15); return [x.getHours(),x.getMinutes(),x.getSeconds()].map(n=>String(n).padStart(2,'0')).join(':'); })(new Date()); putPacket(q); render(); })()")
         await pg.locator('.bcard').nth(1).locator('[data-stamp="timeIn"]').click(); await pg.wait_for_timeout(200)
         it2 = await pg.evaluate("packets()[0].items[1]"); assert it2['numDives'] == '2' and it2['si'] == '15', it2
