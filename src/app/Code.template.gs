@@ -28,7 +28,7 @@ const DIVE_HEADERS = ['Dive ID', 'Date', 'Start Time', 'Purpose', 'Goal / Skills
   'Special Equipment', 'Exposure', 'How Exposure Occurred', 'Logged By', 'Last Updated', 'Updated By',
   'Tide', 'Water Temp Source'];   // added 12/3/2026 at the end so a Sheet with dives keeps its columns
 const DCOL = DIVE_HEADERS.length; // 41 = 24 dive fields + 12 person fields + 3 + EXTRA_DIVE_FIELDS (2)
-const SEED_DIVERS = ['Chad Lobo', 'Chris Savage', 'David Hanley', 'Ethan Woods', 'James Maloney', 'Kevin Pool', 'Ryan Howlett'];
+const SEED_DIVERS = ['Chad Lobo', 'Chris Savage', 'David Hanley', 'Ethen Woods', 'James Maloney', 'Kevin Pool', 'Ryan Howlett'];
 const CYL_HEADERS = ['ID', 'Name', 'Type', 'Color', 'Capacity', 'Mfr', 'Model', 'DOT Spec', 'Service PSI', 'Serial',
   'Last Hydro', 'Last Visual', 'Visual Inspector', 'Inspector #', 'Status', 'Location', 'Notes', 'Assigned To', 'Last Updated', 'Updated By'];
 const NCOL = CYL_HEADERS.length; // 20; columns U and V are formula columns (Next Hydro, Next Visual)
@@ -36,7 +36,7 @@ const LOG_HEADERS = ['Timestamp', 'Action', 'Item ID', 'Item', 'Serial', 'Result
 const CREW_HEADERS = ['Shift', 'Unit', 'Position', 'Name'];
 const ADMIN_HEADERS = ['Name', 'PIN'];
 const SEED_ADMINS = ['Chris Savage'];
-const API_VERSION = 9;   // 8: shared dive boards (boardSync, listBoards, deleteBoard) · 9: 4-digit join codes (findBoard)
+const API_VERSION = 10;   // 8: shared dive boards (boardSync, listBoards, deleteBoard) · 9: 4-digit join codes (findBoard)
 const BOARDS = 'Boards';
 const BOARD_HEADERS = ['Board ID', 'Updated', 'Rev', 'Type', 'Name', 'Date', 'Location', 'In Water', 'JSON', 'JSON 2', 'JSON 3', 'JSON 4', 'JSON 5', 'JSON 6', 'JSON 7', 'JSON 8', 'Code'];   // Code added in v9 (last, so older tabs keep their columns)
 const BOARD_CHUNK = 45000;   // a Sheet cell holds 50,000 characters
@@ -381,7 +381,17 @@ function saveDiver(a, x) {
   if (!n) throw new Error('Enter a name');
   withLock_(() => {
     const sh = SpreadsheetApp.getActive().getSheetByName(DIVERS), list = readDivers_();
-    if (x.remove) {
+    if (x.rename) {   // fix a name everywhere it is used (roster, pony/cylinder assignment, gear, team dive log)
+      const to = clean_(String(x.rename).trim(), 60); if (!to) throw new Error('Enter the new name');
+      if (list.indexOf(n) < 0) throw new Error('Not on the roster'); if (to !== n && list.indexOf(to) >= 0) throw new Error(to + ' is already on the roster');
+      sh.getRange(findRow_(sh, n), 1).setValue(to);
+      const fix = (tab, col) => { const t = SpreadsheetApp.getActive().getSheetByName(tab); if (!t || t.getLastRow() < 2) return 0;
+        const rg = t.getRange(2, col, t.getLastRow() - 1, 1), v = rg.getValues(); let k = 0;
+        const nv = v.map(row => { if (String(row[0]) === n) { k++; return [to]; } return row; }); if (k) rg.setValues(nv); return k; };
+      const counts = [fix(CYL, CYL_FIELDS.indexOf('diver') + 1), fix(GEAR, 2), fix(DIVES, DIVE_HEADERS.indexOf('Person') + 1)];
+      const lg = SpreadsheetApp.getActive().getSheetByName(LOG); lg.getRange(lg.getLastRow() + 1, 1, 1, LOG_HEADERS.length).setValues([logRow_({ ts: new Date().toISOString(), action: 'ADMIN', id: '', cyl: 'Dive Team roster', serial: '', result: '', date: '', by: '',
+        name: clean_(a.name, 60), unit: 'Admin', notes: 'Renamed ' + n + ' to ' + to + ' (' + counts[0] + ' cylinder, ' + counts[1] + ' gear, ' + counts[2] + ' dive-log rows)' })]);
+    } else if (x.remove) {
       if (readGear_().some(g => g.diver === n && g.status !== 'Retired') || readCyls_().some(c => c.diver === n)) throw new Error('Turn in or move their gear and pony first');
       const r = findRow_(sh, n); if (r < 0) throw new Error('Not on the roster');
       sh.deleteRow(r);

@@ -22,6 +22,7 @@ async def main():
         await pg.goto("file://" + os.getcwd() + "/Index.html"); await pg.wait_for_timeout(600)
         await pg.evaluate("S.me={name:'Chris Savage',unit:'Special Operations'}; go('forms')"); await pg.wait_for_timeout(200)
         await pg.click('#pkNew'); await pg.wait_for_timeout(200)
+        await pg.evaluate("(()=>{ const q=packets()[0]; q.shared=false; savePackets(packets().map(x=>x.id===q.id?q:x)); render(); })()")   # one-phone test; sharing is tested in test_share.py
         await pg.fill('#pkCase', '26-004512'); await pg.dispatch_event('#pkCase', 'change')
         await pg.click('#pkGps'); await pg.wait_for_timeout(1500)
         assert 'Brittlebank Park' in await pg.input_value('#pkLoc')
@@ -60,11 +61,14 @@ async def main():
         assert await pg.locator('[data-stamp="timeIn"]').is_disabled()
         assert '11/12' in await pg.inner_text('.bcard')
         await pg.click('.bcard [data-chk]'); await pg.locator('#sheet [data-ck]').nth(11).check()
-        assert await pg.input_value('#sheet [data-f="supervisor"]') == 'Chris Savage'   # defaults to the board's staff/supervisor
-        await pg.select_option('#sheet [data-f="supervisor"]', ''); await pg.click('#ckSave'); await pg.wait_for_timeout(200)
+        assert await pg.input_value('#sheet [data-f="supervisor"]') == ''   # not the person filling out the board – must be picked
+        assert await pg.input_value('#pkStaff') == 'Chris Savage' if await pg.locator('#pkStaff').count() else True
+        await pg.click('#ckSave'); await pg.wait_for_timeout(200)
         assert await pg.locator('#sheet.open').count() == 1 and not await pg.evaluate("checkedOK(packets()[0].items[0])")   # no supervisor, no clearance
         await pg.select_option('#sheet [data-f="supervisor"]', 'David Hanley'); await pg.click('#ckSave'); await pg.wait_for_timeout(300)
         assert await pg.evaluate("packets()[0].items[0].supervisor") == 'David Hanley' and 'Supervisor: David Hanley' in await pg.inner_text('.bcard')
+        assert await pg.evaluate("packets()[0].lastSup") == 'David Hanley'   # next diver's check starts with the last supervisor picked
+        vt = (await pg.inner_text('#view')).lower(); assert 'filled out by' in vt and 'staff / supervisor' not in vt
         assert await pg.input_value('.bcard [data-bpsi="psiIn"]') == '3200'   # from the "Air On" tank pressure
         assert not await pg.locator('[data-stamp="timeIn"]').is_disabled()
         await pg.screenshot(path=SHOTS + '/30_board_ready.png', full_page=True)
@@ -124,7 +128,7 @@ async def main():
         await pg.evaluate("""(()=>{ window.VIB=[]; navigator.vibrate=x=>{ VIB.push(x); return true; };
           const ago=m=>{ const d=new Date(Date.now()-m*60000); return [d.getHours(),d.getMinutes(),d.getSeconds()].map(n=>String(n).padStart(2,'0')).join(':'); };
           const q=packets()[0]; const mk=(d,t,plan,m)=>{ const it=Object.assign(blankItem('dive'),{diver:d,tank:t,checks:{},psiIn:'3000',planMin:String(plan),timeIn:ago(m)}); CHECKS.forEach(([k])=>it.checks[k]=true); return it; };
-          q.items.push(mk('Ethan Woods','80-5',30,27), mk('David Hanley','80-6',20,21)); putPacket(q); render(); })()""")
+          q.items.push(mk('Ethen Woods','80-5',30,27), mk('David Hanley','80-6',20,21)); putPacket(q); render(); })()""")
         await pg.wait_for_timeout(1300)
         assert await pg.locator('#diveBar .dchip').count() == 2, await pg.inner_text('#diveBar')
         assert await pg.locator('#diveBar .dchip.warn').count() == 1 and await pg.locator('#diveBar .dchip.over').count() == 1
@@ -143,7 +147,7 @@ async def main():
         assert await pg.locator('#diveBar .dchip').count() == 2
         await pg.click('#diveBar .dchip >> nth=0'); await pg.wait_for_timeout(400)
         assert await pg.evaluate("S.route") == 'packet'
-        await pg.evaluate("(()=>{ const q=packets()[0]; q.items=q.items.filter(i=>!['Ethan Woods','David Hanley'].includes(i.diver)); putPacket(q); render(); })()")
+        await pg.evaluate("(()=>{ const q=packets()[0]; q.items=q.items.filter(i=>!['Ethen Woods','David Hanley'].includes(i.diver)); putPacket(q); render(); })()")
         await pg.evaluate("(()=>{ const q=packets()[0]; const it=q.items[1]; CHECKS.forEach(([k])=>{ it.checks[k]=true; }); it.psiIn='3100'; const d=new Date(Date.now()-60e3*0); it.prevOut=(x=>{ x.setMinutes(x.getMinutes()-15); return [x.getHours(),x.getMinutes(),x.getSeconds()].map(n=>String(n).padStart(2,'0')).join(':'); })(new Date()); putPacket(q); render(); })()")
         await pg.locator('.bcard').nth(1).locator('[data-stamp="timeIn"]').click(); await pg.wait_for_timeout(200)
         it2 = await pg.evaluate("packets()[0].items[1]"); assert it2['numDives'] == '2' and it2['si'] == '15', it2
@@ -197,12 +201,12 @@ async def main():
         # DAN-roster style: add a group, tags in order (no team letters)
         await pg.evaluate("render()"); await pg.wait_for_timeout(150)
         await pg.click('#pkAddDiver'); await pg.wait_for_timeout(200); await pg.click('#adGroup'); await pg.wait_for_timeout(200)
-        for n in ('Chad Lobo', 'Ethan Woods', 'James Maloney'): await pg.check(f'[data-gd="{n}"]')
+        for n in ('Chad Lobo', 'Ethen Woods', 'James Maloney'): await pg.check(f'[data-gd="{n}"]')
         await pg.fill('#gdOther', 'Lampkin'); await pg.click('#gdGo'); await pg.wait_for_timeout(200)
         assert await pg.locator('#sheet.open').count() == 1   # outside divers need an agency
         await pg.select_option('#gdAg', 'BCSO'); await pg.click('#gdGo'); await pg.wait_for_timeout(300)
         g = await pg.evaluate("packets()[0].items.filter(i=>i.kind==='dive').map(i=>[i.diver,i.tag,i.team||''])")
-        assert g[1:] == [['Chad Lobo','1',''],['Ethan Woods','2',''],['James Maloney','3',''],['Lampkin (BCSO)','4','']], g
+        assert g[1:] == [['Chad Lobo','1',''],['Ethen Woods','2',''],['James Maloney','3',''],['Lampkin (BCSO)','4','']], g
         assert await pg.locator('[data-bf="team"]').count() == 0
         # weight on a card applies to that diver
         await pg.locator('.bcard').nth(1).locator('[data-bf="weightLbs"]').fill('14'); await pg.locator('.bcard').nth(1).locator('[data-bf="weightLbs"]').dispatch_event('change'); await pg.wait_for_timeout(200)

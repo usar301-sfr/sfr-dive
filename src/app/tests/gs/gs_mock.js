@@ -152,6 +152,17 @@ err(() => G.saveDiver(A, { name: 'Ryan Howlett', remove: true }), /Turn in/);
 d = G.saveDiver(A, { name: 'New Diver' }); assert.ok(d.divers.includes('New Diver'));
 err(() => G.saveDiver(A, { name: 'New Diver' }), /Already/);
 d = G.saveDiver(A, { name: 'New Diver', remove: true }); assert.ok(!d.divers.includes('New Diver'));
+// rename fixes the spelling everywhere: roster, assigned pony/cylinder, gear, team dive log rows
+{ const before = G.getData(), who = before.divers.find(n => before.cyls.some(c => c.diver === n)) || before.divers[0];
+  const pony = before.cyls.filter(c => c.diver === who).length, gear = before.gear.filter(g => g.diver === who).length;
+  err(() => G.saveDiver(A, { name: who, rename: 'Chad Lobo' }), /already on the roster/);
+  err(() => G.saveDiver(A, { name: 'Nobody Here', rename: 'X Y' }), /Not on the roster/);
+  d = G.saveDiver(A, { name: who, rename: 'Renamed Diver' });
+  assert.ok(d.divers.includes('Renamed Diver') && !d.divers.includes(who));
+  assert.strictEqual(d.cyls.filter(c => c.diver === 'Renamed Diver').length, pony); assert.strictEqual(d.gear.filter(g => g.diver === 'Renamed Diver').length, gear);
+  assert.ok(!d.cyls.some(c => c.diver === who) && !d.gear.some(g => g.diver === who));
+  assert.ok(d.log.some(l => /Renamed .* to Renamed Diver/.test(l.notes)));
+  d = G.saveDiver(A, { name: 'Renamed Diver', rename: who }); assert.ok(d.divers.includes(who)); }
 err(() => G.saveDiver({ name: 'Chris Savage', pin: 'bad' }, { name: 'Y' }), /Wrong PIN/);
 d = G.deleteGear(A, 'G-0002'); assert.strictEqual(d.gear.length, 1); assert.match(d.log[0].notes, /Deleted/);
 const J = (a, b) => assert.strictEqual(JSON.stringify(a), JSON.stringify(b));

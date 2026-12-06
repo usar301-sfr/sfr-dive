@@ -32,14 +32,14 @@ async def main():
             await A.click('#pkAddDiver'); await A.select_option('#sheet [data-f="diver"]', 'Kevin Pool'); await A.select_option('#adTank', 'SSA'); await A.click('#adGo'); await A.wait_for_timeout(300)
             for i in range(12): await A.locator('#sheet [data-ck]').nth(i).check()
             await A.fill('#sheet [data-f="bpSys"]', '128'); await A.fill('#sheet [data-f="pulse"]', '72')   # vitals – must stay on phone A
-            await A.click('#ckSave'); await A.wait_for_timeout(1500)
+            await A.select_option('#sheet [data-f="supervisor"]', 'David Hanley'); await A.click('#ckSave'); await A.wait_for_timeout(1500)
             assert 'Shared live with the team' in await A.inner_text('#pkSync'), await A.inner_text('#pkSync')
             # phone B finds it under Team dive boards and joins
             await B.evaluate("go('forms')"); await B.wait_for_timeout(1500)
             assert 'Training – Shared test' in await B.inner_text('#view'), await B.inner_text('#view')
             await B.click('[data-join]'); await B.wait_for_timeout(600)
             assert await B.evaluate("S.route") == 'packet' and await B.locator('.bcard').count() == 1
-            kb = await B.evaluate("pktById(S.sel).items[0]"); assert kb['diver'] == 'Kevin Pool' and 'bpSys' not in kb and 'pulse' not in kb and kb['supervisor'] == 'Chris Savage', kb
+            kb = await B.evaluate("pktById(S.sel).items[0]"); assert kb['diver'] == 'Kevin Pool' and 'bpSys' not in kb and 'pulse' not in kb and kb['supervisor'] == 'David Hanley', kb
             # B stamps Time In → A sees Kevin in the water within a few seconds
             await B.click('.bcard [data-stamp="timeIn"]'); await B.wait_for_timeout(5500)
             ka = await A.evaluate("pktById(S.sel).items[0]"); assert ka['timeIn'] and ka['timeInBy'] == 'Ryan Howlett' and ka['bpSys'] == '128', ka
@@ -63,7 +63,7 @@ async def main():
             await A.evaluate("go('forms')"); await A.wait_for_timeout(200); await A.click('#pkNew'); await A.wait_for_timeout(300)
             await A.fill('#pkCase', '26-0099'); await A.dispatch_event('#pkCase', 'change')
             await A.evaluate("(()=>{ const q=pktById(S.sel); q.items.push(Object.assign(blankItem('witness'),{name:'Jane Witness', ssn:'123-45-6789'})); putPacket(q); render(); })()")
-            await A.click('#pkAddDiver'); await A.select_option('#sheet [data-f="diver"]', 'Ethan Woods'); await A.select_option('#adTank', 'SSA'); await A.click('#adGo'); await A.wait_for_timeout(300)
+            await A.click('#pkAddDiver'); await A.select_option('#sheet [data-f="diver"]', 'Ethen Woods'); await A.select_option('#adTank', 'SSA'); await A.click('#adGo'); await A.wait_for_timeout(300)
             await A.evaluate("closeSheet()"); await A.wait_for_timeout(1500)
             iid = await A.evaluate("S.sel")
             await A.click('[data-invite]'); await A.wait_for_timeout(250)
@@ -72,17 +72,17 @@ async def main():
             await B.evaluate("go('home')"); await B.wait_for_timeout(1800)
             hv = (await B.inner_text('#view')).lower(); assert 'incident dive board' in hv and 'case 26-0099' in hv, hv[:400]
             await B.click('[data-join="' + iid + '"]'); await B.wait_for_timeout(700)
-            assert await B.evaluate("S.route") == 'packet' and 'Ethan Woods' in await B.inner_text('#view') and 'Jane Witness' not in await B.inner_text('#view')
+            assert await B.evaluate("S.route") == 'packet' and 'Ethen Woods' in await B.inner_text('#view') and 'Jane Witness' not in await B.inner_text('#view')
             C = await phone('David Hanley')
             await C.goto("file://" + os.getcwd() + "/Index.html?b=" + iid); await C.wait_for_timeout(1800)
             assert await C.evaluate("S.route") == 'packet' and await C.evaluate("S.sel") == iid, await C.evaluate("[S.route,S.sel]")
-            cv = (await C.inner_text('#view')).lower(); assert 'case 26-0099' in cv and 'ethan woods' in cv and 'jane witness' not in cv, cv[:300]
+            cv = (await C.inner_text('#view')).lower(); assert 'case 26-0099' in cv and 'ethen woods' in cv and 'jane witness' not in cv, cv[:300]
             assert '123-45-6789' not in json.dumps(await C.evaluate("packets()"))
-            # C runs Ethan's check and stamps him in → A and B both see it
+            # C runs Ethen's check and stamps him in → A and B both see it
             await C.click('.bcard [data-chk]'); await C.wait_for_timeout(250)
             for i in range(12): await C.locator('#sheet [data-ck]').nth(i).check()
-            await C.click('#ckSave'); await C.wait_for_timeout(300); await C.click('.bcard [data-stamp="timeIn"]'); await C.wait_for_timeout(5500)
-            assert (await A.evaluate("pktById(S.sel).items.find(i=>i.diver==='Ethan Woods').timeInBy")) == 'David Hanley'
+            await C.select_option('#sheet [data-f="supervisor"]', 'Chris Savage'); await C.click('#ckSave'); await C.wait_for_timeout(300); await C.click('.bcard [data-stamp="timeIn"]'); await C.wait_for_timeout(5500)
+            assert (await A.evaluate("pktById(S.sel).items.find(i=>i.diver==='Ethen Woods').timeInBy")) == 'David Hanley'
             assert '1 in the water' in (await B.inner_text('#diveBar')).lower()
             await C.screenshot(path='/tmp/sfrdive_shots/47_join_link.png')
             # D joins by typing the 4-digit board code on the Overview
@@ -97,7 +97,7 @@ async def main():
             await D.fill('#jcIn', wrong); await D.wait_for_timeout(800); assert await D.evaluate("S.route") == 'home'
             await D.fill('#jcIn', ''); await D.type('#jcIn', code, delay=60); await D.wait_for_timeout(1500)
             assert await D.evaluate("[S.route, S.sel]") == ['packet', iid], await D.evaluate("[S.route, S.sel]")
-            assert 'ethan woods' in (await D.inner_text('#view')).lower()
+            assert 'ethen woods' in (await D.inner_text('#view')).lower()
             await D.screenshot(path='/tmp/sfrdive_shots/49_code_join.png')
             # phone A loses signal mid-dive: still works, changes wait, then send when the signal is back
             await A.evaluate("go('packet', %r)" % iid); await A.wait_for_timeout(300)

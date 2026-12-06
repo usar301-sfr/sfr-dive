@@ -164,7 +164,7 @@ async def main():
         await pg.evaluate("go('divestats')"); await pg.wait_for_timeout(200)
         rep = (await pg.inner_text('#view')).lower(); assert 'chris savage' in rep and 'special equipment' in rep and 'cylinder use' in rep, rep[:400]
         await pg.screenshot(path=SHOTS + '/21_report.png', full_page=True)
-        u = await pg.evaluate("gearUse(S.gear.find(g=>g.diver==='Ethan Woods'&&g.cat==='Full-face mask'))"); assert u['n'] == 1 and u['m'] == 8, u
+        u = await pg.evaluate("gearUse(S.gear.find(g=>g.diver==='Ethen Woods'&&g.cat==='Full-face mask'))"); assert u['n'] == 1 and u['m'] == 8, u
         # admin: unlock with practice PIN, add a cylinder
         await pg.evaluate("go('admin')"); await pg.fill("#admPin", "0000"); await pg.click("#admGo"); await pg.wait_for_timeout(200)
         await pg.click("#admAdd"); await pg.fill('[data-k="id"]', "80-7"); await pg.fill('[data-k="label"]', "80 #7"); await pg.fill('[data-k="serial"]', "TEST123")

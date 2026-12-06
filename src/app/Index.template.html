@@ -365,7 +365,9 @@ const demo = {
     if((d.photos||[]).some(p=>p.dive===id)) throw new Error('Delete this dive’s photos first');
     d.log.unshift(diveLogRow(d.dives[k],'ADMIN',who,'Admin',new Date().toISOString(),'Deleted dive record')); d.dives.splice(k,1); this.save(d); return this.getData(); },
   async saveDiver(a, x){ this.auth(a); const d=this.load(); const n=String(x.name||'').trim(); if(!n) throw new Error('Enter a name');
-    if(x.remove){ if(d.gear.some(g=>g.diver===n&&g.status!=='Retired')||d.cyls.some(c=>c.diver===n)) throw new Error('Turn in or move their gear and pony first'); d.divers=d.divers.filter(v=>v!==n); }
+    if(x.rename){ const to=String(x.rename).trim(); if(!to) throw new Error('Enter the new name'); if(d.divers.indexOf(n)<0) throw new Error('Not on the roster'); if(to!==n && d.divers.indexOf(to)>=0) throw new Error(to+' is already on the roster');
+      d.divers=d.divers.map(v=>v===n?to:v).sort(); d.cyls.forEach(c=>{ if(c.diver===n) c.diver=to; }); d.gear.forEach(g=>{ if(g.diver===n) g.diver=to; }); d.dives.forEach(v=>v.people.forEach(q=>{ if(q.diver===n) q.diver=to; })); }
+    else if(x.remove){ if(d.gear.some(g=>g.diver===n&&g.status!=='Retired')||d.cyls.some(c=>c.diver===n)) throw new Error('Turn in or move their gear and pony first'); d.divers=d.divers.filter(v=>v!==n); }
     else { if(d.divers.indexOf(n)>=0) throw new Error('Already on the team'); d.divers.push(n); d.divers.sort(); }
     this.save(d); return this.getData(); }
 };
@@ -530,7 +532,7 @@ function placeFromOsm(j){ const a=(j&&j.address)||{}, out=[]; [j&&j.name, a.road
 /*</SHARED>*/
 /*<SHARED>*/
 /* ---------- shared dive boards: what syncs and how changes merge – same rules on the phone and in Code.gs ---------- */
-const BOARD_HDR = ['mode','title','caseNo','date','location','lat','lng','staff','waterTemp','vis','planMin','warnMin','acMin','cond','by','created','code'];   // code: 4-digit join code, set by the server only
+const BOARD_HDR = ['mode','title','caseNo','date','location','lat','lng','staff','waterTemp','vis','planMin','warnMin','acMin','cond','by','created','code','lastSup'];   // code: 4-digit join code, set by the server only
 const BOARD_PRIVATE = ['bpSys','bpDia','pulse','resp','bgl','vitalsTime'];   // vitals stay on the phone they were taken on
 const BOARD_STAMPS = ['timeIn','timeOut'];                                     // first stamp wins
 const BOARD_DAYS = 14;
@@ -1467,7 +1469,7 @@ VIEWS.packet = () => { const p=pktById(S.sel); if(!p) return '<div class="empty"
   const tr=isTrain(p), hasInfo=p.items.some(i=>i.kind!=='dive');
   return `<h1>${esc(pktName(p))}</h1><div id="pkSync" class="card" style="padding:8px 12px;font-size:13.5px;margin:6px 0">${syncLine(p)}</div><p class="sub">${modeBadge(p)} ${p.shared? (tr?'Vitals stay on the phone they were entered on.':'Vitals, witness and victim forms stay on this phone.') : 'Stays on this phone only.'} Started ${new Date(p.created).toLocaleString('en-US')} by ${esc(p.by||'')}.</p>
    <div class="card"><div class="row"><div style="flex:1">${tr?`<label class="f" style="margin-top:0">Training</label><input class="in" id="pkTitle" value="${esc(p.title||'')}" placeholder="e.g. Search patterns">`:`<label class="f" style="margin-top:0">Case #</label><input class="in" id="pkCase" value="${esc(p.caseNo)}">`}</div><div style="flex:1"><label class="f" style="margin-top:0">Date</label><input class="in" id="pkDate" type="date" value="${esc(p.date)}"></div></div>
-    <div class="row"><div style="flex:2"><label class="f">Staff / supervisor</label><input class="in" id="pkStaff" value="${esc(p.staff??p.by??'')}"></div><div style="flex:1"><label class="f">Water °F</label><input class="in" id="pkWT" inputmode="decimal" value="${esc(p.waterTemp??'')}"></div><div style="flex:1"><label class="f">Vis (ft)</label><input class="in" id="pkVis" inputmode="decimal" value="${esc(p.vis??'')}"></div></div>
+    <div class="row"><div style="flex:2"><label class="f">Filled out by</label><input class="in" id="pkStaff" value="${esc(p.staff??p.by??'')}"></div><div style="flex:1"><label class="f">Water °F</label><input class="in" id="pkWT" inputmode="decimal" value="${esc(p.waterTemp??'')}"></div><div style="flex:1"><label class="f">Vis (ft)</label><input class="in" id="pkVis" inputmode="decimal" value="${esc(p.vis??'')}"></div></div>
     <label class="f">Location</label><input class="in" id="pkLoc" value="${esc(p.location)}" placeholder="Where the victim was last seen / dive site">
     <button class="btn block" id="pkGps" style="margin-top:6px">📍 ${p.lat!==''?'Update':'Use my'} location</button><div class="muted" style="font-size:12.5px;margin-top:4px">${p.lat!==''?`📍 ${p.lat}, ${p.lng} · <a href="https://maps.google.com/?q=${p.lat},${p.lng}" target="_blank" rel="noopener">map</a>`:''}</div></div>
    ${board}${tr?'':sec('witness','Witnesses','Witness')+sec('victim','Victims','Victim')}
@@ -1585,7 +1587,7 @@ function nextDiveSheet(p, it){ const tk=cylById(it.tank), left=String(it.psiOut|
       const n=Object.assign(blankItem('dive'), {diver:it.diver, tank, tender:it.tender, safety:it.safety, numDives:String(num), checks, planMin:it.planMin||q.planMin||'', tag:it.tag||'', o2: same? (it.o2||'') : '',
         weightLbs: mode==='changed'&&chg.has('weights')? $('#ndLbs').value.replace(/\D/g,'') : it.weightLbs||'', altPsi: mode==='full'? '' : it.altPsi||'',
         airPsi: mode==='full'? (same? left : '') : psi, psiIn: mode==='full'? (same? left : '') : psi,
-        checkMode: mode, changed:[...chg], supervisor: sup, checkBy: S.me? S.me.name : '', checkAt: nowHms(),
+        checkMode: mode, changed:[...chg], supervisor: (q.lastSup=sup), checkBy: S.me? S.me.name : '', checkAt: nowHms(),
         airTemp:it.airTemp, waterTemp:it.waterTemp, windSpeed:it.windSpeed, windDir:it.windDir, highTide:it.highTide, lowTide:it.lowTide, bottomType:it.bottomType, vis:it.vis, waterKind:it.waterKind, contaminant:it.contaminant, wxNote:it.wxNote, prevOut:it.timeOut});
       condFill(n, q.cond); q.items.push(n); putPacket(q); closeSheet(); render();
       if(checkedOK(n) && n.psiIn) toast('Dive '+num+' for '+it.diver+' – quick check done, ready for Time In');
@@ -1619,12 +1621,12 @@ function addGroupSheet(p){ const on=new Set(p.items.filter(i=>i.kind==='dive').m
 function rosterRows(p){ const rows=[...boardDivers(p).entries()].map(([n,l])=>({name:l[0].diver||'?', tag:l[l.length-1].tag||'', weight:l[l.length-1].weightLbs||'', dives:l.slice().sort((a,b)=>(Number(a.numDives)||1)-(Number(b.numDives)||1))}));
   return rows.sort((a,b)=>(Number(a.tag)||999)-(Number(b.tag)||999)); }
 function rosterSheet(p){ const rows=rosterRows(p), nd=Math.max(1,...rows.map(r=>r.dives.length)), hm=t=>t? esc(t.slice(0,5)) : '';
-  openSheet(`<h3>Dive roster</h3><p class="sub">${niceDay(p.date)}${p.location?' · '+esc(p.location):''}${p.staff?' · Staff: '+esc(p.staff):''}${p.waterTemp?' · Water '+esc(p.waterTemp)+' °F':''}${p.vis?' · Vis '+esc(p.vis)+' ft':''}</p>
+  openSheet(`<h3>Dive roster</h3><p class="sub">${niceDay(p.date)}${p.location?' · '+esc(p.location):''}${p.staff?' · Filled out by '+esc(p.staff):''}${p.waterTemp?' · Water '+esc(p.waterTemp)+' °F':''}${p.vis?' · Vis '+esc(p.vis)+' ft':''}</p>
     <div class="tblwrap"><table class="osha rep"><tr><th>Tag</th><th>Name</th><th>Lbs</th>${Array.from({length:nd},(_,i)=>`<th>D${i+1} start</th><th>In</th><th>End</th><th>Out</th><th>Depth</th>`).join('')}</tr>
      ${rows.map(r=>`<tr><td><b>${esc(r.tag)}</b></td><td>${esc(r.name)}</td><td>${esc(r.weight)}</td>${Array.from({length:nd},(_,i)=>{ const d=r.dives[i]; return d? `<td>${esc(d.psiIn||'')}</td><td>${hm(d.timeIn)}</td><td>${esc(d.psiOut||'')}</td><td>${hm(d.timeOut)}</td><td>${d.maxDepth?esc(d.maxDepth)+' ft':''}</td>` : '<td></td><td></td><td></td><td></td><td></td>'; }).join('')}</tr>`).join('')||'<tr><td colspan="8" class="muted">No divers on the board yet.</td></tr>'}</table></div>
     <p class="muted" style="font-size:12.5px">The roster is the first page of the packet PDF.</p>`); }
 function rosterPage(pg, p){ const L=50, R=562, rows=rosterRows(p), nd=Math.max(1,...rows.map(r=>r.dives.length)); let y=118;
-  fld(pg,L,y,250,'Location:',p.location); fld(pg,315,y,R-315,'Water Temp.:',p.waterTemp,{unit:'°F'}); y+=20; fld(pg,L,y,250,'Staff:',p.staff||p.by); fld(pg,315,y,R-315,'Visibility:',p.vis,{unit:'ft'}); y+=22;
+  fld(pg,L,y,250,'Location:',p.location); fld(pg,315,y,R-315,'Water Temp.:',p.waterTemp,{unit:'°F'}); y+=20; fld(pg,L,y,250,'Filled out by:',p.staff||p.by); fld(pg,315,y,R-315,'Visibility:',p.vis,{unit:'ft'}); y+=22;
   for(let b=0;b<nd;b+=2){ const W=[32,130,30], dw=40, cols=W.concat(Array(8).fill(dw)), xs=[L]; cols.forEach(w=>xs.push(xs[xs.length-1]+w));
     const rh=17; pg.text(xs[3]+dw*2-textW('DIVE '+(b+1),9,true)/2,y,'DIVE '+(b+1),9,true); pg.text(xs[7]+dw*2-textW('DIVE '+(b+2),9,true)/2,y,'DIVE '+(b+2),9,true); y+=6;
     const hd=['Tag','Name','Lbs','Start psi','Time in','End psi','Time out','Start psi','Time in','End psi','Time out'];
@@ -1675,7 +1677,7 @@ function addDiverSheet(p){ const on=p.items.filter(i=>i.kind==='dive'&&diveState
     $('#adGo').onclick=()=>{ if(pickNeedsAgency(sh,'diver')){ toast('Pick their agency'); return; } const d=val('diver'); if(!d){ toast('Pick the diver'); return; } if(on.includes(d)){ toast(d+' is already on the board'); return; }
       const q=pktById(p.id), it=Object.assign(blankItem('dive'), {diver:d, tank:$('#adTank').value, tender:val('tender'), safety:val('safety'), planMin:q.planMin||'30', tag:nextTag(q), supervisor:supDefault(q), checks:{}}); condFill(it, q.cond); q.items.push(it); putPacket(q); render(); checkSheet(q, it); }; }); }
 /* the equipment-check gate: check list + tank pressure + vitals */
-const supDefault = (p, it) => (it&&it.supervisor) || (p&&(p.staff||p.by)) || '';
+const supDefault = (p, it) => (it&&it.supervisor) || (p&&p.lastSup) || '';   // last supervisor picked on this board – never the person filling it out
 function supOptions(v){ const names=[...new Set(S.divers.concat(v?[v]:[]))]; return `<option value="">Pick…</option>${names.map(n=>`<option ${n===v?'selected':''}>${esc(n)}</option>`).join('')}`; }
 function checkNote(it){ if(!it.checkMode || it.checkMode==='full') return it.supervisor? 'Checked and cleared by dive supervisor '+it.supervisor : ''; const prev=(Number(it.numDives)||2)-1;
   return (it.checkMode==='quick'? `Quick check – no changes since dive ${prev}` : 'Changed since dive '+prev+': '+(it.changed||[]).map(k=>(CHECKS.find(c=>c[0]===k)||[k,k])[1]).join(', '))+(it.supervisor?' · Dive supervisor '+it.supervisor:''); }
@@ -1691,6 +1693,7 @@ function checkSheet(p, it){ const ck=it.checks||{};
     $('#ckSave').onclick=()=>{ const sh=$('#sheet'), q=pktById(p.id), x=q.items.find(i=>i.id===it.id);
       const supSel=sh.querySelector('[data-f="supervisor"]'), sup=pickVal(sh,'supervisor');
       const allTicked=[...sh.querySelectorAll('[data-ck]')].every(c=>c.checked); if(allTicked && !sup){ toast('Pick the dive supervisor'); supSel.focus(); return; }
+      if(sup) q.lastSup=sup;
       x.checks={}; sh.querySelectorAll('[data-ck]').forEach(c=>x.checks[c.dataset.ck]=c.checked);
       sh.querySelectorAll('[data-f]').forEach(i=>{ if(i.dataset.f!=='supervisor') x[i.dataset.f]=i.value.trim(); }); x.supervisor=sup; if(!x.psiIn && x.airPsi) x.psiIn=x.airPsi;   // tank pressure from "Air On" check
       if((x.bpSys||x.pulse) && !x.vitalsTime) x.vitalsTime=nowHms().slice(0,5);
@@ -1906,11 +1909,14 @@ function gearUse(g){ const tag=Object.keys(EQUIP_TO_CAT).find(k=>EQUIP_TO_CAT[k]
 /* admin: team roster */
 function diverAdmin(){
   openSheet(`<h3>Dive Team roster</h3><p class="sub">Divers who get an issued-gear page.</p>
-    ${S.divers.map(d=>`<div class="tl" style="align-items:center"><div style="flex:1"><b>${esc(d)}</b></div><button class="btn" data-rm="${esc(d)}" style="padding:8px 12px">Remove</button></div>`).join('')}
+    ${S.divers.map(d=>`<div class="tl" style="align-items:center"><div style="flex:1"><b>${esc(d)}</b></div><button class="btn" data-ren="${esc(d)}" style="padding:8px 12px">Rename</button><button class="btn" data-rm="${esc(d)}" style="padding:8px 12px">Remove</button></div>`).join('')}
+    <p class="muted" style="font-size:12.5px">Rename fixes the spelling everywhere: roster, ponies, gear and the team dive log.</p>
     <label class="f">Add a diver</label><div class="row"><input class="in" id="dvName" placeholder="First and last name" list="dvList"><button class="btn dark" id="dvAdd">Add</button></div>
     <datalist id="dvList">${S.crew.map(c=>`<option>${esc(c.name)}</option>`).join('')}</datalist>`, ()=>{
     const save=async x=>{ try{ take(await api.saveDiver({name:S.adm.n,pin:S.adm.pin}, x)); toast('Roster saved'); diverAdmin(); render(); }catch(err){ toast(err.message); } };
-    $('#dvAdd').onclick=()=>save({name:$('#dvName').value}); $$('[data-rm]').forEach(b=>b.onclick=()=>{ if(!b.dataset.sure){ b.dataset.sure='1'; b.textContent='Sure?'; return; } save({name:b.dataset.rm, remove:true}); }); });
+    $('#dvAdd').onclick=()=>save({name:$('#dvName').value}); $$('[data-rm]').forEach(b=>b.onclick=()=>{ if(!b.dataset.sure){ b.dataset.sure='1'; b.textContent='Sure?'; return; } save({name:b.dataset.rm, remove:true}); });
+    $$('[data-ren]').forEach(b=>b.onclick=()=>{ const n=b.dataset.ren; openSheet(`<h3>Rename</h3><p class="sub">Fixes ${esc(n)} everywhere: roster, ponies, gear and the team dive log.</p><input class="in" id="rnTo" value="${esc(n)}"><button class="btn primary block" id="rnGo" style="margin-top:10px">Save the new name</button>`, ()=>{
+      const i=$('#rnTo'); i.focus(); i.select(); $('#rnGo').onclick=()=>{ const to=i.value.trim(); if(!to||to===n){ diverAdmin(); return; } save({name:n, rename:to}); }; }); }); });
 }
 
 function render(){
