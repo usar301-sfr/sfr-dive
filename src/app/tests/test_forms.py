@@ -55,6 +55,11 @@ async def main():
         await pg.evaluate("closeSheet()"); await pg.wait_for_timeout(250); await pg.click('.bcard [data-chk]'); await pg.wait_for_timeout(250)
         # check sheet opened: tick 11 of 12 → still locked
         boxes = pg.locator('#sheet [data-ck]'); n = await boxes.count(); assert n == 12
+        await pg.click('#ckAllB'); await pg.wait_for_timeout(150)   # Check all → every box ticked, cursor lands in the first empty PSI/weight box
+        assert await pg.evaluate("[...document.querySelectorAll('#sheet [data-ck]')].every(c=>c.checked)")
+        assert await pg.evaluate("document.activeElement.dataset.f") == 'airPsi'
+        await pg.screenshot(path=SHOTS + '/29_check_all.png')
+        await boxes.nth(11).uncheck()
         for i in range(11): await boxes.nth(i).check()
         await pg.fill('#sheet [data-f="airPsi"]', '3200'); await pg.fill('#sheet [data-f="bpSys"]', '128'); await pg.fill('#sheet [data-f="bpDia"]', '82'); await pg.fill('#sheet [data-f="pulse"]', '76')
         await pg.click('#ckSave'); await pg.wait_for_timeout(300)
