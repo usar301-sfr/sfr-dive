@@ -646,7 +646,7 @@ async function load(quiet){
   try{ const d=await api.getData(); take(d); if(LIVE){ try{ sset(DATA_KEY, JSON.stringify({at:new Date().toISOString(), d})); }catch(e){} } S.stale=null;
     setStatus(LIVE?'live':'demo', LIVE?'Live':SANDBOX?'Sandbox':'Preview'); render(); }
   catch(err){ let c=null; if(LIVE){ try{ c=JSON.parse(sget(DATA_KEY)||'null'); }catch(e){} }
-    if(c && c.d){ if(!S.stale){ take(c.d); render(); } S.stale=c.at; setStatus('off','Offline');
+    if(c && c.d){ const first=!S.stale; S.stale=c.at; setStatus('off','Offline'); if(first){ take(c.d); try{ render(); }catch(e){ console.error(e); } }
       if(!quiet) toast('📴 No signal – showing what was loaded '+new Date(c.at).toLocaleString('en-US',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})+'. Dive boards keep working.'); }
     else { setStatus('off','Offline'); if(!quiet) toast('Could not load: '+err.message); render(); } }
 }

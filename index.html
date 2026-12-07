@@ -239,7 +239,7 @@ table.osha td.over{background:#fbe3e1;font-weight:700}table.osha td.soon{backgro
 <div class="toast" id="toast"></div>
 
 <script src="config.js"></script>
-<script>window.SFRDIVE_BUILD="1796608403";
+<script>window.SFRDIVE_BUILD="1796608797";
 (function(){ // auto-update: if a newer version is on GitHub, load it (skips while a pop-up is open)
   function chk(){ try{ if(location.protocol!=='https:'||document.querySelector('#sheet.open')) return; var u=location.pathname;
     fetch(u+'?nc='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(t){ var m=t.match(/SFRDIVE_BUILD="(\d+)"/);
@@ -2953,7 +2953,7 @@ async function load(quiet){
   try{ const d=await api.getData(); take(d); if(LIVE){ try{ sset(DATA_KEY, JSON.stringify({at:new Date().toISOString(), d})); }catch(e){} } S.stale=null;
     setStatus(LIVE?'live':'demo', LIVE?'Live':SANDBOX?'Sandbox':'Preview'); render(); }
   catch(err){ let c=null; if(LIVE){ try{ c=JSON.parse(sget(DATA_KEY)||'null'); }catch(e){} }
-    if(c && c.d){ if(!S.stale){ take(c.d); render(); } S.stale=c.at; setStatus('off','Offline');
+    if(c && c.d){ const first=!S.stale; S.stale=c.at; setStatus('off','Offline'); if(first){ take(c.d); try{ render(); }catch(e){ console.error(e); } }
       if(!quiet) toast('📴 No signal – showing what was loaded '+new Date(c.at).toLocaleString('en-US',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})+'. Dive boards keep working.'); }
     else { setStatus('off','Offline'); if(!quiet) toast('Could not load: '+err.message); render(); } }
 }

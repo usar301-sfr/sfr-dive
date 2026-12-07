@@ -1,10 +1,14 @@
 """Two phones on one shared dive board, both talking to the real Code.gs (tests/gs/gs_server.js).
 Run from src/app: python3 tests/test_share.py   (prints "errors: []" when clean)"""
-import asyncio, os, sys, json, subprocess, time, urllib.request
+import asyncio, os, sys, json, subprocess, time, urllib.request, tempfile, shutil
 from playwright.async_api import async_playwright
-PORT = 8767; API = 'https://fake-gas.test/exec'
+PORT = 8767; WEB = 8773; API = 'https://fake-gas.test/exec'
+APP = f'http://127.0.0.1:{WEB}/index.html'   # served like the real site (file:// pages don't keep storage reliably across a reload)
 async def main():
-    srv = subprocess.Popen(['node', 'tests/gs/gs_server.js', str(PORT)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT); time.sleep(0.8)
+    srv = subprocess.Popen(['node', 'tests/gs/gs_server.js', str(PORT)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    site = tempfile.mkdtemp(prefix='sfrdive_site_')   # laid out like the live site: index.html + the offline helper
+    shutil.copy('Index.html', os.path.join(site, 'index.html')); shutil.copy('../../sw.js', site)
+    web = subprocess.Popen([sys.executable, '-m', 'http.server', str(WEB), '--bind', '127.0.0.1'], cwd=site, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(0.8)
     errs = []
     try:
         async with async_playwright() as p:
@@ -23,7 +27,7 @@ async def main():
                 for host in ("https://api.weather.gov/**", "https://nominatim.openstreetmap.org/**", "https://api.tidesandcurrents.noaa.gov/**", "https://fonts.googleapis.com/**", "https://fonts.gstatic.com/**"):
                     await ctx.route(host, lambda r: r.abort())
                 pg = await ctx.new_page(); pg.on("pageerror", lambda e: errs.append(name + ': ' + str(e))); pg.ctx = ctx; pg.state = state
-                await pg.goto("file://" + os.getcwd() + "/Index.html"); await pg.wait_for_timeout(900)
+                await pg.goto(APP); await pg.wait_for_timeout(900)
                 return pg
             A = await phone('Chris Savage'); B = await phone('Ryan Howlett')
             # phone A starts a training board and adds Kevin on surface-supplied air
@@ -74,7 +78,7 @@ async def main():
             await B.click('[data-join="' + iid + '"]'); await B.wait_for_timeout(700)
             assert await B.evaluate("S.route") == 'packet' and 'Ethen Woods' in await B.inner_text('#view') and 'Jane Witness' not in await B.inner_text('#view')
             C = await phone('David Hanley')
-            await C.goto("file://" + os.getcwd() + "/Index.html?b=" + iid); await C.wait_for_timeout(1800)
+            await C.goto(APP + "?b=" + iid); await C.wait_for_timeout(1800)
             assert await C.evaluate("S.route") == 'packet' and await C.evaluate("S.sel") == iid, await C.evaluate("[S.route,S.sel]")
             cv = (await C.inner_text('#view')).lower(); assert 'case 26-0099' in cv and 'ethen woods' in cv and 'jane witness' not in cv, cv[:300]
             assert '123-45-6789' not in json.dumps(await C.evaluate("packets()"))
@@ -126,6 +130,6 @@ async def main():
             await A.evaluate("closeSheet()")
             await b.close()
     finally:
-        srv.kill()
+        srv.kill(); web.kill()
     print("errors:", errs); sys.exit(1 if errs else 0)
 asyncio.run(main())
