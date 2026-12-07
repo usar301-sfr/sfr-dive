@@ -787,7 +787,7 @@ VIEWS.home = () => { const n=counts(), ev=dueEvents().filter(e=>e.d.st!=='ok').s
    <button class="card navcard" data-nav="sog" style="margin:0"><h3>📘 SOG 300.17</h3><p>Dive Operations, line signals, modes</p></button></div>
   <button class="card navcard" data-nav="due"><h3>📅 Due list</h3><p>Cylinder visual and hydro dates, and gear service, for the next 12 months.</p></button>
   <button class="card navcard" data-nav="log"><h3>📋 Activity log</h3><p>Every fill, inspection and status change, with who logged it.</p></button>
-  <div class="card" style="background:#f6f8fc"><b>Coming next</b><p class="muted" style="margin:4px 0 0;font-size:13.5px">Storage spots, pre-dive and monthly checks, and uploading dives from personal dive computers.</p></div>`; };
+  <div class="card"><b>Coming next</b><p class="muted" style="margin:4px 0 0;font-size:13.5px">Storage spots, weekly issued-gear checks and quarterly inventory, a scene survey form, dive-table alerts, and uploading dives from personal dive computers.</p></div>`; };
 BIND.home = () => { bindCodeJoin(); $$('[data-join]').forEach(b=>b.onclick=()=>joinBoard(b.dataset.join)); $$('[data-openb]').forEach(b=>b.onclick=()=>go('packet', b.dataset.openb)); $$('[data-f]').forEach(b=>b.onclick=()=>{ S.cf=b.dataset.f; go('cyls'); }); $$('[data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav)); bindCyl(); bindGear(); bindDive(); };
 
 VIEWS.cyls = () => { const q=S.q.trim().toLowerCase();
