@@ -36,9 +36,9 @@ const LOG_HEADERS = ['Timestamp', 'Action', 'Item ID', 'Item', 'Serial', 'Result
 const CREW_HEADERS = ['Shift', 'Unit', 'Position', 'Name'];
 const ADMIN_HEADERS = ['Name', 'PIN'];
 const SEED_ADMINS = ['Chris Savage'];
-const API_VERSION = 11;   // 8: shared dive boards · 9: 4-digit board codes · 10: rename a diver · 11: ERDI certs + swim tests (Quals tab)
+const API_VERSION = 12;   // 8: shared dive boards · 9: 4-digit board codes · 10: rename a diver · 11: ERDI certs + swim tests (Quals tab) · 12: cert agency, facility, instructor
 const QUALS = 'Quals';
-const QUAL_HEADERS = ['ID', 'Diver', 'Type', 'Certification', 'Cert #', 'Date', 'Expires', 'Result', '500 m swim', '15-min tread', '800 m MSF swim', '100 m tow', 'Evaluator', 'Notes', 'Logged By', 'Logged At'];
+const QUAL_HEADERS = ['ID', 'Diver', 'Type', 'Certification', 'Cert #', 'Date', 'Expires', 'Result', '500 m swim', '15-min tread', '800 m MSF swim', '100 m tow', 'Evaluator', 'Notes', 'Logged By', 'Logged At', 'Agency', 'Facility', 'Instructor'];   // Agency/Facility/Instructor added v12 (last, so older tabs keep their columns)
 const BOARDS = 'Boards';
 const BOARD_HEADERS = ['Board ID', 'Updated', 'Rev', 'Type', 'Name', 'Date', 'Location', 'In Water', 'JSON', 'JSON 2', 'JSON 3', 'JSON 4', 'JSON 5', 'JSON 6', 'JSON 7', 'JSON 8', 'Code'];   // Code added in v9 (last, so older tabs keep their columns)
 const BOARD_CHUNK = 45000;   // a Sheet cell holds 50,000 characters
@@ -411,6 +411,7 @@ function saveDiver(a, x) {
 function qualSheet_() {
   const ss = SpreadsheetApp.getActive(); let sh = ss.getSheetByName(QUALS);
   if (!sh) { sh = ss.insertSheet(QUALS); sh.getRange(1, 1, 1, QUAL_HEADERS.length).setValues([QUAL_HEADERS]); sh.getRange('F:G').setNumberFormat('@'); styleHead_(sh, QUAL_HEADERS.length); }
+  else if (String(sh.getRange(1, 17).getValue()) !== 'Agency') sh.getRange(1, 17, 1, 3).setValues([QUAL_HEADERS.slice(16)]).setFontWeight('bold');
   return sh;
 }
 function readQuals_() {
@@ -418,7 +419,8 @@ function readQuals_() {
   const ev = (v) => { const t = String(v || ''); return { pass: /^pass/i.test(t), time: (t.split('·')[1] || '').trim() }; };
   return sh.getRange(2, 1, sh.getLastRow() - 1, QUAL_HEADERS.length).getValues().filter(r => r[0]).map(r => ({
     id: String(r[0]), diver: String(r[1]), kind: r[2] === 'Swim test' ? 'SWIM' : 'CERT', level: String(r[3]), number: String(r[4]), date: dayText_(r[5]), expires: dayText_(r[6]), result: String(r[7]),
-    events: r[2] === 'Swim test' ? { s500: ev(r[8]), tread: ev(r[9]), msf800: ev(r[10]), tow100: ev(r[11]) } : {}, evaluator: String(r[12]), notes: String(r[13]), by: String(r[14]), at: String(r[15]) }));
+    events: r[2] === 'Swim test' ? { s500: ev(r[8]), tread: ev(r[9]), msf800: ev(r[10]), tow100: ev(r[11]) } : {}, evaluator: String(r[12]), notes: String(r[13]), by: String(r[14]), at: String(r[15]),
+    agency: String(r[16] || (/^ERD/.test(String(r[3])) ? 'ERDI' : '')), facility: String(r[17] || ''), instructor: String(r[18] || '') }));
 }
 /** entry = {name, unit, quals:[…]} – several divers at once (a swim test session) or one certification. Anyone signed in. */
 function saveQuals(entry) {
@@ -433,7 +435,8 @@ function saveQuals(entry) {
     const ev = (q, k) => q.kind === 'SWIM' ? (q.events[k].pass ? 'Pass' : 'Fail') + (q.events[k].time ? ' · ' + q.events[k].time : '') : '';
     const now = new Date().toISOString();
     const rows = clean.map(q => ['Q-' + String(++n).padStart(4, '0'), clean_(q.diver, 80), q.kind === 'SWIM' ? 'Swim test' : 'Certification', clean_(q.level, 80), clean_(q.number, 40), q.date, q.expires, q.result,
-      ev(q, 's500'), ev(q, 'tread'), ev(q, 'msf800'), ev(q, 'tow100'), clean_(q.evaluator, 80), clean_(q.notes, 500), who, now]);
+      ev(q, 's500'), ev(q, 'tread'), ev(q, 'msf800'), ev(q, 'tow100'), clean_(q.evaluator, 80), clean_(q.notes, 500), who, now,
+      clean_(q.agency, 40), clean_(q.facility, 120), clean_(q.instructor, 120)]);
     sh.getRange(sh.getLastRow() + 1, 1, rows.length, QUAL_HEADERS.length).setValues(rows);
   });
   return getData();
@@ -954,7 +957,12 @@ function noaaTide(j, whenMs, st){ const ev=((j&&j.predictions)||[]).map(p=>({t:n
 function placeFromOsm(j){ const a=(j&&j.address)||{}, out=[]; [j&&j.name, a.road, a.city||a.town||a.village||a.hamlet||a.county].forEach(v=>{ if(v && out.indexOf(v)<0) out.push(v); }); return out.join(', '); }
 
 /* ---------- ERDI certifications & the annual swim test (SOG 300.17 Training Requirements) ---------- */
-const CERT_LEVELS = ['ERDI Public Safety Diver Level 1','ERDI Public Safety Diver Level 2','ERDI Supervisor','ERDI Instructor'];
+const CERT_AGENCIES = ['ERDI','SDI','TDI','PADI','NAUI','SSI','DAN','Other'];
+/* ratings as they print on the cards (suggestions only – any rating can be typed) */
+const CERT_SUGGEST = { ERDI: ['ERD 1 Diver Technician','ERD II Diver Technician','ERD Supervisor','ERD Instructor'],
+  SDI: ['Open Water Scuba Diver','Advanced Adventure Diver','Rescue Diver','Divemaster SDI','Computer Nitrox Diver','Specialty Diver'], TDI: ['Nitrox Diver','Advanced Nitrox Diver'] };
+/* public-safety ladder, lowest to highest – picks the level shown for a diver (older names kept so earlier entries still rank) */
+const CERT_LEVELS = ['ERD 1 Diver Technician','ERDI Public Safety Diver Level 1','ERD II Diver Technician','ERDI Public Safety Diver Level 2','ERD Supervisor','ERDI Supervisor','ERD Instructor','ERDI Instructor'];
 const SWIM_EVENTS = [['s500','500 m swim (with or without mask or goggles)'],['tread','15-minute tread – last 2 minutes hands out of the water'],['msf800','800 m mask, snorkel and fins swim'],['tow100','100 m tired-diver tow']];
 const SWIM_MONTHS = 12;
 const QUAL_FIELDS = ['id','diver','kind','level','number','date','expires','result','events','evaluator','notes'];
@@ -962,8 +970,9 @@ const QUAL_FIELDS = ['id','diver','kind','level','number','date','expires','resu
 function cleanQual(o, todayStr){ const t=s=>String(s==null?'':s).trim(), q={kind: o.kind==='SWIM'?'SWIM':'CERT'};
   q.diver=t(o.diver).slice(0,80); if(!q.diver) throw new Error('Pick the diver');
   q.date=t(o.date); if(!isoDay(q.date)) throw new Error('Enter the date'); if(todayStr && q.date>todayStr) throw new Error('That date is in the future');
-  q.notes=t(o.notes).slice(0,500); q.evaluator=t(o.evaluator).slice(0,80); q.number=''; q.expires=''; q.level=''; q.events={}; q.result='';
-  if(q.kind==='CERT'){ q.level=t(o.level).slice(0,80); if(!q.level) throw new Error('Pick the certification'); q.number=t(o.number).slice(0,40);
+  q.notes=t(o.notes).slice(0,500); q.evaluator=t(o.evaluator).slice(0,80); q.number=''; q.expires=''; q.level=''; q.events={}; q.result=''; q.agency=''; q.facility=''; q.instructor='';
+  if(q.kind==='CERT'){ q.level=t(o.level).slice(0,80); if(!q.level) throw new Error('Enter the rating as it reads on the card'); q.number=t(o.number).slice(0,40);
+    q.agency=t(o.agency).slice(0,40); q.facility=t(o.facility).slice(0,120); q.instructor=t(o.instructor).slice(0,120);
     q.expires=t(o.expires); if(q.expires && !isoDay(q.expires)) throw new Error('Check the expiration date'); q.result='Certified'; }
   else { if(!q.evaluator) throw new Error('Enter who ran the swim test'); const ev=o.events||{};
     SWIM_EVENTS.forEach(([k])=>{ const e=ev[k]||{}; q.events[k]={pass:!!e.pass, time:t(e.time).slice(0,12)}; });

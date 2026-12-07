@@ -536,7 +536,12 @@ function placeFromOsm(j){ const a=(j&&j.address)||{}, out=[]; [j&&j.name, a.road
 /*</SHARED>*/
 /*<SHARED>*/
 /* ---------- ERDI certifications & the annual swim test (SOG 300.17 Training Requirements) ---------- */
-const CERT_LEVELS = ['ERDI Public Safety Diver Level 1','ERDI Public Safety Diver Level 2','ERDI Supervisor','ERDI Instructor'];
+const CERT_AGENCIES = ['ERDI','SDI','TDI','PADI','NAUI','SSI','DAN','Other'];
+/* ratings as they print on the cards (suggestions only – any rating can be typed) */
+const CERT_SUGGEST = { ERDI: ['ERD 1 Diver Technician','ERD II Diver Technician','ERD Supervisor','ERD Instructor'],
+  SDI: ['Open Water Scuba Diver','Advanced Adventure Diver','Rescue Diver','Divemaster SDI','Computer Nitrox Diver','Specialty Diver'], TDI: ['Nitrox Diver','Advanced Nitrox Diver'] };
+/* public-safety ladder, lowest to highest – picks the level shown for a diver (older names kept so earlier entries still rank) */
+const CERT_LEVELS = ['ERD 1 Diver Technician','ERDI Public Safety Diver Level 1','ERD II Diver Technician','ERDI Public Safety Diver Level 2','ERD Supervisor','ERDI Supervisor','ERD Instructor','ERDI Instructor'];
 const SWIM_EVENTS = [['s500','500 m swim (with or without mask or goggles)'],['tread','15-minute tread – last 2 minutes hands out of the water'],['msf800','800 m mask, snorkel and fins swim'],['tow100','100 m tired-diver tow']];
 const SWIM_MONTHS = 12;
 const QUAL_FIELDS = ['id','diver','kind','level','number','date','expires','result','events','evaluator','notes'];
@@ -544,8 +549,9 @@ const QUAL_FIELDS = ['id','diver','kind','level','number','date','expires','resu
 function cleanQual(o, todayStr){ const t=s=>String(s==null?'':s).trim(), q={kind: o.kind==='SWIM'?'SWIM':'CERT'};
   q.diver=t(o.diver).slice(0,80); if(!q.diver) throw new Error('Pick the diver');
   q.date=t(o.date); if(!isoDay(q.date)) throw new Error('Enter the date'); if(todayStr && q.date>todayStr) throw new Error('That date is in the future');
-  q.notes=t(o.notes).slice(0,500); q.evaluator=t(o.evaluator).slice(0,80); q.number=''; q.expires=''; q.level=''; q.events={}; q.result='';
-  if(q.kind==='CERT'){ q.level=t(o.level).slice(0,80); if(!q.level) throw new Error('Pick the certification'); q.number=t(o.number).slice(0,40);
+  q.notes=t(o.notes).slice(0,500); q.evaluator=t(o.evaluator).slice(0,80); q.number=''; q.expires=''; q.level=''; q.events={}; q.result=''; q.agency=''; q.facility=''; q.instructor='';
+  if(q.kind==='CERT'){ q.level=t(o.level).slice(0,80); if(!q.level) throw new Error('Enter the rating as it reads on the card'); q.number=t(o.number).slice(0,40);
+    q.agency=t(o.agency).slice(0,40); q.facility=t(o.facility).slice(0,120); q.instructor=t(o.instructor).slice(0,120);
     q.expires=t(o.expires); if(q.expires && !isoDay(q.expires)) throw new Error('Check the expiration date'); q.result='Certified'; }
   else { if(!q.evaluator) throw new Error('Enter who ran the swim test'); const ev=o.events||{};
     SWIM_EVENTS.forEach(([k])=>{ const e=ev[k]||{}; q.events[k]={pass:!!e.pass, time:t(e.time).slice(0,12)}; });
@@ -652,7 +658,7 @@ async function send(e){
 }
 
 /* ---------- navigation, drawer, sheet ---------- */
-const MENU = [['Dive Team',[['home','🏠','Overview'],['cyls','🤿','Cylinders'],['divers','👤','Divers & issued gear'],['quals','🏅','ERDI certs & swim test'],['dives','🌊','Dive log'],['divestats','📊','Time reports'],['forms','📝','Dive board & forms'],['sog','📘','SOG 300.17 Dive Operations'],['due','📅','Due list'],['log','📋','Activity log']]],
+const MENU = [['Dive Team',[['home','🏠','Overview'],['cyls','🤿','Cylinders'],['divers','👤','Divers & issued gear'],['quals','🏅','Certifications & swim test'],['dives','🌊','Dive log'],['divestats','📊','Time reports'],['forms','📝','Dive board & forms'],['sog','📘','SOG 300.17 Dive Operations'],['due','📅','Due list'],['log','📋','Activity log']]],
   ['Print',[['print','🖨','Cylinder log (OSHA)'],['labels','🏷','Cylinder QR labels']]],
   ['App',[['share','📱','Share the app (QR code)'],['admin','🔒','Admin']]]];
 let navIdx=0;
@@ -739,6 +745,8 @@ const lastSwim = n => qualsOf(n).filter(q=>q.kind==='SWIM' && q.result==='Pass')
 function swimState(n){ const latest=qualsOf(n).filter(q=>q.kind==='SWIM').sort((a,b)=>b.date.localeCompare(a.date)||String(b.id).localeCompare(String(a.id)))[0];
   if(latest && latest.result!=='Pass') return {st:'fail', next:null, days:null, last:lastSwim(n), failed:latest};   // most recent test not met: off active status until passed
   const l=lastSwim(n); if(!l) return {st:'none', next:null, days:null, last:null}; const [y,m]=l.date.split('-'); return Object.assign(due(m+'/'+y, SWIM_MONTHS), {last:l}); }
+const certsOf = n => qualsOf(n).filter(q=>q.kind==='CERT').sort((a,b)=>b.date.localeCompare(a.date));
+const certAgency = q => q.agency || (/^ERD/.test(q.level)? 'ERDI' : '');
 function certOf(n){ const c=qualsOf(n).filter(q=>q.kind==='CERT'); const rank=x=>{ const i=CERT_LEVELS.indexOf(x.level); return i<0? -1 : i; };
   return c.sort((a,b)=>rank(b)-rank(a) || b.date.localeCompare(a.date))[0]||null; }
 const qualPeople = () => [...new Set(S.divers.concat((S.quals||[]).map(q=>q.diver)))];
@@ -931,32 +939,47 @@ VIEWS.divers = () => { const stock=liveGear(gearOf(STOCK)), free=ponies().filter
 BIND.divers = () => { $$('[data-diver]').forEach(b=>b.onclick=()=>go('diver', b.dataset.diver)); };
 
 VIEWS.quals = () => { const people=qualPeople().sort((a,b)=>(S.divers.includes(b)-S.divers.includes(a))||a.localeCompare(b));
-  return `<h1>ERDI certs &amp; swim test</h1><p class="sub">SOG 300.17: an annual swim qualification to the ERDI Public Safety Swim Test – 500 m swim, 15-minute tread (last 2 minutes hands out), 800 m mask/snorkel/fins swim, 100 m tired-diver tow. Anyone who doesn’t meet it comes off active dive status until they do. Due ${SWIM_MONTHS} months after the last pass.</p>
+  return `<h1>Certifications &amp; swim test</h1><p class="sub">SOG 300.17: an annual swim qualification to the ERDI Public Safety Swim Test – 500 m swim, 15-minute tread (last 2 minutes hands out), 800 m mask/snorkel/fins swim, 100 m tired-diver tow. Anyone who doesn’t meet it comes off active dive status until they do. Due ${SWIM_MONTHS} months after the last pass.</p>
    <div class="btns noprint"><button class="btn primary" id="qSwim">🏊 Record a swim test</button><button class="btn dark" id="qCert">＋ Add a certification</button></div>
+   ${S.me?`<button class="btn block" id="qMine" style="margin-top:8px">🪪 My certifications</button>`:''}
    <div class="card" style="padding:4px 14px;margin-top:12px">${people.map(n=>{ const c=certOf(n), d=swimState(n);
      return `<button class="tl" data-q="${esc(n)}" style="width:100%;background:none;border:0;border-top:1px solid var(--line);text-align:left;cursor:pointer;align-items:center;font:inherit;color:inherit">
-       <div style="flex:1"><b>${esc(n)}</b><div class="muted" style="font-size:12.5px">${c? esc(c.level)+(c.number?' · #'+esc(c.number):'') : 'No ERDI certification on file'}</div></div>${swimBadge(d)}</button>`; }).join('')||'<div class="empty">No divers yet.</div>'}</div>
+       <div style="flex:1"><b>${esc(n)}</b><div class="muted" style="font-size:12.5px">${c? esc(c.level)+(certsOf(n).length>1?' · +'+(certsOf(n).length-1)+' more':'') : 'No certifications on file'}</div></div>${swimBadge(d)}</button>`; }).join('')||'<div class="empty">No divers yet.</div>'}</div>
    <p class="muted" style="font-size:12.5px">Berkeley County and other agencies’ divers can be added too – pick “Someone else – other agency” when you record a swim test or certification.</p>`; };
-BIND.quals = () => { $('#qSwim').onclick=()=>swimTestSheet(); $('#qCert').onclick=()=>certSheet(''); $$('[data-q]').forEach(b=>b.onclick=()=>qualSheet(b.dataset.q)); };
-function qualSheet(n){ const qs=qualsOf(n).sort((a,b)=>b.date.localeCompare(a.date)), d=swimState(n);
+BIND.quals = () => { $('#qMine')&&($('#qMine').onclick=()=>qualSheet(S.me.name)); $('#qSwim').onclick=()=>swimTestSheet(); $('#qCert').onclick=()=>certSheet(''); $$('[data-q]').forEach(b=>b.onclick=()=>qualSheet(b.dataset.q)); };
+function certCard(q){ const ag=certAgency(q);
+  return `<div class="card" style="padding:10px 12px;border-left:5px solid ${ag==='ERDI'?'var(--red)':ag==='SDI'||ag==='TDI'?'var(--blue)':'var(--line)'}"><div class="row" style="justify-content:space-between;gap:8px"><div>${ag?`<span class="badge ${ag==='ERDI'?'b-over':'b-pend'}">${esc(ag)}</span> `:''}<b style="font-size:16px">${esc(q.level)}</b></div><span class="muted" style="font-size:12.5px;white-space:nowrap">${niceDay(q.date)}</span></div>
+    <div class="muted" style="font-size:13px;margin-top:4px">${[q.number?'Cert / member # '+esc(q.number):'', q.facility?'Facility: '+esc(q.facility):'', q.instructor?'Instructor: '+esc(q.instructor):'', q.expires?'Expires '+niceDay(q.expires):'', q.notes?esc(q.notes):''].filter(Boolean).join('<br>')}<br><span style="font-size:12px">Entered by ${esc(q.by||'')}</span></div>
+    ${isAdmin()?`<button class="btn" data-qdel="${esc(q.id)}" style="margin-top:6px;padding:6px 10px">Delete (admin – for mistakes)</button>`:''}</div>`; }
+function qualSheet(n){ const certs=certsOf(n), swims=qualsOf(n).filter(q=>q.kind==='SWIM').sort((a,b)=>b.date.localeCompare(a.date)), d=swimState(n);
   const evTxt=q=>SWIM_EVENTS.map(([k,l])=>`${q.events[k]&&q.events[k].pass?'✅':'❌'} ${esc(l.split(' (')[0].split(' –')[0])}${q.events[k]&&q.events[k].time?' '+esc(q.events[k].time):''}`).join('<br>');
-  openSheet(`<h3>${esc(n)}</h3><p class="sub">${swimBadge(d)}${d.last?' · last passed '+niceDay(d.last.date):''}</p>
-    <div class="btns"><button class="btn primary" id="qsSwim">🏊 Swim test</button><button class="btn dark" id="qsCert">＋ Certification</button></div>
-    ${qs.map(q=>`<div class="card" style="padding:10px 12px"><div class="row" style="justify-content:space-between"><b>${q.kind==='SWIM'?'🏊 Swim test – '+(q.result==='Pass'?'<span style="color:var(--ok)">Pass</span>':'<span style="color:var(--over)">Fail</span>'):'🏅 '+esc(q.level)}</b><span class="muted" style="font-size:12.5px">${niceDay(q.date)}</span></div>
-      <div class="muted" style="font-size:13px;margin-top:4px">${q.kind==='SWIM'? evTxt(q)+'<br>Evaluator: '+esc(q.evaluator) : (q.number?'Cert # '+esc(q.number):'')+(q.expires?' · expires '+niceDay(q.expires):'')}${q.notes?'<br>'+esc(q.notes):''}<br>Entered by ${esc(q.by||'')}</div>
-      ${isAdmin()?`<button class="btn" data-qdel="${esc(q.id)}" style="margin-top:6px;padding:6px 10px">Delete (admin – for mistakes)</button>`:''}</div>`).join('')||'<div class="card empty">Nothing on file yet.</div>'}`, ()=>{
+  openSheet(`<h3>${esc(n)}</h3><p class="sub">${swimBadge(d)}${d.last?' · swim test last passed '+niceDay(d.last.date):''}</p>
+    <div class="btns"><button class="btn dark" id="qsCert">＋ Certification</button><button class="btn primary" id="qsSwim">🏊 Swim test</button></div>
+    <h2>🏅 Certifications · ${certs.length}</h2>${certs.map(certCard).join('')||'<div class="card empty">No certifications on file yet.</div>'}
+    <h2>🏊 Swim tests · ${swims.length}</h2>${swims.map(q=>`<div class="card" style="padding:10px 12px"><div class="row" style="justify-content:space-between"><b>${q.result==='Pass'?'<span style="color:var(--ok)">Pass</span>':'<span style="color:var(--over)">Not passed</span>'}</b><span class="muted" style="font-size:12.5px">${niceDay(q.date)}</span></div>
+      <div class="muted" style="font-size:13px;margin-top:4px">${evTxt(q)}<br>Evaluator: ${esc(q.evaluator)}${q.notes?'<br>'+esc(q.notes):''}<br>Entered by ${esc(q.by||'')}</div>
+      ${isAdmin()?`<button class="btn" data-qdel="${esc(q.id)}" style="margin-top:6px;padding:6px 10px">Delete (admin – for mistakes)</button>`:''}</div>`).join('')||'<div class="card empty">No swim tests on file yet.</div>'}`, ()=>{
     $('#qsSwim').onclick=()=>swimTestSheet([n]); $('#qsCert').onclick=()=>certSheet(n);
     $$('[data-qdel]').forEach(b=>b.onclick=async()=>{ if(!b.dataset.sure){ b.dataset.sure='1'; b.textContent='Tap again to delete'; return; } try{ take(await api.deleteQual({name:S.adm.n,pin:S.adm.pin}, b.dataset.qdel)); toast('Deleted'); render(); qualSheet(n); }catch(e){ toast(e.message); } }); }); }
 function certSheet(n){ if(!S.me){ signIn(()=>certSheet(n)); return; }
-  openSheet(`<h3>Add a certification</h3>${personSelect('diver','Diver',n)}
-    <label class="f">Certification</label><select class="in" id="cLvl">${CERT_LEVELS.map(l=>`<option>${esc(l)}</option>`).join('')}<option value="__x">Other…</option></select><input class="in" id="cLvlX" placeholder="Certification name" style="margin-top:6px;display:none">
-    <div class="row"><div style="flex:1"><label class="f">Cert #</label><input class="in" id="cNum"></div><div style="flex:1"><label class="f">Date certified</label><input class="in" id="cDate" type="date" value="${todayIso()}"></div></div>
+  const sugg=ag=>(CERT_SUGGEST[ag]||[]).map(x=>`<option value="${esc(x)}">`).join('');
+  openSheet(`<h3>Add a certification</h3><p class="sub">Copy it from the card – ERDI, SDI, TDI or any other agency.</p>${personSelect('diver','Diver',n)}
+    <label class="f">Agency</label><div class="seg" id="cAg" style="flex-wrap:wrap">${CERT_AGENCIES.map((a,i)=>`<button type="button" class="chip ${i===0?'on':''}" data-ag="${a}">${a}</button>`).join('')}</div>
+    <input class="in" id="cAgX" placeholder="Agency name" style="margin-top:6px;display:none">
+    <label class="f">Rating (as it reads on the card)</label><input class="in" id="cLvl" list="cSug" placeholder="e.g. ERD Supervisor" autocomplete="off"><datalist id="cSug">${sugg('ERDI')}</datalist>
+    <div class="row"><div style="flex:1"><label class="f">Cert / member #</label><input class="in" id="cNum"></div><div style="flex:1"><label class="f">Date</label><input class="in" id="cDate" type="date" value="${todayIso()}"></div></div>
+    <label class="f">Facility</label><input class="in" id="cFac" placeholder="e.g. Summerville Fire-Rescue">
+    <label class="f">Instructor</label><input class="in" id="cInst" placeholder="Name and member #">
     <label class="f">Expires (if it does)</label><input class="in" id="cExp" type="date">
-    <label class="f">Notes</label><input class="in" id="cNotes"><div style="height:12px"></div><button class="btn primary block" id="cGo">Save</button>`, ()=>{
-    const sh=$('#sheet'); bindPicks(sh); $('#cLvl').onchange=()=>{ $('#cLvlX').style.display=$('#cLvl').value==='__x'?'block':'none'; };
-    $('#cGo').onclick=async()=>{ if(pickNeedsAgency(sh,'diver')){ toast('Pick their agency'); return; } const diver=pickVal(sh,'diver'), level=$('#cLvl').value==='__x'? $('#cLvlX').value.trim() : $('#cLvl').value;
-      const q={kind:'CERT', diver, level, number:$('#cNum').value, date:$('#cDate').value, expires:$('#cExp').value, notes:$('#cNotes').value};
-      try{ cleanQual(q, todayIso()); const b=$('#cGo'); b.disabled=true; take(await api.saveQuals({name:S.me.name, unit:S.me.unit, quals:[q]})); toast('Saved'); render(); qualSheet(diver); }catch(e){ toast(e.message); $('#cGo').disabled=false; } }; }); }
+    <label class="f">Notes</label><input class="in" id="cNotes"><div style="height:12px"></div>
+    <button class="btn primary block" id="cGo">Save</button><button class="btn block" id="cMore" style="margin-top:8px">Save and add another for this diver</button>`, ()=>{
+    const sh=$('#sheet'); let ag='ERDI'; bindPicks(sh);
+    $$('[data-ag]').forEach(b=>b.onclick=()=>{ ag=b.dataset.ag; $$('[data-ag]').forEach(x=>x.classList.toggle('on', x===b)); $('#cAgX').style.display=ag==='Other'?'block':'none'; $('#cSug').innerHTML=sugg(ag); $('#cLvl').focus(); });
+    const save=async more=>{ if(pickNeedsAgency(sh,'diver')){ toast('Pick their agency (under the name)'); return; } const diver=pickVal(sh,'diver');
+      const q={kind:'CERT', diver, agency: ag==='Other'? $('#cAgX').value.trim() : ag, level:$('#cLvl').value, number:$('#cNum').value, date:$('#cDate').value, expires:$('#cExp').value, facility:$('#cFac').value, instructor:$('#cInst').value, notes:$('#cNotes').value};
+      try{ cleanQual(q, todayIso()); $('#cGo').disabled=$('#cMore').disabled=true; take(await api.saveQuals({name:S.me.name, unit:S.me.unit, quals:[q]})); toast('Saved – '+q.level); render(); more? certSheet(diver) : qualSheet(diver); }
+      catch(e){ toast(e.message); $('#cGo').disabled=$('#cMore').disabled=false; } };
+    $('#cGo').onclick=()=>save(false); $('#cMore').onclick=()=>save(true); }); }
 /* the annual swim test: run for the whole group, tick each event per diver */
 function swimTestSheet(only){ if(!S.me){ signIn(()=>swimTestSheet(only)); return; } const st={people: only? only.slice() : S.divers.slice()};
   const draw=()=>{ openSheet(`<h3>🏊 ERDI swim test</h3><p class="sub">Tick each event the diver met. All four = Pass. Leave a diver blank to skip them.</p>
@@ -987,7 +1010,7 @@ VIEWS.diver = () => { const n=S.sel, stock=n===STOCK; if(!stock && S.divers.inde
    ${stock?'':`<div class="card row" style="justify-content:space-between"><div><div class="muted" style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.5px">Pony cylinder</div>
      ${p.length? p.map(c=>{ const s=cylState(c); return `<a href="#" data-cyl="${esc(c.id)}"><b style="font-size:17px">${esc(c.label)}</b></a> <span class="badge b-${s.st}">${esc(stLabel(c,s))}</span>`; }).join(' ') : '<b>None assigned</b>'}</div>
      <button class="btn" id="dPony">${p.length?'Change':'Assign'}</button></div>`}
-   ${stock?'':(()=>{ const c=certOf(n), d=swimState(n); return `<button class="card row" data-swim="${esc(n)}" style="justify-content:space-between;width:100%;text-align:left;cursor:pointer;font:inherit;color:inherit"><div><div class="muted" style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.5px">ERDI</div><b>${c?esc(c.level):'No certification on file'}</b></div>${swimBadge(d)}</button>`; })()}
+   ${stock?'':(()=>{ const c=certOf(n), d=swimState(n); return `<button class="card row" data-swim="${esc(n)}" style="justify-content:space-between;width:100%;text-align:left;cursor:pointer;font:inherit;color:inherit"><div><div class="muted" style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.5px">Certifications · ${certsOf(n).length}</div><b>${c?esc(c.level):'None on file'}</b></div>${swimBadge(d)}</button>`; })()}
    <div class="btns noprint"><button class="btn primary" id="dAdd">＋ Add gear</button>${stock?'':'<button class="btn dark" id="dPrint">🖨 Issue sheet</button>'}</div>
    ${cats.length? cats.map(c=>`<h2>${esc(c)}</h2>${groups[c].map(gearRow).join('')}`).join('') : '<div class="card empty">No gear logged yet. Tap “Add gear”.</div>'}
    ${stock?'':(()=>{ const ds=divesOf(n).sort((a,b)=>b.date.localeCompare(a.date)), yr=ds.filter(d=>sinceDays(d.date,365)), s1=diveStats(yr,n);

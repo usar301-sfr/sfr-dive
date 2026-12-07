@@ -320,11 +320,13 @@ assert.ok(JSON.parse(G.api_('getData', []).t).result.cyls.length === 2);
   let d = J(G.saveQuals({ name: 'Chris Savage', quals: [
     { kind: 'SWIM', diver: 'Kevin Pool', date: '2026-11-01', evaluator: 'Chris Savage', events: all },
     { kind: 'SWIM', diver: 'Mike Jones (BCSO)', date: '2026-11-01', evaluator: 'Chris Savage', events: Object.assign({}, all, { tow100: { pass: false } }), notes: 'Missed the tow – retest in 30 days' },
-    { kind: 'CERT', diver: 'Kevin Pool', level: 'ERDI Public Safety Diver Level 2', number: 'X-123', date: '2025-06-10' }] }));
+    { kind: 'CERT', diver: 'Kevin Pool', agency: 'ERDI', level: 'ERD II Diver Technician', number: 'X-123', date: '2025-06-10', facility: 'Summerville Fire-Rescue', instructor: 'Test Instructor #9' }] }));
   assert.strictEqual(d.quals.length, 3); assert.deepStrictEqual(d.quals.map(q => q.id), ['Q-0001', 'Q-0002', 'Q-0003']);
   const k = d.quals[0]; assert.strictEqual(k.result, 'Pass'); assert.strictEqual(k.events.s500.time, '11:20'); assert.ok(k.events.tread.pass); assert.strictEqual(k.by, 'Chris Savage');
   assert.strictEqual(d.quals[1].result, 'Fail'); assert.strictEqual(d.quals[1].events.tow100.pass, false);
   assert.strictEqual(d.quals[2].kind, 'CERT'); assert.strictEqual(d.quals[2].number, 'X-123');
+  assert.strictEqual(d.quals[2].agency, 'ERDI'); assert.strictEqual(d.quals[2].facility, 'Summerville Fire-Rescue'); assert.strictEqual(d.quals[2].instructor, 'Test Instructor #9');
+  assert.deepStrictEqual(ss.getSheetByName('Quals').data[0].slice(16), ['Agency', 'Facility', 'Instructor']);
   const row = ss.getSheetByName('Quals').data[1]; assert.strictEqual(row[8], 'Pass · 11:20'); assert.strictEqual(row[2], 'Swim test');
   err(() => G.deleteQual({ name: 'Chris Savage', pin: 'nope' }, 'Q-0002'), /PIN|admin/i);
   d = J(G.deleteQual(A, 'Q-0002')); assert.deepStrictEqual(d.quals.map(q => q.id), ['Q-0001', 'Q-0003']);

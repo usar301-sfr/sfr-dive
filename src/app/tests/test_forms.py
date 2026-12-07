@@ -282,9 +282,14 @@ async def main():
         # a certification for a Berkeley County diver
         await pg.click('#qCert'); await pg.wait_for_timeout(200); await pg.select_option('#sheet [data-f="diver"]', '__other')
         await pg.fill('#sheet [data-o="diver"]', 'Mike Jones'); await pg.select_option('#sheet [data-oa="diver"]', 'BCSO')
-        await pg.select_option('#cLvl', 'ERDI Supervisor'); await pg.fill('#cNum', 'T-555'); await pg.click('#cGo'); await pg.wait_for_timeout(400)
-        shq = (await pg.inner_text('#sheet')).lower(); assert 'erdi supervisor' in shq and 'mike jones (bcso)' in shq and 't-555' in shq, shq[:300]
-        await pg.evaluate("closeSheet()"); await pg.wait_for_timeout(200); assert 'Mike Jones (BCSO)' in await pg.inner_text('#view')
+        await pg.fill('#cLvl', 'ERD Supervisor'); await pg.fill('#cNum', 'T-555'); await pg.fill('#cFac', 'Berkeley County Sheriff’s Office'); await pg.fill('#cInst', 'Test Instructor #1')
+        await pg.click('#cMore'); await pg.wait_for_timeout(400)   # save and add another for the same diver
+        assert await pg.input_value('#sheet [data-o="diver"]') == 'Mike Jones' or await pg.input_value('#sheet [data-f="diver"]') == 'Mike Jones (BCSO)'
+        await pg.click('[data-ag="SDI"]'); await pg.fill('#cLvl', 'Rescue Diver'); await pg.fill('#cNum', 'S-1'); await pg.click('#cGo'); await pg.wait_for_timeout(400)
+        shq = (await pg.inner_text('#sheet')).lower()
+        assert 'erd supervisor' in shq and 'rescue diver' in shq and 'mike jones (bcso)' in shq and 't-555' in shq and 'certifications · 2' in shq and 'instructor: test instructor #1' in shq, shq[:500]
+        q2 = await pg.evaluate("S.quals.filter(x=>x.kind==='CERT').map(x=>[x.agency,x.level,x.facility])"); assert ['SDI','Rescue Diver',''] in q2 and ['ERDI','ERD Supervisor','Berkeley County Sheriff’s Office'] in q2, q2
+        await pg.evaluate("closeSheet()"); await pg.wait_for_timeout(200); vq = await pg.inner_text('#view'); assert 'Mike Jones (BCSO)' in vq and 'ERD Supervisor · +1 more' in vq, vq[-600:]
         await pg.screenshot(path=SHOTS + '/51_quals.png')
         # diver page shows it; the dive board warns when a diver has no current swim test
         await pg.evaluate("go('diver','Kevin Pool')"); await pg.wait_for_timeout(200); assert 'Current' in await pg.inner_text('#view')
