@@ -36,7 +36,9 @@ const LOG_HEADERS = ['Timestamp', 'Action', 'Item ID', 'Item', 'Serial', 'Result
 const CREW_HEADERS = ['Shift', 'Unit', 'Position', 'Name'];
 const ADMIN_HEADERS = ['Name', 'PIN'];
 const SEED_ADMINS = ['Chris Savage'];
-const API_VERSION = 10;   // 8: shared dive boards (boardSync, listBoards, deleteBoard) · 9: 4-digit join codes (findBoard)
+const API_VERSION = 11;   // 8: shared dive boards · 9: 4-digit board codes · 10: rename a diver · 11: ERDI certs + swim tests (Quals tab)
+const QUALS = 'Quals';
+const QUAL_HEADERS = ['ID', 'Diver', 'Type', 'Certification', 'Cert #', 'Date', 'Expires', 'Result', '500 m swim', '15-min tread', '800 m MSF swim', '100 m tow', 'Evaluator', 'Notes', 'Logged By', 'Logged At'];
 const BOARDS = 'Boards';
 const BOARD_HEADERS = ['Board ID', 'Updated', 'Rev', 'Type', 'Name', 'Date', 'Location', 'In Water', 'JSON', 'JSON 2', 'JSON 3', 'JSON 4', 'JSON 5', 'JSON 6', 'JSON 7', 'JSON 8', 'Code'];   // Code added in v9 (last, so older tabs keep their columns)
 const BOARD_CHUNK = 45000;   // a Sheet cell holds 50,000 characters
@@ -150,6 +152,8 @@ const API_FNS = {
   gearEntry: (entry) => gearEntry(entry),
   deleteGear: (auth, id) => deleteGear(auth, id),
   saveDiver: (auth, x) => saveDiver(auth, x),
+  saveQuals: (entry) => saveQuals(entry),
+  deleteQual: (auth, id) => deleteQual(auth, id),
   saveDive: (entry) => saveDive(entry),
   deleteDive: (auth, id) => deleteDive(auth, id),
   lookupConditions: (lat, lng, whenIso) => lookupConditions(lat, lng, whenIso),
@@ -281,7 +285,7 @@ function readAdmins_() {
 }
 /** Everything the page needs in one call. */
 function getData() {
-  return { cyls: readCyls_(), gear: readGear_(), divers: readDivers_(), dives: readDives_(), photos: readPhotos_(), log: readLog_(500), crew: readCrew_(), admins: readAdmins_().map(a => a.name),
+  return { cyls: readCyls_(), gear: readGear_(), divers: readDivers_(), dives: readDives_(), photos: readPhotos_(), quals: readQuals_(), log: readLog_(500), crew: readCrew_(), admins: readAdmins_().map(a => a.name),
     serverTime: new Date().toISOString(), apiVersion: API_VERSION };
 }
 
@@ -400,6 +404,43 @@ function saveDiver(a, x) {
       sh.getRange(sh.getLastRow() + 1, 1, 1, 2).setValues([[clean_(n, 60), '']]);
     }
   });
+  return getData();
+}
+
+/* ---------- ERDI certifications & annual swim test ---------- */
+function qualSheet_() {
+  const ss = SpreadsheetApp.getActive(); let sh = ss.getSheetByName(QUALS);
+  if (!sh) { sh = ss.insertSheet(QUALS); sh.getRange(1, 1, 1, QUAL_HEADERS.length).setValues([QUAL_HEADERS]); sh.getRange('F:G').setNumberFormat('@'); styleHead_(sh, QUAL_HEADERS.length); }
+  return sh;
+}
+function readQuals_() {
+  const sh = SpreadsheetApp.getActive().getSheetByName(QUALS); if (!sh || sh.getLastRow() < 2) return [];
+  const ev = (v) => { const t = String(v || ''); return { pass: /^pass/i.test(t), time: (t.split('·')[1] || '').trim() }; };
+  return sh.getRange(2, 1, sh.getLastRow() - 1, QUAL_HEADERS.length).getValues().filter(r => r[0]).map(r => ({
+    id: String(r[0]), diver: String(r[1]), kind: r[2] === 'Swim test' ? 'SWIM' : 'CERT', level: String(r[3]), number: String(r[4]), date: dayText_(r[5]), expires: dayText_(r[6]), result: String(r[7]),
+    events: r[2] === 'Swim test' ? { s500: ev(r[8]), tread: ev(r[9]), msf800: ev(r[10]), tow100: ev(r[11]) } : {}, evaluator: String(r[12]), notes: String(r[13]), by: String(r[14]), at: String(r[15]) }));
+}
+/** entry = {name, unit, quals:[…]} – several divers at once (a swim test session) or one certification. Anyone signed in. */
+function saveQuals(entry) {
+  const who = clean_(entry && entry.name, 60); if (!who) throw new Error('Sign in first');
+  const list = (entry.quals || []).slice(0, 60); if (!list.length) throw new Error('Nothing to save');
+  const tz = Session.getScriptTimeZone ? Session.getScriptTimeZone() : 'America/New_York';
+  const todayStr = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+  const clean = list.map(q => cleanQual(q, todayStr));
+  withLock_(() => {
+    const sh = qualSheet_(), ids = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map(x => String(x[0])) : [];
+    let n = 0; ids.forEach(i => { const m = /^Q-(\d+)$/.exec(i); if (m) n = Math.max(n, +m[1]); });
+    const ev = (q, k) => q.kind === 'SWIM' ? (q.events[k].pass ? 'Pass' : 'Fail') + (q.events[k].time ? ' · ' + q.events[k].time : '') : '';
+    const now = new Date().toISOString();
+    const rows = clean.map(q => ['Q-' + String(++n).padStart(4, '0'), clean_(q.diver, 80), q.kind === 'SWIM' ? 'Swim test' : 'Certification', clean_(q.level, 80), clean_(q.number, 40), q.date, q.expires, q.result,
+      ev(q, 's500'), ev(q, 'tread'), ev(q, 'msf800'), ev(q, 'tow100'), clean_(q.evaluator, 80), clean_(q.notes, 500), who, now]);
+    sh.getRange(sh.getLastRow() + 1, 1, rows.length, QUAL_HEADERS.length).setValues(rows);
+  });
+  return getData();
+}
+function deleteQual(a, id) {
+  auth_(a);
+  withLock_(() => { const sh = qualSheet_(), r = findRow_(sh, String(id)); if (r < 0) throw new Error('Record not found'); sh.deleteRow(r); });
   return getData();
 }
 

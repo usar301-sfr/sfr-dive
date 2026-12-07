@@ -268,6 +268,29 @@ async def main():
         assert 'EAN32' in (await pg.evaluate("diveFromForm(pktById('pg'), pktById('pg').items[0]).notes")) and await pg.evaluate("diveFromForm(pktById('pg'), pktById('pg').items[0]).people[0].equip") == ['Nitrox']
         await pg.screenshot(path=SHOTS + '/44_nitrox.png')
         await pg.evaluate("savePackets(packets().filter(x=>x.id!=='pg'))")
+        # ERDI certifications + annual swim test
+        await pg.evaluate("go('home')"); await pg.wait_for_timeout(200)
+        assert 'no erdi swim test on file' in (await pg.inner_text('#view')).lower()
+        await pg.evaluate("go('quals')"); await pg.wait_for_timeout(200); await pg.click('#qSwim'); await pg.wait_for_timeout(300)
+        k = pg.locator('.swd[data-n="Kevin Pool"]'); await k.locator('[data-all]').click(); await k.locator('[data-tm="s500"]').fill('11:20')
+        c = pg.locator('.swd[data-n="Chad Lobo"]'); await c.locator('[data-ev="s500"]').check(); await c.locator('[data-ev="tread"]').check()
+        await pg.click('#swGo'); await pg.wait_for_timeout(300)
+        assert await pg.locator('#sheet.open').count() == 1 and 'wasn’t met' in await pg.inner_text('#toast')   # a fail needs a note
+        await c.locator('[data-nt]').fill('Did not finish the 800 – retest'); await pg.click('#swGo'); await pg.wait_for_timeout(500)
+        q = await pg.evaluate("S.quals.map(x=>[x.diver,x.kind,x.result])"); assert ['Kevin Pool','SWIM','Pass'] in q and ['Chad Lobo','SWIM','Fail'] in q and len(q) == 2, q
+        v = await pg.inner_text('#view'); assert 'Current' in v and 'No swim test on file' in v and 'Last test not passed' in v, v[:500]
+        # a certification for a Berkeley County diver
+        await pg.click('#qCert'); await pg.wait_for_timeout(200); await pg.select_option('#sheet [data-f="diver"]', '__other')
+        await pg.fill('#sheet [data-o="diver"]', 'Mike Jones'); await pg.select_option('#sheet [data-oa="diver"]', 'BCSO')
+        await pg.select_option('#cLvl', 'ERDI Supervisor'); await pg.fill('#cNum', 'T-555'); await pg.click('#cGo'); await pg.wait_for_timeout(400)
+        shq = (await pg.inner_text('#sheet')).lower(); assert 'erdi supervisor' in shq and 'mike jones (bcso)' in shq and 't-555' in shq, shq[:300]
+        await pg.evaluate("closeSheet()"); await pg.wait_for_timeout(200); assert 'Mike Jones (BCSO)' in await pg.inner_text('#view')
+        await pg.screenshot(path=SHOTS + '/51_quals.png')
+        # diver page shows it; the dive board warns when a diver has no current swim test
+        await pg.evaluate("go('diver','Kevin Pool')"); await pg.wait_for_timeout(200); assert 'Current' in await pg.inner_text('#view')
+        al = await pg.evaluate("[swimAlerts({diver:'Kevin Pool'}).length, swimAlerts({diver:'Chad Lobo'})[0].t, swimAlerts({diver:'Sam Diver (SCDNR)'}).length]")
+        assert al[0] == 0 and 'not passed' in al[1] and al[2] == 0, al
+        await pg.evaluate("go('home')"); await pg.wait_for_timeout(200); assert 'Chad Lobo' in await pg.inner_text('.warn.over')
         # time report shows training days
         await pg.evaluate("go('divestats')"); await pg.wait_for_timeout(200); assert 'training days' in (await pg.inner_text('#view')).lower()
         await b.close(); print("errors:", errs); sys.exit(1 if errs else 0)

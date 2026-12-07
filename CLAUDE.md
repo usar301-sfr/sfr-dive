@@ -42,7 +42,7 @@ cp github/index.html ../../index.html && cp github/sandbox/* ../../sandbox/   # 
 ## Backend changes
 Claude cannot deploy Apps Script. After changing `Code.template.gs` or a SHARED block, rebuild and send `src/app/Code.gs` to the Chief with: **paste into Apps Script ▸ Deploy ▸ Manage deployments ▸ ✏️ ▸ New version** (never "New deployment" – that changes the URL). Bump `API_VERSION` when the page needs a new server function; only functions in `API_FNS` are callable.
 
-## Data (Sheet tabs: Cylinders, Log, Gear, Divers, Dives, Photos, Crew, Admins, Boards)
+## Data (Sheet tabs: Cylinders, Log, Gear, Divers, Dives, Photos, Crew, Admins, Boards, Quals)
 - Cylinders columns A–T = `CYL_FIELDS` order (R = Assigned To) + Last Updated, Updated By. Columns U–V are header-row ARRAYFORMULAs (Next Hydro, Next Visual). K, L, N are plain-text format.
 - Log columns: Timestamp, Action, Item ID, Item, Serial, Result, Date Done, Done By / Inspector, Name, Unit, Notes – shared by cylinders and gear (gear IDs are G-0001…).
 - Dates are **MM/YYYY** strings (like the cylinder tags). `monthText_()` turns a Sheet-converted Date back into MM/YYYY.
@@ -64,6 +64,12 @@ Claude cannot deploy Apps Script. After changing `Code.template.gs` or a SHARED 
 - Actions (`applyGear()`, shared): GADD (logged as GISSUE when team gear goes to a diver), GEDIT (diff logged; diver change = issue), GSVC (pass sets Last Service, fail = out of service), TURNIN (team gear only → team stock), GOOS, GRIS, GRETIRE, GNOTE. Admin-only `deleteGear` for mistakes.
 - Category default service intervals in `GEAR_CATS`: 12 months for full-face mask, regulator, pony regulator, BCD, drysuit; none for the rest. Editable per item.
 - Issue sheet (route `issue`): printable record of a diver's team and personal gear with signature lines.
+
+## ERDI certifications & annual swim test (added 12/6/2026)
+- Team (Summerville and Berkeley divers) trains to **ERDI Public Safety Diver** standards; some ERDI Level 2 and ERDI Supervisors. SOG 300.17 Training Requirements: annual swim qualification to the **ERDI Public Safety Swim Test** – 500 m swim (with or without mask/goggles), 15-minute tread (last 2 min hands out), 800 m mask/snorkel/fins swim, 100 m tired-diver tow; not meeting it = off active dive status until met.
+- Sheet tab **Quals** (created on first save; `QUAL_HEADERS`): ID (Q-0001…), Diver, Type (Certification / Swim test), Certification, Cert #, Date, Expires, Result, one column per swim event ("Pass · time"), Evaluator, Notes, Logged By, Logged At. `saveQuals({name, quals:[…]})` (anyone signed in; a whole swim-test session in one call) and admin-only `deleteQual` – API 11. Rules in SHARED `cleanQual()` (date not in the future, evaluator required for a swim test, a fail needs a note). `CERT_LEVELS`, `SWIM_EVENTS`, `SWIM_MONTHS` (12).
+- Route `quals` (menu "ERDI certs & swim test"): roster + anyone with a record (other agencies as "Name (AGENCY)"), highest cert, swim status. `swimState(n)`: latest swim test failed → `fail` (off active status); else due 12 months after the last pass (end of month, `due()`), `none` if never. Swim status feeds the due list / Needs attention (`dueEvents` kind `swim`), Overview warnings, the diver page card, and a **dive-board warning** (`swimAlerts` in `diveAlerts`; warns, doesn't lock; only for roster divers or people with records).
+- No ERDI scoring/time standards are built in (not in the SOG); times are optional notes per event.
 
 ## Team dive log (added 12/3/2026; reworked same day to match the team's Google Form)
 - Fields follow the **SFR Dive Log Google Form** the team used before: purpose (Training / Mission), goals/skills (AT/FP Sweep, Evidence Search, Body Recovery, Rescue + other), date + start time, surface interval, location, water type (fresh/brackish/salt), entry (boat/shore/other), weather boxes, air/water °F, current (kts), visibility, special equipment, dive time, primary gas used + EGS gas used (psi), max depth, risks present, water tested + results, previous water-quality issues, exposure + how, narrative, certification. Option lists are the constants at the top of the dive SHARED block (`DIVE_GOALS`, `WEATHER`, `RISKS`, `EQUIPMENT`, …); "Other" answers are kept as extra list items.
