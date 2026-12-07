@@ -325,8 +325,18 @@ function applyEntry(c, e, now){
 }
 /*</SHARED>*/
 const DEMO_KEY = 'sfrdive_demo_v3';
+/* old spellings saved on phones before a roster fix (Ethan → Ethen, Chief 12/6/2026) – without this the
+   corrected name shows up under "Other agencies" because it no longer matches the saved roster */
+const OLD_NAMES = {'Ethan Woods':'Ethen Woods'};
+const fixName = n => OLD_NAMES[n] || n;
+function fixNames(d){ let ch=false; const f=(o,k)=>{ if(o && OLD_NAMES[o[k]]){ o[k]=OLD_NAMES[o[k]]; ch=true; } };
+  if(Array.isArray(d.divers)){ const v=[...new Set(d.divers.map(fixName))].sort(); if(v.join('|')!==d.divers.join('|')){ d.divers=v; ch=true; } }
+  (d.cyls||[]).forEach(c=>f(c,'diver')); (d.gear||[]).forEach(g=>f(g,'diver')); (d.quals||[]).forEach(q=>f(q,'diver'));
+  (d.dives||[]).forEach(v=>(v.people||[]).forEach(x=>f(x,'diver')));
+  (d.items||[]).forEach(i=>['diver','tender','safety','supervisor'].forEach(k=>f(i,k))); ['staff','lastSup'].forEach(k=>f(d,k));
+  return ch; }
 const demo = {
-  load(){ const s=sget(DEMO_KEY); if(s){ try{ return JSON.parse(s); }catch(e){} }
+  load(){ const s=sget(DEMO_KEY); if(s){ try{ const d=JSON.parse(s); if(fixNames(d)) this.save(d); return d; }catch(e){} }
     return {cyls: SEED.map(c=>({...c, updated:'', updatedBy:'Setup'})), gear: GEAR_SEED.map(g=>({...g, updated:'', updatedBy:'Setup'})), divers: DIVERS_SEED.slice(), dives: DIVES_SEED.map(d=>({...d})), log:[]}; },
   save(d){ sset(DEMO_KEY, JSON.stringify(d)); },
   auth(a){ if(!a||String(a.name||'').toLowerCase()!=='chris savage'||String(a.pin)!=='0000') throw new Error('Wrong PIN, or not an admin'); return a.name; },
@@ -636,7 +646,7 @@ function setStatus(cls, txt){ const p=$('#status'); p.className='pill '+cls; p.t
 const SSA = {id:'SSA', label:'Surface-supplied air', type:'SSA', cap:'', status:'In Service'};
 const cylById = id => id==='SSA'? SSA : S.cyls.find(c=>c.id===id);
 const gearById = id => S.gear.find(g=>g.id===id);
-function take(d){ S.quals=d.quals||[]; S.cyls=d.cyls||[]; S.log=d.log||[]; S.gear=d.gear||[]; S.divers=d.divers||[]; S.dives=d.dives||[]; S.photos=d.photos||[]; if(d.admins) S.admins=d.admins; if(d.crew&&d.crew.length) S.crew=d.crew; }
+function take(d){ fixNames(d); S.quals=d.quals||[]; S.cyls=d.cyls||[]; S.log=d.log||[]; S.gear=d.gear||[]; S.divers=d.divers||[]; S.dives=d.dives||[]; S.photos=d.photos||[]; if(d.admins) S.admins=d.admins; if(d.crew&&d.crew.length) S.crew=d.crew; }
 const isAdmin = () => !!(S.adm.ok && S.me && S.adm.n===S.me.name);
 
 /* ---------- load / save ---------- */
@@ -1404,7 +1414,7 @@ function photoPicker(d){ if(!S.me){ signIn(()=>photoPicker(d)); return; }
    Witness/victim forms hold SSNs, dates of birth and medical history, and the dive log holds divers' vital signs,
    so packets are NEVER sent to the Google Sheet: they stay on this phone only, and are deleted 14 days after the last change. */
 const PKT_KEY = 'sfrdive_packets_v1', PKT_DAYS = 14;
-function packets(){ let a=[]; try{ a=JSON.parse(sget(PKT_KEY)||'[]'); }catch(e){} const cut=Date.now()-PKT_DAYS*864e5; const keep=a.filter(p=>Date.parse(p.updated||p.created)>cut); if(keep.length!==a.length) sset(PKT_KEY, JSON.stringify(keep)); return keep; }
+function packets(){ let a=[]; try{ a=JSON.parse(sget(PKT_KEY)||'[]'); }catch(e){} const cut=Date.now()-PKT_DAYS*864e5; const keep=a.filter(p=>Date.parse(p.updated||p.created)>cut); let ch=keep.length!==a.length; keep.forEach(p=>{ if(fixNames(p)) ch=true; }); if(ch) sset(PKT_KEY, JSON.stringify(keep)); return keep; }
 function savePackets(a){ sset(PKT_KEY, JSON.stringify(a)); }
 const pktById = id => packets().find(p=>p.id===id);
 function putPacket(p){ const a=packets(), k=a.findIndex(x=>x.id===p.id); p.updated=new Date().toISOString(); if(k<0) a.unshift(p); else a[k]=p; savePackets(a); if(p.shared) syncSoon(p.id); return p; }
@@ -1659,7 +1669,7 @@ function fieldHtml([k,label,type], it){ const v=esc(it[k]??'');
 const AGENCIES=[['SFR','Summerville Fire & Rescue'],['BCSO',"Berkeley County Sheriff's Office"],['DCSO',"Dorchester County Sheriff's Office"],['SCDNR','SC Dept. of Natural Resources']];
 function splitAgency(s){ const m=/^(.*?)\s*\(([^()]+)\)\s*$/.exec(String(s||'')); return m? {name:m[1], agency:m[2]} : {name:String(s||''), agency:''}; }
 const agencyName = a => (AGENCIES.find(x=>x[0]===a)||[a,a])[1];
-function guestList(){ const out=new Set(); try{ JSON.parse(sget('sfrdive_guests')||'[]').forEach(x=>out.add(x)); }catch(e){}
+function guestList(){ const out=new Set(); try{ JSON.parse(sget('sfrdive_guests')||'[]').forEach(x=>out.add(fixName(x))); }catch(e){}
   packets().forEach(p=>(p.items||[]).forEach(i=>['diver','tender','safety','supervisor'].forEach(k=>{ if(i[k]) out.add(i[k]); })));
   (S.dives||[]).forEach(d=>(d.people||[]).forEach(x=>{ if(x.diver) out.add(x.diver); }));
   return [...out].filter(n=>n && !S.divers.includes(n)).sort(); }
