@@ -128,6 +128,13 @@ textarea.in{min-height:70px;resize:vertical}
 .ph img{width:100%;height:100%;object-fit:cover;display:block}.phx{position:absolute;top:4px;right:4px;width:26px;height:26px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;cursor:pointer}
 .phfull{width:100%;border-radius:10px;display:block;background:#f1f3f5;min-height:120px}
 .bcard{background:#fff;border:2px solid var(--line);border-radius:14px;padding:12px;margin:0 0 10px}
+.bcard.brow{display:flex;align-items:center;gap:10px;padding:8px 10px;margin:0 0 6px}
+.brow .bnm{flex:1;min-width:0;text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer}
+.brow .bnm b{display:block;font-size:16.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.brow .bnm small{display:block;font-size:12.5px;color:var(--muted)}
+.brow .btag{flex:none;min-width:30px;height:30px;border-radius:8px;background:var(--line);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px}
+.brow .bact{flex:none;min-width:96px;padding:11px 10px;font-weight:800}
+.brow .btm{font-variant-numeric:tabular-nums;font-weight:800;font-size:15px;display:block}
+.bview{display:flex;gap:6px;margin:0 0 8px}.bview .chip{flex:1;text-align:center}
 .bcard.in{border-color:var(--red);box-shadow:0 0 0 3px rgba(237,31,36,.12)}.bcard.out{border-color:#7cc58a}.bcard.ready{border-color:#8c9bd6}
 .bgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
 .stamp{display:block;text-align:left;border:2px dashed #b9c1cc;background:#f8f9fb;border-radius:11px;padding:8px 10px;cursor:pointer;min-height:58px;font:inherit;color:inherit;width:100%}
@@ -239,7 +246,7 @@ table.osha td.over{background:#fbe3e1;font-weight:700}table.osha td.soon{backgro
 <div class="toast" id="toast"></div>
 
 <script src="config.js"></script>
-<script>window.SFRDIVE_BUILD="1796679097";
+<script>window.SFRDIVE_BUILD="1796679401";
 (function(){ // auto-update: if a newer version is on GitHub, load it (skips while a pop-up is open)
   function chk(){ try{ if(location.protocol!=='https:'||document.querySelector('#sheet.open')) return; var u=location.pathname;
     fetch(u+'?nc='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(t){ var m=t.match(/SFRDIVE_BUILD="(\d+)"/);
@@ -3720,7 +3727,8 @@ function photoPicker(d){ if(!S.me){ signIn(()=>photoPicker(d)); return; }
    Dive Log, Witness Information, Victim Information. Filled on the phone, turned into a PDF to share, email or print.
    Witness/victim forms hold SSNs, dates of birth and medical history, and the dive log holds divers' vital signs,
    so packets are NEVER sent to the Google Sheet: they stay on this phone only, and are deleted 14 days after the last change. */
-const PKT_KEY = 'sfrdive_packets_v1', PKT_DAYS = 14;
+/* practice copy keeps its own boards and names (Chief 12/7/2026) – same website, so without this a practice board showed up in the live app */
+const PKT_KEY = SANDBOX? 'sfrdive_sbx_packets_v1' : 'sfrdive_packets_v1', PKT_DAYS = 14, GUEST_KEY = SANDBOX? 'sfrdive_sbx_guests' : 'sfrdive_guests';
 function packets(){ let a=[]; try{ a=JSON.parse(sget(PKT_KEY)||'[]'); }catch(e){} const cut=Date.now()-PKT_DAYS*864e5; const keep=a.filter(p=>Date.parse(p.updated||p.created)>cut); let ch=keep.length!==a.length; keep.forEach(p=>{ if(fixNames(p)) ch=true; }); if(ch) sset(PKT_KEY, JSON.stringify(keep)); return keep; }
 function savePackets(a){ sset(PKT_KEY, JSON.stringify(a)); }
 const pktById = id => packets().find(p=>p.id===id);
@@ -3887,8 +3895,29 @@ function boardCard(it, p){ const st=diveState(it), n=checksDone(it), dur=it.time
     ${airChecks(it).length?`<div style="margin-top:8px;font-size:13px"><b>🫧 Air checks:</b> ${airChecks(it).map(a=>`<span class="due" style="margin:2px 2px 0 0;display:inline-block">${esc(a.t.slice(0,5))} · ${esc(a.psi)} psi</span>`).join('')}</div>`:''}
     <div class="acnote" data-acn="${esc(key)}" style="margin-top:6px;font-size:13px;font-weight:800;color:var(--soon)"></div>
     <div class="row" style="margin-top:8px;gap:6px"><button class="btn" data-det="1" style="flex:1;padding:9px">📝 Full dive log</button>${st==='out'?'<button class="btn" data-send="1" style="flex:1;padding:9px">📤 Send</button><button class="btn dark" data-next="1" style="flex:1;padding:9px">↻ Next dive</button>':''}</div></div>`; }
+/* Compact board (Chief 12/7/2026): one line per diver – tag, name, status/timer, one big action button.
+   Tap the name to open that diver's full card. View is per phone (sfrdive_boardview); default compact at 4+ divers. */
+function boardView(n){ const v=sget('sfrdive_boardview'); return v==='cards'||v==='compact'? v : n>=4? 'compact' : 'cards'; }
+function boardRow(it, p){ const st=diveState(it), n=checksDone(it), t=st==='in'? diveTimes(it,p) : null, key=tkKey(p,it), dur=it.timeIn&&it.timeOut? spanSec(it.timeIn,it.timeOut) : null;
+  const info= st==='in'? `<span class="btm" data-since="${esc(it.timeIn)}">${hms(t.el)}</span><small data-tk="${esc(key)}" data-part="left">${leftTxt(t)}</small>`
+    : st==='out'? `<small>Out ${esc(it.timeOut.slice(0,5))}${dur!=null?' · '+Math.round(dur/60)+' min':''}${it.psiOut?' · '+esc(it.psiOut)+' psi':''}</small>`
+    : st==='ready'? `<small>Ready${isSSA(it)?' · supplied air':it.psiIn?' · '+esc(it.psiIn)+' psi':''}</small>`
+    : `<small>Check ${n}/${CHECKS.length}${!isSSA(it)&&!String(it.psiIn||'').trim()&&n===CHECKS.length?' · PSI in needed':''}</small>`;
+  const act= st==='check'? `<button class="btn bact" data-rchk="1">✓ Check</button>`
+    : st==='ready'? `<button class="btn primary bact" data-rstamp="timeIn">▶ Time In</button>`
+    : st==='in'? `<button class="btn dark bact" data-rstamp="timeOut">■ Time Out</button>`
+    : `<button class="btn bact" data-rnext="1">↻ Next</button>`;
+  const al=diveAlerts(it,p);
+  return `<div class="bcard brow ${st}${t&&t.lvl===2?' over':t&&t.lvl===1?' warn':''}${t&&t.acked?' acked':''}" data-brow="${esc(it.id)}"><span class="btag">${esc(it.tag||'–')}</span>
+    <button class="bnm" data-ropen="1"><b>${al.length?'⚠️ ':''}${esc(it.diver||'Diver ?')}</b><small>Dive ${esc(it.numDives||1)}${it.maxDepth?' · '+esc(it.maxDepth)+' ft':''}</small>${st==='in'?'':info}</button>${st==='in'?`<div style="flex:none;text-align:right">${info}</div>`:''}${act}</div>`; }
 function itemTitle(it){ if(it.kind==='dive') return (it.diver||'Diver ?')+(it.timeIn?' · in '+niceTime(it.timeIn):''); return it.name||'(no name yet)'; }
 
+function stampDive(p, id, k){ const q=pktById(p.id), it=q&&q.items.find(i=>i.id===id); if(!it || it[k]) return;
+  it[k]=nowHms();
+  if(k==='timeOut'){ const d=spanSec(it.timeIn,it.timeOut); if(d!=null) it.bottom=String(Math.round(d/60)); }
+  if(k==='timeIn') { audioOn(); setTimeout(()=>raiseAlerts(pktById(p.id), pktById(p.id).items.find(i=>i.id===id)), 50); }
+  if(k==='timeIn' && it.prevOut){ const si=spanSec(it.prevOut,it.timeIn); if(si!=null) it.si=String(Math.round(si/60)); }
+  putPacket(q); render(); toast((k==='timeIn'?'In the water ':'Out of the water ')+it[k]); }
 VIEWS.forms = () => { const a=packets();
   return `<h1>Dive board &amp; forms</h1><p class="sub"><b>Training</b>: dive board and Dive Logs only. <b>Incident</b>: adds the Witness and Victim(s) Information forms (SOG 300.17). Share, email or print a PDF when done.</p>
    <div class="warn soon" style="font-weight:600">🔒 These forms stay <b>on this phone only</b> – they are never saved to the team Google Sheet, because witness and victim forms hold SSNs, birth dates and medical history. Share the PDF to the case file, then delete the packet. Packets delete themselves ${PKT_DAYS} days after the last change.</div>
@@ -3906,11 +3935,13 @@ VIEWS.packet = () => { const p=pktById(S.sel); if(!p) return '<div class="empty"
   const sec=(k,label,add)=>{ const list=p.items.filter(i=>i.kind===k); return `<h2>${label}</h2>${list.map(i=>`<button class="card navcard" data-it="${esc(i.id)}" style="padding:10px 14px"><b>${esc(itemTitle(i))}</b></button>`).join('')}<button class="btn block" data-add="${k}">＋ ${add}</button>`; };
   const dl=p.items.filter(i=>i.kind==='dive'), inW=dl.filter(i=>diveState(i)==='in');
   const board=`<h2>Dive board ${inW.length?`<span class="badge b-over" style="vertical-align:middle">${inW.length} in the water</span>`:''}</h2>
-   <p class="muted" style="font-size:12.5px;margin:-4px 0 8px">Time In unlocks after the pre-dive check list is complete and PSI in is entered (not needed on surface-supplied air). Each re-entry is a new dive (SOG 300.17). Any number of divers can be in the water at once.</p>
+   <p class="muted" style="font-size:12.5px;margin:-4px 0 8px">Time In unlocks after the pre-dive check and PSI in. Each re-entry is a new dive (SOG 300.17).</p>
    <div class="row" style="gap:6px;align-items:center;margin-bottom:10px;font-size:13.5px"><span>⚠️ Warn</span><select class="in" id="pkWarn" style="width:auto;padding:6px 10px">${[2,3,5,10].map(m=>`<option ${m===(Number(p.warnMin)||5)?'selected':''}>${m}</option>`).join('')}</select><span>min before the planned time · ⏰ alarm when it’s up. Keep this screen open – the phone stays awake while divers are in.</span></div>
    <div class="row" style="gap:6px;align-items:center;margin:-4px 0 10px;font-size:13.5px"><span>🫧 Air-check reminder</span><select class="in" id="pkAC" style="width:auto;padding:6px 10px">${[['','Off'],['5','every 5 min'],['10','every 10 min'],['15','every 15 min']].map(([v,l])=>`<option value="${v}" ${String(p.acMin||'')===v?'selected':''}>${l}</option>`).join('')}</select></div>
    <button class="btn block" id="pkRoster" style="margin-bottom:10px">📋 Dive roster – tags, PSI, times and depth</button>
-   ${dl.map(x=>boardCard(x,p)).join('')}<button class="btn block" id="pkAddDiver">＋ Add a diver to the board</button>`;
+   ${(()=>{ const v=boardView(dl.length), open=S.bopen||'';
+      return (dl.length?`<div class="bview"><button class="chip${v==='compact'?' on':''}" data-bview="compact">☰ One line each</button><button class="chip${v==='cards'?' on':''}" data-bview="cards">▦ Full cards</button></div>`:'')
+        + dl.map(x=> v==='cards' || x.id===open? boardCard(x,p)+(v==='compact'?`<button class="btn block" data-rclose="1" style="margin:-4px 0 10px;padding:8px">▲ Back to one line</button>`:'') : boardRow(x,p)).join(''); })()}<button class="btn block" id="pkAddDiver">＋ Add a diver to the board</button>`;
   const tr=isTrain(p), hasInfo=p.items.some(i=>i.kind!=='dive');
   return `<h1>${esc(pktName(p))}</h1><div id="pkSync" class="card" style="padding:8px 12px;font-size:13.5px;margin:6px 0">${syncLine(p)}</div><p class="sub">${modeBadge(p)} ${p.shared? (tr?'Vitals stay on the phone they were entered on.':'Vitals, witness and victim forms stay on this phone.') : 'Stays on this phone only.'} Started ${new Date(p.created).toLocaleString('en-US')} by ${esc(p.by||'')}.</p>
    <div class="card"><div class="row"><div style="flex:1">${tr?`<label class="f" style="margin-top:0">Training</label><input class="in" id="pkTitle" value="${esc(p.title||'')}" placeholder="e.g. Search patterns">`:`<label class="f" style="margin-top:0">Case #</label><input class="in" id="pkCase" value="${esc(p.caseNo)}">`}</div><div style="flex:1"><label class="f" style="margin-top:0">Date</label><input class="in" id="pkDate" type="date" value="${esc(p.date)}"></div></div>
@@ -3940,6 +3971,13 @@ BIND.packet = () => { const p=pktById(S.sel); if(!p) return;
   $$('[data-it]').forEach(b=>b.onclick=()=>{ keep(); formSheet(p, JSON.parse(JSON.stringify(p.items.find(i=>i.id===b.dataset.it))), false); });
   $('#pkAddDiver').onclick=()=>{ keep(); addDiverSheet(p); };
   $('#pkWarn').onchange=e=>{ const q=pktById(p.id); q.warnMin=e.target.value; putPacket(q); render(); };
+  $$('[data-bview]').forEach(b=>b.onclick=()=>{ sset('sfrdive_boardview', b.dataset.bview); S.bopen=''; render(); });
+  $$('[data-rclose]').forEach(b=>b.onclick=()=>{ S.bopen=''; render(); });
+  $$('[data-brow]').forEach(row=>{ const id=row.dataset.brow, item=()=>pktById(p.id).items.find(i=>i.id===id);
+    row.querySelector('[data-ropen]').onclick=()=>{ S.bopen=id; render(); const c=document.querySelector('[data-bc="'+id+'"]'); c&&c.scrollIntoView({block:'center'}); };
+    const ck=row.querySelector('[data-rchk]'); ck&&(ck.onclick=()=>checkSheet(p, item()));
+    const nx=row.querySelector('[data-rnext]'); nx&&(nx.onclick=()=>nextDiveSheet(pktById(p.id), item()));
+    const sb=row.querySelector('[data-rstamp]'); sb&&(sb.onclick=()=>stampDive(p, id, sb.dataset.rstamp)); });
   $$('[data-bc]').forEach(card=>{ const id=card.dataset.bc, item=()=>pktById(p.id).items.find(i=>i.id===id);
     const upd=fn=>{ const q=pktById(p.id), it=q.items.find(i=>i.id===id); fn(it, q); putPacket(q); render(); };
     card.querySelector('[data-chk]').onclick=()=>checkSheet(p, item());
@@ -3955,10 +3993,7 @@ BIND.packet = () => { const p=pktById(S.sel); if(!p) return;
       upd(it=>{ if(it.tank==='SSA') it.tank=''; it.o2= v==='x'? (o2Of(it)>21&&![32,36].includes(o2Of(it))? String(o2Of(it)) : '30') : v; }); if(v!=='21') toast('Nitrox – analyze the tank and check the MOD'); };
     const o2i=card.querySelector('[data-o2]'); o2i&&(o2i.onchange=()=>{ const v=Number(o2i.value.replace(/\D/g,'')); if(!(v>=22&&v<=40)){ toast('Nitrox for scuba is 22–40% O2'); render(); return; } upd(it=>{ it.o2=String(v); }); });
     card.querySelectorAll('[data-bpsi]').forEach(i=>i.onchange=()=>{ const v=i.dataset.bpsi==='maxDepth'? i.value.replace(/[^\d.]/g,'') : i.value.replace(/\D/g,''); upd(it=>{ it[i.dataset.bpsi]=v; }); if(i.dataset.bpsi==='maxDepth') raiseAlerts(pktById(p.id), item()); });
-    card.querySelectorAll('[data-stamp]').forEach(b=>b.onclick=()=>upd(it=>{ const k=b.dataset.stamp; it[k]=nowHms();
-      if(k==='timeOut'){ const d=spanSec(it.timeIn,it.timeOut); if(d!=null) it.bottom=String(Math.round(d/60)); }
-      if(k==='timeIn') { audioOn(); setTimeout(()=>raiseAlerts(pktById(p.id), item()), 50); }
-      if(k==='timeIn' && it.prevOut){ const si=spanSec(it.prevOut,it.timeIn); if(si!=null) it.si=String(Math.round(si/60)); } toast((k==='timeIn'?'In the water ':'Out of the water ')+it[k]); }));
+    card.querySelectorAll('[data-stamp]').forEach(b=>b.onclick=()=>stampDive(p, id, b.dataset.stamp));
     const sd=card.querySelector('[data-send]'); sd&&(sd.onclick=()=>sendSheet(pktById(p.id), item()));
     const nx=card.querySelector('[data-next]'); nx&&(nx.onclick=()=>nextDiveSheet(pktById(p.id), item())); });
   $('#pkPdf').onclick=()=>{ keep(); pdfSheet(p); };
@@ -3976,11 +4011,11 @@ function fieldHtml([k,label,type], it){ const v=esc(it[k]??'');
 const AGENCIES=[['SFR','Summerville Fire & Rescue'],['BCSO',"Berkeley County Sheriff's Office"],['DCSO',"Dorchester County Sheriff's Office"],['SCDNR','SC Dept. of Natural Resources']];
 function splitAgency(s){ const m=/^(.*?)\s*\(([^()]+)\)\s*$/.exec(String(s||'')); return m? {name:m[1], agency:m[2]} : {name:String(s||''), agency:''}; }
 const agencyName = a => (AGENCIES.find(x=>x[0]===a)||[a,a])[1];
-function guestList(){ const out=new Set(); try{ JSON.parse(sget('sfrdive_guests')||'[]').forEach(x=>out.add(fixName(x))); }catch(e){}
+function guestList(){ const out=new Set(); try{ JSON.parse(sget(GUEST_KEY)||'[]').forEach(x=>out.add(fixName(x))); }catch(e){}
   packets().forEach(p=>(p.items||[]).forEach(i=>['diver','tender','safety','supervisor'].forEach(k=>{ if(i[k]) out.add(i[k]); })));
   (S.dives||[]).forEach(d=>(d.people||[]).forEach(x=>{ if(x.diver) out.add(x.diver); }));
   return [...out].filter(n=>n && !S.divers.includes(n)).sort(); }
-function rememberGuest(n){ if(!n||S.divers.includes(n)) return; let a=[]; try{ a=JSON.parse(sget('sfrdive_guests')||'[]'); }catch(e){} if(a.indexOf(n)<0){ a.unshift(n); sset('sfrdive_guests', JSON.stringify(a.slice(0,80))); } }
+function rememberGuest(n){ if(!n||S.divers.includes(n)) return; let a=[]; try{ a=JSON.parse(sget(GUEST_KEY)||'[]'); }catch(e){} if(a.indexOf(n)<0){ a.unshift(n); sset(GUEST_KEY, JSON.stringify(a.slice(0,80))); } }
 function otherFields(attr, k, v, show){ const g=splitAgency(v), known=AGENCIES.some(a=>a[0]===g.agency), ox=g.agency&&!known;
   return `<div ${attr}w="${k}" style="margin-top:6px;${show?'':'display:none'}"><input class="in" ${attr}="${k}" value="${esc(g.name)}" placeholder="Name"><select class="in" ${attr}a="${k}" style="margin-top:6px"><option value="">Agency…</option>${AGENCIES.map(([s,l])=>`<option value="${s}" ${g.agency===s?'selected':''}>${esc(l)} (${s})</option>`).join('')}<option value="__x" ${ox?'selected':''}>Other agency…</option></select><input class="in" ${attr}x="${k}" value="${ox?esc(g.agency):''}" placeholder="Agency name" style="margin-top:6px;${ox?'':'display:none'}"></div>`; }
 function readOther(root, attr, k){ const n=root.querySelector(`[${attr}="${k}"]`), a=root.querySelector(`[${attr}a="${k}"]`), x=root.querySelector(`[${attr}x="${k}"]`); if(!n) return {v:'', agency:''};
@@ -4434,7 +4469,8 @@ function tick(){ const now=Date.now(); let any=false;
       if(due && a.ac!==ad.from){ a.ac=ad.from; try{ navigator.vibrate&&navigator.vibrate([150,80,150]); }catch(e){} beep(1); toast('🫧 Air check – '+it.diver); } }
     else acn.forEach(el=>el.textContent='');
     $$('[data-acd="'+key+'"]').forEach(el=>{ el.style.display= ad&&ad.left<=0? 'block' : 'none'; });
-    if(card){ card.classList.toggle('warn', t.lvl===1); card.classList.toggle('over', t.lvl===2); card.classList.toggle('acked', t.acked); } }));
+    const row=S.route==='packet' && S.sel===p.id && document.querySelector('[data-brow="'+it.id+'"]');
+    [card,row].forEach(c=>{ if(c){ c.classList.toggle('warn', t.lvl===1); c.classList.toggle('over', t.lvl===2); c.classList.toggle('acked', t.acked); } }); }));
   drawDiveBar(); wake(any); try{ pollBoards(); }catch(e){}
   if(S.route==='packet'){ const st=$('#pkSync'), p=pktById(S.sel); if(st && p && p.shared) st.innerHTML=syncLine(p); } }
 setInterval(tick, 1000); document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) tick(); });

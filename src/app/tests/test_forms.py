@@ -20,6 +20,7 @@ async def main():
         for host in ("https://api.weather.gov/**", "https://nominatim.openstreetmap.org/**", "https://api.tidesandcurrents.noaa.gov/**"): await ctx.route(host, fake)
         pg = await ctx.new_page(); errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
         await pg.goto("file://" + os.getcwd() + "/Index.html"); await pg.wait_for_timeout(600)
+        await pg.evaluate("localStorage.setItem('sfrdive_boardview','cards')")   # most checks below use the full cards; compact view tested on its own
         await pg.evaluate("S.me={name:'Chris Savage',unit:'Special Operations'}; go('forms')"); await pg.wait_for_timeout(200)
         await pg.click('#pkNew'); await pg.wait_for_timeout(200)
         await pg.evaluate("(()=>{ const q=packets()[0]; q.shared=false; savePackets(packets().map(x=>x.id===q.id?q:x)); render(); })()")   # one-phone test; sharing is tested in test_share.py
@@ -240,6 +241,16 @@ async def main():
         await pg.click('#pkRoster'); await pg.wait_for_timeout(200); r = await pg.inner_text('#sheet')
         assert 'Lampkin' in r and 'Chad Lobo' in r and '3000' in r and 'Vis 5 ft' in r, r
         await pg.screenshot(path=SHOTS + '/41_roster.png'); await pg.evaluate("closeSheet()")
+        # compact board: one line per diver, live timer, one action button; tapping the name opens the full card
+        await pg.click('[data-bview="compact"]'); await pg.wait_for_timeout(200)
+        nd = await pg.evaluate("packets()[0].items.filter(i=>i.kind==='dive').length"); assert await pg.locator('[data-brow]').count() == nd
+        r1 = pg.locator('[data-brow]').nth(1); assert await r1.locator('[data-rstamp="timeOut"]').count() == 1
+        t0 = await r1.locator('.btm').inner_text(); await pg.wait_for_timeout(1200); assert await r1.locator('.btm').inner_text() != t0   # timer ticking
+        await pg.screenshot(path=SHOTS + '/52_compact.png', full_page=True)
+        await r1.locator('[data-ropen]').click(); await pg.wait_for_timeout(200)
+        assert await pg.locator('.bcard[data-bc]').count() == 1 and await pg.locator('[data-brow]').count() == nd-1
+        await pg.click('[data-rclose]'); await pg.click('[data-bview="cards"]'); await pg.wait_for_timeout(200)
+        assert await pg.locator('[data-brow]').count() == 0
         dr = await pg.evaluate("diveFromForm(packets()[0], packets()[0].items[1])"); assert 'Air checks: ' in dr['notes'] and 'Weight: 14 lbs' in dr['notes'] and 'Tag #1' in dr['notes'] and 'Team' not in dr['notes'], dr['notes']
         await pg.evaluate("packetPdf(packets()[0]).then(b=>b.arrayBuffer()).then(a=>{ window.PDFB=btoa(String.fromCharCode(...new Uint8Array(a))); })"); await pg.wait_for_timeout(500)
         open('/tmp/sfrdive_shots/roster.pdf','wb').write(base64.b64decode(await pg.evaluate("PDFB")))
