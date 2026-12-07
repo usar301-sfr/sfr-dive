@@ -65,12 +65,20 @@ async def main():
         await pg.click('#ckSave'); await pg.wait_for_timeout(300)
         assert await pg.locator('[data-stamp="timeIn"]').is_disabled()
         assert '11/12' in await pg.inner_text('.bcard')
-        await pg.click('.bcard [data-chk]'); await pg.locator('#sheet [data-ck]').nth(11).check()
+        await pg.click('.bcard [data-chk]')
+        assert await pg.locator('#sheet [data-na]').count() == 9   # assembled, air on, primary reg can't be N/A
+        await pg.click('#sheet [data-na="safetyLine"]'); await pg.evaluate("document.querySelector('#sheet [data-ckrow=\"safetyLine\"]').scrollIntoView()"); await pg.screenshot(path=SHOTS + '/29b_na.png')   # no tending line this dive → N/A counts as done
+        assert await pg.locator('#sheet [data-ck="safetyLine"]').is_disabled()
+        await pg.click('#sheet [data-na="watch"]'); await pg.click('#sheet [data-na="watch"]')   # toggles back off
+        assert not await pg.locator('#sheet [data-ck="watch"]').is_disabled()
+        await pg.locator('#sheet [data-ck="watch"]').check()   # N/A off leaves it to be ticked again
         assert await pg.input_value('#sheet [data-f="supervisor"]') == ''   # not the person filling out the board – must be picked
         assert await pg.input_value('#pkStaff') == 'Chris Savage' if await pg.locator('#pkStaff').count() else True
         await pg.click('#ckSave'); await pg.wait_for_timeout(200)
         assert await pg.locator('#sheet.open').count() == 1 and not await pg.evaluate("checkedOK(packets()[0].items[0])")   # no supervisor, no clearance
         await pg.select_option('#sheet [data-f="supervisor"]', 'David Hanley'); await pg.click('#ckSave'); await pg.wait_for_timeout(300)
+        assert await pg.evaluate("packets()[0].items[0].checks.safetyLine") == 'na' and await pg.evaluate("checkedOK(packets()[0].items[0])")
+        assert 'Not used (N/A): Safety Line Attached' in await pg.evaluate("diveFromForm(packets()[0], packets()[0].items[0]).notes")
         assert await pg.evaluate("packets()[0].items[0].supervisor") == 'David Hanley' and 'Supervisor: David Hanley' in await pg.inner_text('.bcard')
         assert await pg.evaluate("packets()[0].lastSup") == 'David Hanley'   # next diver's check starts with the last supervisor picked
         vt = (await pg.inner_text('#view')).lower(); assert 'filled out by' in vt and 'staff / supervisor' not in vt

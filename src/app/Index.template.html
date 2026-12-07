@@ -1482,6 +1482,20 @@ const hms = sec => { sec=Math.max(0,Math.round(sec)); return Math.floor(sec/3600
 function spanSec(a,b){ const x=secOf(a), y=secOf(b); if(x==null||y==null) return null; return y>=x? y-x : y+86400-x; }   // past midnight
 const checksDone = it => CHECKS.filter(([k])=>(it.checks||{})[k]).length;
 const checkedOK = it => checksDone(it)===CHECKS.length;
+/* N/A (Chief 12/7/2026: e.g. no tending line on every dive). Stored as checks[k]='na'; counts as done for Time In. These three can't be N/A. */
+const CHECK_REQ = ['assembled','airOn','primary'];
+const checksNA = it => CHECKS.filter(([k])=>(it.checks||{})[k]==='na').map(([k,l])=>l);
+function ckRowsHtml(it, chg, pad){ const ck=it.checks||{}; return CHECKS.map(([k,l,vk,u])=>{ const na=ck[k]==='na', hl=chg&&chg.has(k);
+  return `<div class="row" data-ckrow="${k}" style="padding:${pad}px 0;border-top:1px solid var(--line);gap:8px;${hl?'background:var(--soon-bg);margin:0 -12px;padding-left:12px;padding-right:12px':''}">
+    <label style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;cursor:pointer"><input type="checkbox" data-ck="${k}" ${ck[k]&&!na?'checked':''} ${na?'disabled':''} style="width:24px;height:24px;flex:none"><span data-cklbl style="${na?'text-decoration:line-through;opacity:.55':''}">${esc(l)}</span></label>
+    ${vk?`<input class="in" data-f="${vk}" value="${esc(na?'':(it[vk]??''))}" ${na?'disabled':''} inputmode="numeric" style="width:76px;padding:7px" placeholder="${u}">`:''}
+    ${CHECK_REQ.includes(k)?'':`<button type="button" class="chip${na?' on':''}" data-na="${k}" style="padding:6px 9px;font-size:12.5px">N/A</button>`}</div>`; }).join(''); }
+/* N/A buttons inside a check list */
+function bindNA(sh){ sh.querySelectorAll('[data-na]').forEach(b=>b.onclick=()=>{ const on=!b.classList.contains('on'), row=b.closest('[data-ckrow]'), c=row.querySelector('[data-ck]'), lb=row.querySelector('[data-cklbl]'), f=row.querySelector('input[data-f]');
+  b.classList.toggle('on',on); c.disabled=on; if(on) c.checked=false; lb.style.textDecoration=on?'line-through':''; lb.style.opacity=on?'.55':''; if(f){ if(on) f.value=''; f.disabled=on; f.style.outline=''; } }); }
+/* reads a check list on screen: true / false / 'na' */
+function readChecks(sh){ const o={}; sh.querySelectorAll('[data-ck]').forEach(c=>{ const k=c.dataset.ck, nb=sh.querySelector(`[data-na="${k}"]`); o[k]= nb&&nb.classList.contains('on')? 'na' : c.checked; }); return o; }
+function tickAll(sh){ sh.querySelectorAll('[data-ck]').forEach(c=>{ if(!c.disabled) c.checked=true; }); }
 const isSSA = it => it && it.tank==='SSA';
 function diveState(it){ return it.timeOut? 'out' : it.timeIn? 'in' : checkedOK(it) && (isSSA(it) || String(it.psiIn||'').trim())? 'ready' : 'check'; }
 /* ---------- gas: air or nitrox (EANx) – MOD, PO2 and equivalent air depth (fsw; 33 fsw = 1 atm) ---------- */
@@ -1692,7 +1706,7 @@ function nextDiveSheet(p, it){ const left=String(it.psiOut||'').trim(), num=(Num
       const sup=$('#ndSup').value; if(!sup){ toast('Pick the dive supervisor'); return; }
       if(mode==='changed' && !chg.size){ toast('Pick what changed – or choose Quick check'); return; }
       const q=pktById(p.id), checks={};
-      if(mode!=='full'){ CHECKS.forEach(([k])=>{ checks[k]= k==='airOn'? true : !chg.has(k) && !!(it.checks||{})[k]; }); }
+      if(mode!=='full'){ CHECKS.forEach(([k])=>{ const was=(it.checks||{})[k]; checks[k]= k==='airOn'? true : chg.has(k)? false : was==='na'? 'na' : !!was; }); }
       const n=Object.assign(blankItem('dive'), {diver:it.diver, tank: ssa? 'SSA' : '', tender:it.tender, safety:it.safety, numDives:String(num), checks, planMin:it.planMin||q.planMin||'', tag:it.tag||'', o2: it.o2||'',
         weightLbs: mode==='changed'&&chg.has('weights')? $('#ndLbs').value.replace(/\D/g,'') : it.weightLbs||'', altPsi: mode==='full'? '' : it.altPsi||'',
         airPsi: psi, psiIn: psi,
@@ -1791,23 +1805,24 @@ function checkNote(it){ if(!it.checkMode || it.checkMode==='full') return it.sup
   return (it.checkMode==='quick'? `Quick check – no changes since dive ${prev}` : 'Changed since dive '+prev+': '+(it.changed||[]).map(k=>(CHECKS.find(c=>c[0]===k)||[k,k])[1]).join(', '))+(it.supervisor?' · Dive supervisor '+it.supervisor:''); }
 function checkSheet(p, it){ const ck=it.checks||{};
   const chg=new Set(it.changed||[]);
-  openSheet(`<h3>Pre-dive check – ${esc(it.diver||'')}</h3><p class="sub">Dive ${esc(it.numDives||1)}. All ${CHECKS.length} items unlock Time In.${it.checkMode&&it.checkMode!=='full'?` <b>${esc(checkNote(it))}</b>`:''}</p>
+  openSheet(`<h3>Pre-dive check – ${esc(it.diver||'')}</h3><p class="sub">Dive ${esc(it.numDives||1)}. All ${CHECKS.length} items (checked or N/A) unlock Time In.${it.checkMode&&it.checkMode!=='full'?` <b>${esc(checkNote(it))}</b>`:''}</p>
     <button class="btn block" id="ckAllB" type="button" style="margin:0 0 8px">✓ Check all – then fill in PSI and weight</button>
-    <div class="card" style="padding:6px 12px">${CHECKS.map(([k,l,vk,u])=>`<label class="row" style="padding:9px 0;border-top:1px solid var(--line);gap:10px;${chg.has(k)?'background:var(--soon-bg);margin:0 -12px;padding-left:12px;padding-right:12px':''}"><input type="checkbox" data-ck="${k}" ${ck[k]?'checked':''} style="width:24px;height:24px;flex:none"><span style="flex:1">${esc(l)}</span>${vk?`<input class="in" data-f="${vk}" value="${esc(it[vk]??'')}" inputmode="numeric" style="width:84px;padding:7px" placeholder="${u}">`:''}</label>`).join('')}</div>
+    <div class="card" style="padding:6px 12px">${ckRowsHtml(it, chg, 9)}</div>
     ${personSelect('supervisor','Dive supervisor – checked and cleared this diver', supDefault(p,it))}
     <h2>Vitals</h2><div class="row"><input class="in" data-f="bpSys" inputmode="numeric" value="${esc(it.bpSys??'')}" placeholder="BP sys"><span>/</span><input class="in" data-f="bpDia" inputmode="numeric" value="${esc(it.bpDia??'')}" placeholder="dia"></div>
     <div class="row" style="margin-top:6px"><input class="in" data-f="pulse" inputmode="numeric" value="${esc(it.pulse??'')}" placeholder="P"><input class="in" data-f="resp" inputmode="numeric" value="${esc(it.resp??'')}" placeholder="R"><input class="in" data-f="bgl" inputmode="numeric" value="${esc(it.bgl??'')}" placeholder="BGL"></div>
     <div style="height:14px"></div><button class="btn primary block" id="ckSave">Save check</button>`, ()=>{
     const sh0=$('#sheet'); bindPicks(sh0);
-    $('#ckAllB').onclick=()=>{ sh0.querySelectorAll('[data-ck]').forEach(c=>c.checked=true);
-      const blank=[...sh0.querySelectorAll('[data-f="airPsi"],[data-f="altPsi"],[data-f="weightLbs"]')].filter(i=>!i.value.trim());
+    bindNA(sh0);
+    $('#ckAllB').onclick=()=>{ tickAll(sh0);
+      const blank=[...sh0.querySelectorAll('[data-f="airPsi"],[data-f="altPsi"],[data-f="weightLbs"]')].filter(i=>!i.disabled && !i.value.trim());
       blank.forEach(i=>i.style.outline='2px solid #e8b04b'); if(blank.length) blank[0].focus(); toast(blank.length? 'All checked – fill in PSI and weight' : 'All checked'); };
     sh0.querySelectorAll('[data-f="airPsi"],[data-f="altPsi"],[data-f="weightLbs"]').forEach(i=>i.addEventListener('input',()=>{ if(i.value.trim()) i.style.outline=''; }));
     $('#ckSave').onclick=()=>{ const sh=$('#sheet'), q=pktById(p.id), x=q.items.find(i=>i.id===it.id);
       const supSel=sh.querySelector('[data-f="supervisor"]'), sup=pickVal(sh,'supervisor');
-      const allTicked=[...sh.querySelectorAll('[data-ck]')].every(c=>c.checked); if(allTicked && !sup){ toast('Pick the dive supervisor'); supSel.focus(); return; }
+      const allTicked=Object.values(readChecks(sh)).every(Boolean); if(allTicked && !sup){ toast('Pick the dive supervisor'); supSel.focus(); return; }
       if(sup) q.lastSup=sup;
-      x.checks={}; sh.querySelectorAll('[data-ck]').forEach(c=>x.checks[c.dataset.ck]=c.checked);
+      x.checks=readChecks(sh);
       sh.querySelectorAll('[data-f]').forEach(i=>{ if(i.dataset.f!=='supervisor') x[i.dataset.f]=i.value.trim(); }); x.supervisor=sup; if(!x.psiIn && x.airPsi) x.psiIn=x.airPsi;   // tank pressure from "Air On" check
       if((x.bpSys||x.pulse) && !x.vitalsTime) x.vitalsTime=nowHms().slice(0,5);
       if(x.prevOut && !x.si) x.si='';   // surface interval set at Time In
@@ -1818,7 +1833,7 @@ function formSheet(p, it, isNew){
   if(it.kind==='dive'){ const ck=it.checks||{};
     body=`${personSelect('diver','Diver',it.diver||'')}
       <label class="f">Tank number</label><select class="in" data-f="tank"><option value=""></option>${S.cyls.filter(c=>c.status==='In Service'||c.id===it.tank).map(c=>`<option value="${esc(c.id)}" ${c.id===it.tank?'selected':''}>${esc(c.label)} – ${esc(c.cap)}</option>`).join('')}</select>
-      <h2>Pre-dive equipment check list</h2><div class="card" style="padding:6px 12px">${CHECKS.map(([k,l,vk,u])=>`<label class="row" style="padding:7px 0;border-top:1px solid var(--line);gap:10px"><input type="checkbox" data-ck="${k}" ${ck[k]?'checked':''} style="width:22px;height:22px;flex:none"><span style="flex:1">${esc(l)}</span>${vk?`<input class="in" data-f="${vk}" value="${esc(it[vk]??'')}" inputmode="numeric" style="width:84px;padding:7px" placeholder="${u}">`:''}</label>`).join('')}
+      <h2>Pre-dive equipment check list</h2><div class="card" style="padding:6px 12px">${ckRowsHtml(it, null, 7)}
        <button class="btn block" id="ckAll" type="button" style="margin:8px 0">✓ Check all</button></div>
       <h2>Vitals</h2><div class="row"><div style="flex:1.4"><label class="f">BP</label><div class="row"><input class="in" data-f="bpSys" inputmode="numeric" value="${esc(it.bpSys??'')}" placeholder="sys"><span>/</span><input class="in" data-f="bpDia" inputmode="numeric" value="${esc(it.bpDia??'')}" placeholder="dia"></div></div>
         <div style="flex:1"><label class="f">P</label><input class="in" data-f="pulse" inputmode="numeric" value="${esc(it.pulse??'')}"></div></div>
@@ -1847,9 +1862,9 @@ function formSheet(p, it, isNew){
     ${isNew?'':'<button class="btn block" id="fDel" style="margin-top:8px">Remove this form</button>'}`, ()=>{
     const sh=$('#sheet'); bindChips(sh);
     bindPicks(sh);
-    $('#ckAll')&&($('#ckAll').onclick=()=>sh.querySelectorAll('[data-ck]').forEach(c=>c.checked=true));
+    bindNA(sh); $('#ckAll')&&($('#ckAll').onclick=()=>tickAll(sh));
     const read=()=>{ sh.querySelectorAll('[data-f]').forEach(i=>{ it[i.dataset.f]= i.dataset.pick? pickVal(sh,i.dataset.f) : i.value.trim(); });
-      if(it.kind==='dive'){ it.checks={}; sh.querySelectorAll('[data-ck]').forEach(c=>it.checks[c.dataset.ck]=c.checked); it.bottomType=chipVal(sh.querySelector('[data-set="bottomType"]')); it.waterKind=chipVal(sh.querySelector('[data-set="waterKind"]'));
+      if(it.kind==='dive'){ it.checks=readChecks(sh); it.bottomType=chipVal(sh.querySelector('[data-set="bottomType"]')); it.waterKind=chipVal(sh.querySelector('[data-set="waterKind"]'));
         if(!it.bottom && it.timeIn && it.timeOut){ const d=spanSec(it.timeIn,it.timeOut); if(d) it.bottom=String(Math.round(d/60)); } } };
     const save=()=>{ read(); const q=pktById(p.id)||p, k=q.items.findIndex(x=>x.id===it.id); if(k<0) q.items.push(it); else q.items[k]=it; putPacket(q); return q; };
     sh.onchange = isNew? null : ()=>save();   // existing forms save as you type (one handler – replaced each time a sheet opens)
@@ -1875,7 +1890,7 @@ function diveFromForm(p, it){ const used=(Number(it.psiIn)||0)-(Number(it.psiOut
     weather:(it.weather&&it.weather.length? it.weather : (p.cond&&p.cond.weather)||[]).slice(), wxSource:it.wxSource||(it.wxNote||'').split(' · ')[0]||'', tide:it.tide||(p.cond&&p.cond.tide)||'', wtSource:it.wtSource||(p.cond&&p.cond.wtSource)||'',
     airTemp:num(it.airTemp), waterTemp:num(it.waterTemp), current:'', vis:num(it.vis), risks:(it.waterKind||[]).includes('Contaminated')? ['Water Quality'] : [], tested:'', testResults:'', prevIssues:[],
     notes:[it.notes, isSSA(it)? 'Gas: surface-supplied air' : o2Of(it)>21? 'Gas: '+gasName(it)+' (MOD '+modFt(o2Of(it)/100,PO2_WORK)+' ft at 1.4)' : '', it.weightLbs? 'Weight: '+it.weightLbs+' lbs' : '', it.tag? 'Tag #'+it.tag : '',
-      checkNote(it), airChecks(it).length? 'Air checks: '+airChecks(it).map(a=>a.t.slice(0,5)+' '+a.psi+' psi').join(', ') : '', it.contaminant? 'Contaminant: '+it.contaminant : '', (it.bottomType||[]).length? 'Bottom: '+it.bottomType.join(', ') : ''].filter(Boolean).join('\n'), people}; }
+      checkNote(it), checksNA(it).length? 'Not used (N/A): '+checksNA(it).join(', ') : '', airChecks(it).length? 'Air checks: '+airChecks(it).map(a=>a.t.slice(0,5)+' '+a.psi+' psi').join(', ') : '', it.contaminant? 'Contaminant: '+it.contaminant : '', (it.bottomType||[]).length? 'Bottom: '+it.bottomType.join(', ') : ''].filter(Boolean).join('\n'), people}; }
 function lineSignalsTable(){ const L=SOG.sections.find(x=>x.signals).signals;
   return `<table class="osha rep" style="margin-top:6px"><tr><th>Pulls</th><th>To the diver</th><th>From the diver</th></tr>${L.to.map((t,i)=>`<tr><td><b>${i+1}</b></td><td>${esc(t)}</td><td>${esc(L.from[i])}</td></tr>`).join('')}</table>`; }
 
@@ -1918,7 +1933,7 @@ function divePage(pg, p, it, o){ if(o && o.vitals===false) it=Object.assign({}, 
   fld(pg,L,y,150,'Date:', p.date? new Date(p.date+'T12:00').toLocaleDateString('en-US'):''); fld(pg,215,y,145,isTrain(p)?'Training:':'Case#:',isTrain(p)?(p.title||''):p.caseNo); fld(pg,375,y,R-375,'Location:',p.location); y+=24;
   const tank=cylById(it.tank); fld(pg,L,y,300,'Diver:',it.diver); fld(pg,375,y,R-375,'Tank Number:', (tank? tank.label+(tank.serial?' (S/N '+tank.serial+')':'') : it.tank||'')+(o2Of(it)>21?' · '+gasName(it):'')); y+=28;
   pg.text(L,y,'Pre-Dive Equipment Check List',10,true); y+=16; const ck=it.checks||{};
-  CHECKS.forEach(([k,l,vk,u],i)=>{ const col=i%2, x=col? 315 : L, yy=y+Math.floor(i/2)*16; pg.box(x,yy-8,9,!!ck[k]); pg.text(x+14,yy,l,9.5,false); if(vk){ const lx=x+14+textW(l,9.5)+6; pg.line(lx,yy+2.5,lx+52,yy+2.5,0.5); pg.text(lx+3,yy,it[vk]||'',9.5,false); pg.text(lx+56,yy,u,9,false); } });
+  CHECKS.forEach(([k,l,vk,u],i)=>{ const col=i%2, x=col? 315 : L, yy=y+Math.floor(i/2)*16; const na=ck[k]==='na', lt=na? l+'  N/A' : l; pg.box(x,yy-8,9,!!ck[k]&&!na); pg.text(x+14,yy,lt,9.5,false); if(vk && !na){ const lx=x+14+textW(lt,9.5)+6; pg.line(lx,yy+2.5,lx+52,yy+2.5,0.5); pg.text(lx+3,yy,it[vk]||'',9.5,false); pg.text(lx+56,yy,u,9,false); } });
   y+=6*16+4; if(checkNote(it)){ pg.text(L,y-4,checkNote(it)+(it.checkBy?' – '+it.checkBy+(it.checkAt?' '+it.checkAt.slice(0,5):''):''),8.5,true); y+=8; } pg.line(L,y,R,y,1.2); y+=20;
   if(o && o.vitals===false){ pg.text(L,y,'Vitals: left off this copy.',9,false); y+=14; }
   else { fld(pg,L,y,60,'BP',it.bpSys); pg.text(114,y,'/',10,false); fld(pg,120,y,50,'',it.bpDia,{bold:false}); fld(pg,182,y,70,'P',it.pulse); fld(pg,264,y,70,'R',it.resp); fld(pg,346,y,80,'BGL',it.bgl); fld(pg,438,y,R-438,'Time Took',hm12(it.vitalsTime)); y+=14; } pg.line(L,y,R,y,1.2); y+=22;
