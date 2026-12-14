@@ -23,6 +23,7 @@ Gear app for the **Summerville Fire & Rescue Dive Team** (Special Operations). O
 | `src/app/qrcode.js` | qrcode-generator 1.4.4 (MIT, Kazuhiko Arase) – QR labels and Share screen |
 | `src/app/tests/test_cyl.py` | Playwright phone-screen walk-through |
 | `src/app/tests/test_forms.py` | Playwright test of on-scene packets, dive board, PDF and SOG |
+| `src/app/tests/test_fieldcards.py` | Field cards: briefing, DCS check, neuro exams, PDFs |
 | `src/app/tests/test_share.py`, `tests/gs/gs_server.js` | Two phones on one shared dive board against the real Code.gs |
 | `src/app/sog.json` | SOG 300.17 Dive Operations text, by section |
 | `src/app/tests/gs/gs_mock.js` | Node stand-in for Google Sheets that exercises `Code.gs` |
@@ -33,7 +34,7 @@ Gear app for the **Summerville Fire & Rescue Dive Team** (Special Operations). O
 cd src/app
 python3 build.py
 python3 tests/test_cyl.py        # prints "errors: []" when clean (uses /usr/bin/google-chrome)
-python3 tests/test_forms.py; python3 tests/test_share.py   # dive board / forms / two-phone sharing + offline board
+python3 tests/test_forms.py; python3 tests/test_share.py; python3 tests/test_fieldcards.py   # dive board / forms / two-phone sharing + offline board
 python3 tests/test_offline.py     # after copying builds to the root: app opens with no signal (sw.js)
 node tests/gs/gs_mock.js         # backend checks
 cp github/index.html ../../index.html && cp github/sandbox/* ../../sandbox/   # commit src + built files together
@@ -152,6 +153,16 @@ Claude cannot deploy Apps Script. After changing `Code.template.gs` or a SHARED 
 
 ## Dark mode (added 12/6/2026)
 - Menu ▸ Appearance: Auto (follows the phone) / Light / Dark, saved in localStorage `sfrdive_theme`; `applyTheme()` sets `html[data-theme]`. Dark CSS is inside `@media screen` so printouts stay black on white. Menu binds every `[data-go]`, so the dive bar uses `data-dgo`.
+
+## Field cards (added 12/14/2026 – the team's SDI cards, fillable)
+- Source: the SDI cards the team carries – **Dive Briefing Guidelines** (210450-01), **DCS Field Evaluation**, **5 Minute Field Neurological Evaluation Exam** and **Field Neurological Observation Record** (210402-01). Item lists are the card's checklist labels; the neuro "how to" text (`NEURO`) is written in our own words, not copied from the card. No SDI logo in the app or PDFs.
+- Where: menu **🩺 Field cards** (route `fieldcards`), a tile on Dive board & forms, and a **Field cards** section on every dive board (one briefing per board, any number of DCS checks). Each card opens full screen (route `fcard`, `S.sel` = card id) and **saves as you go** (`data-cf` inputs, `data-cset` multi chips, `data-cseg` single chips, `data-now` time stamps).
+- Storage: **this phone only**, like witness/victim forms – localStorage `FC_KEY` (`sfrdive_cards_v1`, sandbox `sfrdive_sbx_cards_v1`), deleted `PKT_DAYS` after the last change. Never synced (`boardOf` only sends dive items) and never sent to the Sheet – DCS checks are medical. Card `pid` ties it to a board.
+- **Dive briefing** (`BRIEF_ITEMS`, 12 items): site (from the board's location), briefed by, time (stamped on first tick), ✓ All covered, suggested-profile boxes (max depth, bottom time, turn / min end psi, ascent rate, safety stop, max in-water, SMB), buddy teams, divers briefed (chips from the board). "Use max in-water time as the board's planned dive time" sets `planMin` for divers not in the water yet.
+- **DCS check**: 911 + DAN Emergency Hotline (+1-919-684-9111) buttons, patient (`personSelect`), timed neuro exams, first aid (`DCS_AID`, tap stamps the time), signs & symptoms (`DCS_SIGNS`) + first noticed, interview (profiles – "Fill from this board" builds them from that diver's dive cards, gas Air/Nitrox/Trimix + O2 %, unusual events `DCS_EVENTS`, prior DCS, other medical).
+- **Neuro exam** (`neuroSheet`): 12 checks, Normal / Abnormal (+ Left/Right/Both + what you saw), "✓ Rest normal", "How?" per check, last exam's result shown under each check. Grid like the card's observation record (tap a column time to edit). Repeat timer every `NEURO_MIN` (15) min: countdown, then beep + buzz + toast once while the screen is open (`FC_TIMER`).
+- PDFs (`fcPdf`, `fcPages`): DIVE BRIEFING; DCS FIELD EVALUATION + FIELD NEUROLOGICAL OBSERVATION RECORD (4 exams per page). The board's **Make PDF** adds its cards (`packetPdf` option `cards`); **Send to divers** passes `cards:false` (no briefing or DCS pages).
+- Tests: `tests/test_fieldcards.py`. (`test_cyl.py` needs `/tmp/test_photo.jpg` 3000×2000 and `/tmp/test_sketch.png`.)
 
 ## Roadmap (from the project brief)
 Next: storage spots; weekly issued-equipment checks and quarterly inventory (SOG 300.17 Equipment A & F); scene survey form (when the department's form is provided); dive-computer file uploads. (Regulator / full-face mask / drysuit service dates are covered by gear service intervals.)

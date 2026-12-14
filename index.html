@@ -135,6 +135,10 @@ textarea.in{min-height:70px;resize:vertical}
 .brow .bact{flex:none;min-width:96px;padding:11px 10px;font-weight:800}
 .brow .btm{font-variant-numeric:tabular-nums;font-weight:800;font-size:15px;display:block}
 .bview{display:flex;gap:6px;margin:0 0 8px}.bview .chip{flex:1;text-align:center}
+.fcl{display:flex;gap:12px;align-items:flex-start;padding:11px 0;border-top:1px solid var(--line);cursor:pointer}.fcl:first-child{border-top:0}.fcl input{width:24px;height:24px;flex:none;margin:0}.fcl small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
+.fagrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}.fagrid .chip{white-space:normal;text-align:left;padding:10px}.fagrid .chip small{display:block;font-weight:800;margin-top:2px}
+.nrow{border-top:1px solid var(--line);padding:10px 0}.nrow .nguide{font-size:13.5px;margin-top:3px}.nprevab{color:var(--over);font-weight:700}.chip.nabn.on{background:var(--over);border-color:var(--over)}
+table.ngrid td,table.ngrid th{white-space:nowrap}table.ngrid td.nab{background:var(--over-bg);color:var(--over);font-weight:700;white-space:normal;min-width:90px}
 .bcard.in{border-color:var(--red);box-shadow:0 0 0 3px rgba(237,31,36,.12)}.bcard.out{border-color:#7cc58a}.bcard.ready{border-color:#8c9bd6}
 .bgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
 .stamp{display:block;text-align:left;border:2px dashed #b9c1cc;background:#f8f9fb;border-radius:11px;padding:8px 10px;cursor:pointer;min-height:58px;font:inherit;color:inherit;width:100%}
@@ -246,7 +250,7 @@ table.osha td.over{background:#fbe3e1;font-weight:700}table.osha td.soon{backgro
 <div class="toast" id="toast"></div>
 
 <script src="config.js"></script>
-<script>window.SFRDIVE_BUILD="1796679401";
+<script>window.SFRDIVE_BUILD="1797258947";
 (function(){ // auto-update: if a newer version is on GitHub, load it (skips while a pop-up is open)
   function chk(){ try{ if(location.protocol!=='https:'||document.querySelector('#sheet.open')) return; var u=location.pathname;
     fetch(u+'?nc='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(t){ var m=t.match(/SFRDIVE_BUILD="(\d+)"/);
@@ -2982,7 +2986,7 @@ async function send(e){
 }
 
 /* ---------- navigation, drawer, sheet ---------- */
-const MENU = [['Dive Team',[['home','🏠','Overview'],['cyls','🤿','Cylinders'],['divers','👤','Divers & issued gear'],['quals','🏅','Certifications & swim test'],['dives','🌊','Dive log'],['divestats','📊','Time reports'],['forms','📝','Dive board & forms'],['sog','📘','SOG 300.17 Dive Operations'],['due','📅','Due list'],['log','📋','Activity log']]],
+const MENU = [['Dive Team',[['home','🏠','Overview'],['cyls','🤿','Cylinders'],['divers','👤','Divers & issued gear'],['quals','🏅','Certifications & swim test'],['dives','🌊','Dive log'],['divestats','📊','Time reports'],['forms','📝','Dive board & forms'],['fieldcards','🩺','Field cards (briefing, DCS)'],['sog','📘','SOG 300.17 Dive Operations'],['due','📅','Due list'],['log','📋','Activity log']]],
   ['Print',[['print','🖨','Cylinder log (OSHA)'],['labels','🏷','Cylinder QR labels']]],
   ['App',[['share','📱','Share the app (QR code)'],['admin','🔒','Admin']]]];
 let navIdx=0;
@@ -3922,6 +3926,7 @@ VIEWS.forms = () => { const a=packets();
   return `<h1>Dive board &amp; forms</h1><p class="sub"><b>Training</b>: dive board and Dive Logs only. <b>Incident</b>: adds the Witness and Victim(s) Information forms (SOG 300.17). Share, email or print a PDF when done.</p>
    <div class="warn soon" style="font-weight:600">🔒 These forms stay <b>on this phone only</b> – they are never saved to the team Google Sheet, because witness and victim forms hold SSNs, birth dates and medical history. Share the PDF to the case file, then delete the packet. Packets delete themselves ${PKT_DAYS} days after the last change.</div>
    <div class="btns"><button class="btn dark" id="pkNewT" style="padding:14px">🏊 New training</button><button class="btn primary" id="pkNew" style="padding:14px">🚨 New incident</button></div>
+   <button class="card navcard" data-go2="fieldcards" style="padding:10px 14px;margin-top:10px"><b>🩺 Field cards</b><p>Dive briefing · DCS check · 5-minute neuro exam</p></button>
    ${codeJoinHtml()}
    ${(()=>{ const mine=new Set(a.map(p=>p.id)), live=SYNC.live.filter(b=>!mine.has(b.id)); return `<h2>Team dive boards</h2>${live.map(b=>`<div class="card row" style="justify-content:space-between;gap:10px"><div><b>${esc(b.name)}</b> ${b.inWater?`<span class="badge b-over">${b.inWater} in the water</span>`:''}<br><span class="muted" style="font-size:13px">${b.date?niceDay(b.date):''}${b.location?' · '+esc(b.location):''}</span></div><button class="btn dark" data-join="${esc(b.id)}">Join</button></div>`).join('')||`<div class="card muted" style="font-size:13.5px">${SYNC.lastList?'No other boards right now.':'Looking for boards…'} Boards started on other phones show up here to join.</div>`}`; })()}
    <p class="muted" style="font-size:12.5px">SOG 300.17 Dive Scene Evaluation B: “First in unit needs to complete scene survey form, victim information form and witness information form.”</p>
@@ -3929,7 +3934,7 @@ VIEWS.forms = () => { const a=packets();
 BIND.forms = () => { const mk=mode=>{ const p=putPacket({id:'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,5), shared:true, mode, created:new Date().toISOString(), caseNo:'', title:'', date:todayIso(), location:'', lat:'', lng:'', items:[], by:S.me.name}); go('packet', p.id); };
   $('#pkNew').onclick=()=>mk('incident'); $('#pkNewT').onclick=()=>mk('training');
   SYNC.lastList=0; pollBoards(); $$('[data-join]').forEach(b=>b.onclick=()=>joinBoard(b.dataset.join)); bindCodeJoin();
-  $$('[data-pk]').forEach(b=>b.onclick=()=>go('packet', b.dataset.pk)); };
+  $$('[data-pk]').forEach(b=>b.onclick=()=>go('packet', b.dataset.pk)); $$('[data-go2]').forEach(b=>b.onclick=()=>go(b.dataset.go2)); };
 
 VIEWS.packet = () => { const p=pktById(S.sel); if(!p) return '<div class="empty">This packet is no longer on this phone.</div>';
   const sec=(k,label,add)=>{ const list=p.items.filter(i=>i.kind===k); return `<h2>${label}</h2>${list.map(i=>`<button class="card navcard" data-it="${esc(i.id)}" style="padding:10px 14px"><b>${esc(itemTitle(i))}</b></button>`).join('')}<button class="btn block" data-add="${k}">＋ ${add}</button>`; };
@@ -3948,7 +3953,7 @@ VIEWS.packet = () => { const p=pktById(S.sel); if(!p) return '<div class="empty"
     <div class="row"><div style="flex:2"><label class="f">Filled out by</label><input class="in" id="pkStaff" value="${esc(p.staff??p.by??'')}"></div><div style="flex:1"><label class="f">Water °F</label><input class="in" id="pkWT" inputmode="decimal" value="${esc(p.waterTemp??'')}"></div><div style="flex:1"><label class="f">Vis (ft)</label><input class="in" id="pkVis" inputmode="decimal" value="${esc(p.vis??'')}"></div></div>
     <label class="f">Location</label><input class="in" id="pkLoc" value="${esc(p.location)}" placeholder="Where the victim was last seen / dive site">
     <button class="btn block" id="pkGps" style="margin-top:6px">📍 ${p.lat!==''?'Update':'Use my'} location</button><div class="muted" style="font-size:12.5px;margin-top:4px">${p.lat!==''?`📍 ${p.lat}, ${p.lng} · <a href="https://maps.google.com/?q=${p.lat},${p.lng}" target="_blank" rel="noopener">map</a>`:''}</div></div>
-   ${board}${tr?'':sec('witness','Witnesses','Witness')+sec('victim','Victims','Victim')}
+   ${board}${boardCardsHtml(p)}${tr?'':sec('witness','Witnesses','Witness')+sec('victim','Victims','Victim')}
    <p class="muted" style="font-size:12.5px;margin-top:14px">${tr? 'Training turned into a real call? <a href="#" id="pkMode">Switch to incident</a> to add witness and victim forms.' : hasInfo? '' : 'This was training? <a href="#" id="pkMode">Switch to training</a>.'}</p>
    <h2>Finish</h2>${p.items.some(i=>i.kind==='dive')?'<button class="btn dark block" id="pkSend" style="margin-bottom:8px">📤 Send the dive board to the divers</button>':''}<button class="btn primary block" id="pkPdf">📄 Make PDF${tr?'':' (all forms)'} – share, email or print</button>
    <button class="btn block" id="pkDel" style="margin-top:8px">🗑 ${p.shared?'Remove from this phone':'Delete this packet from this phone'}</button>
@@ -3969,7 +3974,7 @@ BIND.packet = () => { const p=pktById(S.sel); if(!p) return;
       putPacket(q); render(); toast(c&&(c.wxSource||c.wtSource||c.tide)? 'Location, weather & tides filled in for every diver' : 'Location set'+(c&&c.wxError?' – '+c.wxError:'')); }, err=>{ b.disabled=false; b.textContent='📍 Use my location'; toast(err.code===1?'Location is blocked – allow it in the phone’s settings':'Couldn’t get a GPS fix'); }, {enableHighAccuracy:true, timeout:20000, maximumAge:60000}); };
   $$('[data-add]').forEach(b=>b.onclick=()=>{ keep(); formSheet(p, blankItem(b.dataset.add), true); });
   $$('[data-it]').forEach(b=>b.onclick=()=>{ keep(); formSheet(p, JSON.parse(JSON.stringify(p.items.find(i=>i.id===b.dataset.it))), false); });
-  $('#pkAddDiver').onclick=()=>{ keep(); addDiverSheet(p); };
+  $('#pkAddDiver').onclick=()=>{ keep(); addDiverSheet(p); }; bindBoardCards(p);
   $('#pkWarn').onchange=e=>{ const q=pktById(p.id); q.warnMin=e.target.value; putPacket(q); render(); };
   $$('[data-bview]').forEach(b=>b.onclick=()=>{ sset('sfrdive_boardview', b.dataset.bview); S.bopen=''; render(); });
   $$('[data-rclose]').forEach(b=>b.onclick=()=>{ S.bopen=''; render(); });
@@ -4132,7 +4137,7 @@ function sendSheet(p, it){ const diverDives=it? p.items.filter(i=>i.kind==='dive
       const rows=()=>list.map(x=>expRow(boardDive(p,x), x.diver));
       $('#sdTxt')&&($('#sdTxt').onclick=async()=>{ const t=toText(rows(), narr); try{ await navigator.clipboard.writeText(t); toast('Copied'); }catch(e){ navigator.share? navigator.share({text:t}).catch(()=>{}) : toast('Couldn’t copy'); } });
       $('#sdGo').onclick=async()=>{ if(busy) return; busy=true; const b=$('#sdGo'); b.disabled=true; b.textContent='Making the files…';
-        try{ const blob=await packetPdf(p, {items:list, roster:scope==='all', info:false, vitals});
+        try{ const blob=await packetPdf(p, {items:list, roster:scope==='all', info:false, vitals, cards:false});
           const files=[new File([blob], fname(who)+'.pdf', {type:'application/pdf'})];
           if(scope!=='all') files.push(new File([toUddf(it.diver, rows(), narr)], fname(who)+'.uddf', {type:'application/xml'}));
           const title=(isTrain(p)?'Training dive':'Dive')+' '+niceDay(p.date)+(p.location?' – '+p.location:'');
@@ -4248,7 +4253,7 @@ function lineSignalsTable(){ const L=SOG.sections.find(x=>x.signals).signals;
 
 /* ---------- tiny PDF writer (Helvetica, lines, boxes, one JPEG logo) – no outside library ---------- */
 const PDF_W=612, PDF_H=792;
-function pdfStr(s){ return String(s??'').replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[–—]/g,'-').replace(/…/g,'...').replace(/•/g,'*').replace(/[^\x20-\x7e\xa0-\xff]/g,'?')
+function pdfStr(s){ return String(s??'').replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[–—]/g,'-').replace(/…/g,'...').replace(/•/g,'*').replace(/→/g,'->').replace(/[^\x20-\x7e\xa0-\xff]/g,'?')
   .replace(/[\\()]/g,m=>'\\'+m).replace(/[\xa0-\xff]/g,c=>'\\'+c.charCodeAt(0).toString(8)); }
 let _mctx; function textW(s, sz, bold){ _mctx=_mctx||document.createElement('canvas').getContext('2d'); _mctx.font=(bold?'bold ':'')+sz+'px Helvetica, Arial, sans-serif'; return _mctx.measureText(String(s??'')).width; }
 class PdfPage{ constructor(){ this.c=[]; }
@@ -4315,21 +4320,22 @@ function infoPage(pg, it, spec){ let y=128; const L=50, R=562; const pairs={dob:
     if(type==='area'){ y=para(pg,L,y,R-L,label+':',val,2)+6; continue; }
     fld(pg,L,y,R-L,label+':',val); y+=26; }
   pg.text(L,Math.max(y+6,700),'Use back of page and/or additional pages as necessary',8,false); }
-async function packetPdf(p, o){ o=Object.assign({roster:true, info:true, vitals:true}, o||{}); const logo=await patchJpeg().catch(()=>null), pages=[];
+async function packetPdf(p, o){ o=Object.assign({roster:true, info:true, vitals:true, cards:true}, o||{}); const logo=await patchJpeg().catch(()=>null), pages=[];
   const add=(title, fill)=>{ const pg=new PdfPage(); pageHead(pg,title,p,logo); fill(pg); pages.push(pg); };
   const dives=o.items || p.items.filter(i=>i.kind==='dive');
   if(o.roster && dives.length) add('DIVE ROSTER', pg=>rosterPage(pg,p));
   dives.forEach(it=>add('Dive Log', pg=>divePage(pg,p,it,o)));
   if(o.info && !isTrain(p)) p.items.filter(i=>i.kind==='witness').forEach(it=>add('WITNESS INFORMATION', pg=>infoPage(pg,it,WITNESS_SPEC)));
   if(o.info && !isTrain(p)) p.items.filter(i=>i.kind==='victim').forEach(it=>add('VICTIM(S) INFORMATION', pg=>infoPage(pg,it,VICTIM_SPEC)));
+  if(o.cards) fcards().filter(c=>c.pid===p.id && (c.kind==='brief' || o.info)).reverse().forEach(c=>fcPages(c, add));   // DCS checks are medical: never in a Send to divers
   const stamp='Prepared by '+(S.me?S.me.name:'')+' · '+new Date().toLocaleString('en-US');
   pages.forEach((pg,i)=>{ pg.line(50,752,562,752,0.4); pg.text(50,764,stamp,7.5,false); const t='Page '+(i+1)+' of '+pages.length; pg.text(562-textW(t,7.5),764,t,7.5,false); });
   return new Blob([pdfBytes(pages, logo)], {type:'application/pdf'}); }
 function pdfName(p){ const clean=v=>String(v).replace(/[^\w-]+/g,'-').replace(/^-|-$/g,''); return 'SFR Dive '+(isTrain(p)? 'Training'+(p.title?' '+clean(p.title):'') : p.caseNo? 'Case '+clean(p.caseNo) : 'On-scene')+' '+(p.date||todayIso())+'.pdf'; }
-async function pdfSheet(p){ if(!p.items.length){ toast('Add at least one form first'); return; }
+async function pdfSheet(p){ if(!p.items.length && !fcards().some(c=>c.pid===p.id)){ toast('Add at least one form first'); return; }
   openSheet(`<h3>Making the PDF…</h3>`); let blob; try{ blob=await packetPdf(p); }catch(err){ openSheet(`<h3>Couldn’t make the PDF</h3><p>${esc(err.message)}</p>`); return; }
   const name=pdfName(p), url=URL.createObjectURL(blob), file=new File([blob], name, {type:'application/pdf'}), canShare=!!(navigator.canShare&&navigator.canShare({files:[file]}));
-  const n=p.items.length, subj=name.replace(/\.pdf$/,'');
+  const n=p.items.length+fcards().filter(c=>c.pid===p.id).length, subj=name.replace(/\.pdf$/,'');
   openSheet(`<h3>PDF ready</h3><p class="sub">${esc(name)} · ${n} form${n===1?'':'s'} · ${(blob.size/1024).toFixed(0)} KB</p>
     <div class="btns" style="grid-template-columns:1fr">${canShare?'<button class="btn primary" id="pdShare">📤 Share or email (Mail, Messages, Files, AirDrop, Print…)</button>':''}
      <a class="btn ${canShare?'':'primary'}" id="pdOpen" href="${url}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">👁 Open the PDF (view or print)</a>
@@ -4338,6 +4344,227 @@ async function pdfSheet(p){ if(!p.items.length){ toast('Add at least one form fi
     <p class="muted" style="font-size:12.5px;margin-top:12px">When it’s in the case file, delete the packet from this phone (Forms ▸ this packet ▸ Delete).</p>`, ()=>{
     $('#pdShare')&&($('#pdShare').onclick=async()=>{ try{ await navigator.share({files:[file], title:subj}); }catch(e){ if(e.name!=='AbortError') toast('Sharing failed: '+e.message); } }); });
 }
+
+/* ---------- Field cards (Chief 12/14/2026): the team's SDI cards in the app ----------
+   Dive Briefing Guidelines, DCS Field Evaluation, 5-Minute Field Neurological Exam + Observation Record.
+   Kept on this phone only (DCS checks are medical), like witness/victim forms: own localStorage key,
+   deleted PKT_DAYS after the last change. Optionally tied to a dive board (pid) so they print with it.
+   Neuro exam guide text is written in our own words, not copied from the card. */
+const FC_KEY = SANDBOX? 'sfrdive_sbx_cards_v1' : 'sfrdive_cards_v1';
+const BRIEF_ITEMS = [
+  ['intro','Introductions','Your name and staff members · how to identify staff'],
+  ['overview','Boat or location overview','Safety · comfort'],
+  ['site','Dive site name',''],
+  ['cond','Conditions','Weather, water, current, visibility'],
+  ['entry','Entry and descent procedures',''],
+  ['desc','Dive site description','Depth · topography · features and landmarks · bottom composition (neutral buoyancy) · navigation · things we may see · hazards · repetitive dives, if any'],
+  ['role','Role of the divemaster / dive supervisor','Where they are and how to identify them during the dive · how to get their attention'],
+  ['profile','Suggested profile','Max depth · bottom time · gas management (turn pressure, minimum end pressure) · SMB if used · ascent rate · safety stop · max in-water time'],
+  ['signals','Hand signals review','Line signals too, if tending'],
+  ['emerg','In-water emergency procedures','Buddy separation · low on air / out of air · recall · surface signals'],
+  ['exit','Exit procedures',''],
+  ['buddy','Assign buddy teams for pre-dive planning','']];
+const DCS_EVENTS = ['Out-of-air emergency','Equipment malfunction','Buddy separation','Entanglement','Significant over-exertion','Loss of buoyancy control','Rapid ascent'];
+const DCS_SIGNS = ['Skin rash','Tingling or numbness','Joint or limb pain','Back or abdominal pain','Chest pain or discomfort','Extreme fatigue','Loss of muscle strength','Loss of coordination','Dizziness','Disorientation','Neck swelling','Abnormal sounding voice',
+  'Hearing disturbances','Visual disturbances','Slurred speech','Distressed breathing','Severe coughing','Blood or froth in mouth','Paralysis','Convulsions','Unconsciousness','Cardiac arrest','Rapid or erratic pulse','Signs of shock'];
+const DCS_AID = [['ems','EMS / medical attention'],['o2','Administer oxygen'],['left','Patient lying down (left side)'],['monitor','Monitor patient'],['fluids','Fluids (if conscious)'],['shock','Treat for shock'],['cpr','CPR when appropriate']];
+const NEURO = [['orient','Orientation','Ask their name, age, where they are, the date or rough time of day. Are they alert?'],
+  ['eyes','Eyes','Have them follow your finger – do both eyes move smoothly together? Pupils equal and reacting to light? Any blurred or odd vision?'],
+  ['forehead','Forehead','Touch to check feeling. Raise and lower the eyebrows – both sides move the same?'],
+  ['face','Face','Whistle, smile, clench the teeth – both sides the same? Jaw muscles equally tight?'],
+  ['ears','Ears','Eyes closed, rub your fingers near each ear – how far away can they hear it? Any ringing or hearing change?'],
+  ['gag','Gag reflex','Have them swallow – watch the Adam’s apple and neck. Any trouble?'],
+  ['tongue','Tongue','Stick the tongue straight out – any droop or drift to one side?'],
+  ['shoulders','Shoulders','Check feeling. Shrug against your hands – compare left and right strength.'],
+  ['arms','Arms & hands','Check feeling. Push and pull against you, squeeze your fingers – compare sides.'],
+  ['chest','Chest','Check feeling. Watch the breathing – any trouble breathing or chest discomfort?'],
+  ['legs','Legs','Check feeling. Move against your hands – compare sides.'],
+  ['walk','Heel-to-toe walk','Balance and coordination. Be careful, or skip it, on a moving boat.']];
+const NEURO_LOOK = ['Look for anything off from normal','Compare one side with the other','Watch for changes over time'];
+const NEURO_MIN = 15;   // repeat every 15 min while care is delayed
+const DAN_TEL = '+19196849111';
+function fcards(){ let a=[]; try{ a=JSON.parse(sget(FC_KEY)||'[]'); }catch(e){} const cut=Date.now()-PKT_DAYS*864e5, keep=a.filter(c=>Date.parse(c.updated||c.created)>cut); if(keep.length!==a.length) sset(FC_KEY, JSON.stringify(keep)); return keep; }
+function saveFcards(a){ sset(FC_KEY, JSON.stringify(a)); }
+const fcById = id => fcards().find(c=>c.id===id);
+function putFc(c){ const a=fcards(), k=a.findIndex(x=>x.id===c.id); c.updated=new Date().toISOString(); if(k<0) a.unshift(c); else a[k]=c; saveFcards(a); return c; }
+function newFc(kind, pid){ const p=pid&&pktById(pid), c={id:'fc'+Date.now().toString(36)+Math.random().toString(36).slice(2,5), kind, pid:pid||'', created:new Date().toISOString(), by:S.me?S.me.name:'', date:(p&&p.date)||todayIso()};
+  if(kind==='brief') Object.assign(c, {site:(p&&p.location)||'', time:'', briefer:S.me?S.me.name:'', items:{}, briefed:p? [...new Set(p.items.filter(i=>i.kind==='dive'&&i.diver).map(i=>i.diver))] : []});
+  else Object.assign(c, {person:'', gas:'Air', o2:'', events:[], eventOther:'', priorDcs:'', priorDate:'', otherMed:'', otherMedText:'', profiles:'', signs:[], signTime:'', aid:{}, neuro:[], notes:''});
+  return putFc(c); }
+const fcDone = c => BRIEF_ITEMS.filter(([k])=>c.items&&c.items[k]).length;
+const fcName = c => c.kind==='brief'? 'Dive briefing'+(c.site?' – '+c.site:'') : 'DCS check'+(c.person?' – '+c.person:'');
+const fcSub = c => { const p=c.pid&&pktById(c.pid); return [c.date?niceDay(c.date):'', c.kind==='brief'? fcDone(c)+' of '+BRIEF_ITEMS.length+' covered' : (c.neuro.length? c.neuro.length+' neuro exam'+(c.neuro.length>1?'s':'') : 'no neuro exam yet')+(neuroAbn(c)?' · ⚠️ abnormal findings':''), p? pktName(p) : ''].filter(Boolean).join(' · '); };
+const neuroAbn = c => (c.neuro||[]).some(e=>Object.values(e.r||{}).some(v=>v&&v.s==='abn'));
+const fcCard = c => `<button class="card navcard" data-fc="${esc(c.id)}" style="padding:10px 14px"><b>${c.kind==='brief'?'📣':'🩺'} ${esc(fcName(c))}</b><p>${esc(fcSub(c))}</p></button>`;
+/* on a dive board: one briefing per board + any DCS checks */
+function boardCardsHtml(p){ const mine=fcards().filter(c=>c.pid===p.id), br=mine.find(c=>c.kind==='brief'), dcs=mine.filter(c=>c.kind==='dcs');
+  return `<h2>Field cards</h2><div class="btns"><button class="btn" id="pkBrief" style="padding:12px">📣 Briefing${br?` <span class="badge ${fcDone(br)===BRIEF_ITEMS.length?'b-ok':'b-soon'}">${fcDone(br)}/${BRIEF_ITEMS.length}</span>`:''}</button><button class="btn" id="pkDcs" style="padding:12px">🩺 DCS check</button></div>
+   ${dcs.map(fcCard).join('')}<p class="muted" style="font-size:12.5px;margin:6px 0 0">DCS checks stay on this phone and print with this board’s PDF.</p>`; }
+function bindBoardCards(p){ $('#pkBrief')&&($('#pkBrief').onclick=()=>{ const br=fcards().find(c=>c.pid===p.id&&c.kind==='brief')||newFc('brief',p.id); go('fcard', br.id); });
+  $('#pkDcs')&&($('#pkDcs').onclick=()=>go('fcard', newFc('dcs',p.id).id)); $$('[data-fc]').forEach(b=>b.onclick=()=>go('fcard', b.dataset.fc)); }
+
+VIEWS.fieldcards = () => { const a=fcards(), pk=packets();
+  return `<h1>Field cards</h1><p class="sub">The team’s SDI cards, fillable. Start one from a dive board to keep it with that dive, or here on its own.</p>
+   <button class="card navcard" id="fcBrief"><h3>📣 Dive briefing</h3><p>Go down the list with the divers – site, conditions, profile, signals, emergencies, buddy teams.</p></button>
+   <button class="card navcard" id="fcDcs"><h3>🩺 DCS check</h3><p>Suspected DCS: interview, signs &amp; symptoms, first aid with times, and the 5-minute neuro exam every ${NEURO_MIN} min.</p></button>
+   <button class="card navcard" id="fcGuide"><h3>🧠 Neuro exam guide</h3><p>How to do each of the ${NEURO.length} checks.</p></button>
+   ${pk.length?`<label class="f">Tie a new card to a dive board</label><select class="in" id="fcPk"><option value="">Not tied to a board</option>${pk.map(p=>`<option value="${esc(p.id)}">${esc(pktName(p))}${p.date?' · '+esc(niceDay(p.date)):''}</option>`).join('')}</select>`:''}
+   <h2>On this phone</h2>${a.map(fcCard).join('')||'<div class="card empty">No field cards yet.</div>'}
+   <p class="muted" style="font-size:12.5px">🔒 Field cards stay on this phone only (never the Google Sheet) and delete themselves ${PKT_DAYS} days after the last change. Make a PDF to keep a copy. Adapted from the SDI Dive Briefing Guidelines, DCS Field Evaluation and Field Neurological Exam cards.</p>`; };
+BIND.fieldcards = () => { const pid=()=>($('#fcPk')||{}).value||'';
+  $('#fcBrief').onclick=()=>{ const id=pid(), ex=id&&fcards().find(c=>c.pid===id&&c.kind==='brief'); go('fcard', (ex||newFc('brief',id)).id); };
+  $('#fcDcs').onclick=()=>go('fcard', newFc('dcs',pid()).id); $('#fcGuide').onclick=()=>neuroGuideSheet();
+  $$('[data-fc]').forEach(b=>b.onclick=()=>go('fcard', b.dataset.fc)); };
+function neuroGuideSheet(){ openSheet(`<h3>5-minute neuro exam</h3><p class="sub">Do it right away whenever DCS is suspected, then repeat every ${NEURO_MIN} minutes if medical care is delayed. Write down everything and the time.</p>
+  <div class="card" style="padding:8px 12px;font-size:14px">${NEURO_LOOK.map(t=>'✓ '+esc(t)).join('<br>')}</div>
+  ${NEURO.map(([k,l,g])=>`<div class="card" style="padding:9px 12px;margin:6px 0"><b>${esc(l)}</b><div style="font-size:14px;margin-top:2px">${esc(g)}</div></div>`).join('')}`); }
+
+VIEWS.fcard = () => { const c=fcById(S.sel); if(!c) return '<div class="empty">This field card is no longer on this phone.</div>';
+  const p=c.pid&&pktById(c.pid), link=p? `<a href="#" id="fcBoard">${esc(pktName(p))}</a>` : 'not tied to a board';
+  return c.kind==='brief'? briefView(c,p,link) : dcsView(c,p,link); };
+BIND.fcard = () => { const c=fcById(S.sel); if(!c) return; const sh=$('#view');
+  const save=fn=>{ const x=fcById(c.id); fn(x); putFc(x); return x; };
+  $('#fcBoard')&&($('#fcBoard').onclick=e=>{ e.preventDefault(); go('packet', c.pid); });
+  sh.querySelectorAll('[data-cf]').forEach(i=>i.onchange=()=>save(x=>{ x[i.dataset.cf]=i.value.trim(); }));
+  sh.querySelectorAll('[data-cset]').forEach(set=>set.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{ b.classList.toggle('on'); const k=set.dataset.cset; save(x=>{ x[k]=[...set.querySelectorAll('.chip.on')].map(z=>z.dataset.v); }); }));
+  sh.querySelectorAll('[data-cseg]').forEach(set=>set.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{ const k=set.dataset.cseg, on=!b.classList.contains('on'); set.querySelectorAll('.chip').forEach(z=>z.classList.remove('on')); if(on) b.classList.add('on'); save(x=>{ x[k]=on? b.dataset.v : ''; }); render(); }));
+  sh.querySelectorAll('[data-now]').forEach(b=>b.onclick=()=>{ const k=b.dataset.now; save(x=>{ x[k]=nowHms().slice(0,5); }); render(); });
+  $('#fcPdf').onclick=()=>fcPdfSheet(fcById(c.id));
+  $('#fcDel').onclick=()=>{ const b=$('#fcDel'); if(!b.dataset.sure){ b.dataset.sure='1'; b.textContent='Tap again – this can’t be undone'; return; } saveFcards(fcards().filter(x=>x.id!==c.id)); toast('Field card deleted'); c.pid&&pktById(c.pid)? go('packet', c.pid) : go('fieldcards'); };
+  if(c.kind==='brief') bindBrief(c, save); else bindDcs(c, save); };
+
+/* --- dive briefing --- */
+function briefView(c, p, link){ const n=fcDone(c), divers=p? [...new Set([...p.items.filter(i=>i.kind==='dive'&&i.diver).map(i=>i.diver), ...(c.briefed||[])])] : (c.briefed||[]);
+  const prof=`<div class="row" style="margin-top:8px"><div style="flex:1"><label class="f" style="margin-top:0">Max depth (ft)</label><input class="in" data-cf="maxDepth" inputmode="decimal" value="${esc(c.maxDepth||'')}"></div><div style="flex:1"><label class="f" style="margin-top:0">Bottom time (min)</label><input class="in" data-cf="bottomMin" inputmode="numeric" value="${esc(c.bottomMin||'')}"></div></div>
+    <div class="row"><div style="flex:1"><label class="f">Turn pressure (psi)</label><input class="in" data-cf="turnPsi" inputmode="numeric" value="${esc(c.turnPsi||'')}"></div><div style="flex:1"><label class="f">Min end pressure (psi)</label><input class="in" data-cf="endPsi" inputmode="numeric" value="${esc(c.endPsi||'')}"></div></div>
+    <div class="row"><div style="flex:1"><label class="f">Ascent rate</label><input class="in" data-cf="ascent" value="${esc(c.ascent||'')}" placeholder="ft/min"></div><div style="flex:1"><label class="f">Safety stop</label><input class="in" data-cf="stop" value="${esc(c.stop||'')}" placeholder="e.g. 3 min at 15 ft"></div></div>
+    <div class="row"><div style="flex:1"><label class="f">Max in-water time (min)</label><input class="in" data-cf="inWater" inputmode="numeric" value="${esc(c.inWater||'')}"></div><div style="flex:1"><label class="f">SMB</label><input class="in" data-cf="smb" value="${esc(c.smb||'')}" placeholder="Yes / No / who"></div></div>
+    ${p&&p.items.some(i=>i.kind==='dive'&&!i.timeIn)?`<button class="btn block" id="bfPlan" style="margin-top:8px">⏱ Use max in-water time as the board’s planned dive time</button>`:''}`;
+  return `<h1>Dive briefing</h1><p class="sub">Board: ${link}. Tap each item as you cover it.</p>
+   <div class="card"><label class="f" style="margin-top:0">Dive site</label><input class="in" data-cf="site" value="${esc(c.site||'')}">
+    <div class="row"><div style="flex:1"><label class="f">Briefed by</label><input class="in" data-cf="briefer" value="${esc(c.briefer||'')}"></div><div style="flex:1"><label class="f">Time</label><div class="row" style="gap:6px"><input class="in" type="time" data-cf="time" value="${esc(c.time||'')}"><button class="btn" data-now="time" style="flex:none;padding:8px 10px">Now</button></div></div></div></div>
+   <div class="row" style="justify-content:space-between;align-items:center;margin:12px 0 6px"><b id="bfCount">${n} of ${BRIEF_ITEMS.length} covered</b><button class="btn" id="bfAll" style="padding:8px 12px">✓ All covered</button></div>
+   <div class="card" style="padding:2px 14px">${BRIEF_ITEMS.map(([k,l,s])=>`<label class="fcl"><input type="checkbox" data-bi="${k}" ${c.items&&c.items[k]?'checked':''}><span><b>${esc(l)}</b>${s?`<small>${esc(s)}</small>`:''}</span></label>${k==='profile'?`<div style="padding:0 0 10px">${prof}</div>`:k==='buddy'?`<textarea class="in" data-cf="teams" placeholder="Buddy teams – e.g. Lobo / Howlett · Pool / Woods" style="margin:0 0 10px">${esc(c.teams||'')}</textarea>`:''}`).join('')}</div>
+   ${divers.length?`<h2>Divers briefed</h2><div class="chipset" data-cset="briefed">${divers.map(d=>`<button class="chip${(c.briefed||[]).includes(d)?' on':''}" data-v="${esc(d)}">${esc(d)}</button>`).join('')}</div>`:''}
+   <label class="f">Notes</label><textarea class="in" data-cf="notes">${esc(c.notes||'')}</textarea>
+   <div style="height:12px"></div><button class="btn primary block" id="fcPdf">📄 PDF – share, email or print</button><button class="btn block" id="fcDel" style="margin-top:8px">🗑 Delete this briefing</button>`; }
+function bindBrief(c, save){ const cnt=()=>{ const x=fcById(c.id); $('#bfCount').textContent=fcDone(x)+' of '+BRIEF_ITEMS.length+' covered'; };
+  $$('[data-bi]').forEach(i=>i.onchange=()=>{ save(x=>{ x.items=x.items||{}; x.items[i.dataset.bi]=i.checked; if(i.checked && !x.time) x.time=nowHms().slice(0,5); }); cnt(); });
+  $('#bfAll').onclick=()=>{ save(x=>{ x.items={}; BRIEF_ITEMS.forEach(([k])=>x.items[k]=true); if(!x.time) x.time=nowHms().slice(0,5); }); render(); toast('Briefing covered'); };
+  $('#bfPlan')&&($('#bfPlan').onclick=()=>{ const x=fcById(c.id), m=Number(x.inWater); if(!(m>0)){ toast('Enter the max in-water time first'); return; }
+    const q=pktById(x.pid); q.planMin=String(m); q.items.forEach(i=>{ if(i.kind==='dive' && !i.timeIn){ i.planMin=String(m); i.ackPlan=''; } }); putPacket(q); toast('Planned dive time '+m+' min for divers not in yet'); }); }
+
+/* --- DCS field evaluation + neuro record --- */
+function dcsView(c, p, link){ const chips=(k,list)=>`<div class="chipset" data-cset="${k}">${list.map(v=>`<button class="chip${(c[k]||[]).includes(v)?' on':''}" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div>`;
+  const seg=(k,list)=>`<div class="seg" data-cseg="${k}">${list.map(v=>`<button class="chip${c[k]===v?' on':''}" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div>`;
+  const dives=p&&c.person? p.items.filter(i=>i.kind==='dive'&&i.diver===c.person) : [];
+  return `<h1>DCS check</h1><p class="sub">Board: ${link}. Saves as you go.</p>
+   <div class="warn over">Suspected DCS: <b>100% oxygen</b>, call <b>911 / EMS</b>. Do the neuro exam now and every ${NEURO_MIN} min until care takes over.
+    <div class="btns" style="margin-top:8px"><a class="btn danger" href="tel:911" style="text-align:center;text-decoration:none">📞 911</a><a class="btn" href="tel:${DAN_TEL}" style="text-align:center;text-decoration:none">📞 DAN 24/7 hotline</a></div>
+    <div style="font-size:12px;font-weight:600;margin-top:4px">DAN Emergency Hotline +1-919-684-9111</div></div>
+   <div class="card">${personSelect('person','Patient (diver)', c.person||'')}
+    <div class="row"><div style="flex:1"><label class="f">Date</label><input class="in" type="date" data-cf="date" value="${esc(c.date||'')}"></div><div style="flex:1"></div></div></div>
+   <h2>Neuro exam ${c.neuro.length?`<span class="badge ${neuroAbn(c)?'b-over':'b-ok'}">${c.neuro.length} done</span>`:''}</h2>
+   <div class="card">${neuroGridHtml(c)}<div id="nxDue" class="muted" style="font-size:13.5px;margin:6px 0"></div>
+    <button class="btn primary block" id="nxStart" style="padding:13px">🧠 ${c.neuro.length?'Repeat the neuro exam (#'+(c.neuro.length+1)+')':'Start the neuro exam'}</button><a href="#" id="nxGuide" style="display:block;text-align:center;font-size:13.5px;margin-top:8px">How to do each check</a></div>
+   <h2>First aid</h2><p class="muted" style="font-size:12.5px;margin:-4px 0 6px">Tap when done – the time is kept.</p>
+   <div class="fagrid">${DCS_AID.map(([k,l])=>{ const t=(c.aid||{})[k]; return `<button class="chip${t?' on':''}" data-aid="${k}">${t?'✓ ':''}${esc(l)}${t?`<small>${esc(niceTime(t))}</small>`:''}</button>`; }).join('')}</div>
+   <h2>Signs &amp; symptoms</h2>${chips('signs',DCS_SIGNS)}
+   <div class="row" style="gap:6px;align-items:flex-end"><div style="flex:1"><label class="f">First noticed</label><input class="in" type="time" data-cf="signTime" value="${esc(c.signTime||'')}"></div><button class="btn" data-now="signTime" style="flex:none;padding:10px 12px">Now</button></div>
+   <h2>Diver (and/or buddy) interview</h2><div class="card">
+    <label class="f" style="margin-top:0">Details of all dive profiles</label>${dives.length?`<button class="btn block" id="dcProf" style="margin-bottom:6px;padding:8px">⤵ Fill from this board (${dives.length} dive${dives.length>1?'s':''})</button>`:''}<textarea class="in" data-cf="profiles" placeholder="Depths, bottom times, surface intervals, ascents, dives in the last 24–48 h">${esc(c.profiles||'')}</textarea>
+    <label class="f">Gas</label>${seg('gas',['Air','Nitrox','Trimix'])}${c.gas&&c.gas!=='Air'?`<input class="in" data-cf="o2" inputmode="decimal" value="${esc(c.o2||'')}" placeholder="O2 %" style="margin-top:6px">`:''}
+    <label class="f">Any unusual events?</label>${chips('events',DCS_EVENTS)}<input class="in" data-cf="eventOther" value="${esc(c.eventOther||'')}" placeholder="Other" style="margin-top:6px">
+    <label class="f">Any prior history of DCS?</label>${seg('priorDcs',['No','Yes'])}${c.priorDcs==='Yes'?`<input class="in" data-cf="priorDate" value="${esc(c.priorDate||'')}" placeholder="When" style="margin-top:6px">`:''}
+    <label class="f">Any other medical issues?</label>${seg('otherMed',['No','Yes'])}${c.otherMed==='Yes'?`<textarea class="in" data-cf="otherMedText" placeholder="Explain" style="margin-top:6px">${esc(c.otherMedText||'')}</textarea>`:''}</div>
+   <label class="f">Notes</label><textarea class="in" data-cf="notes">${esc(c.notes||'')}</textarea>
+   <p class="muted" style="font-size:12.5px">🔒 Stays on this phone only – never sent to the Google Sheet.</p>
+   <button class="btn primary block" id="fcPdf">📄 PDF for EMS / the chamber – share or print</button><button class="btn block" id="fcDel" style="margin-top:8px">🗑 Delete this DCS check</button>`; }
+const nCell = v => !v||!v.s? '<td class="muted">–</td>' : v.s==='ok'? '<td>✓</td>' : `<td class="nab">⚠ ${esc([v.side,v.note].filter(Boolean).join(' · ')||'Abnormal')}</td>`;
+function neuroGridHtml(c){ const ex=c.neuro||[]; if(!ex.length) return `<p class="muted" style="margin:0 0 8px;font-size:14px">${NEURO_LOOK.join(' · ')}.</p>`;
+  return `<div style="overflow-x:auto"><table class="osha ngrid"><tr><th>Check</th>${ex.map((e,i)=>`<th><a href="#" data-nedit="${i}">#${i+1}<br>${esc(niceTime(e.t.slice(0,5)))}</a></th>`).join('')}</tr>
+    ${NEURO.map(([k,l])=>`<tr><td><b>${esc(l)}</b></td>${ex.map(e=>nCell(e.r[k])).join('')}</tr>`).join('')}</table></div><p class="muted" style="font-size:12px;margin:4px 0 0">Tap an exam’s time to fix it.</p>`; }
+let FC_TIMER=null; const FC_ALERTED={};
+function bindDcs(c, save){ const sh=$('#view'); bindPicks(sh);
+  const ps=sh.querySelector('[data-f="person"]'), keepP=()=>{ const v=pickVal(sh,'person'); if(v!==fcById(c.id).person){ save(x=>{ x.person=v; }); render(); } };
+  ps.addEventListener('change',()=>{ if(ps.value!=='__other') keepP(); }); sh.querySelectorAll('[data-o="person"],[data-oa="person"],[data-ox="person"]').forEach(i=>i.addEventListener('change',keepP));
+  $$('[data-aid]').forEach(b=>b.onclick=()=>{ save(x=>{ x.aid=x.aid||{}; x.aid[b.dataset.aid]= x.aid[b.dataset.aid]? '' : nowHms().slice(0,5); }); render(); });
+  $('#nxStart').onclick=()=>{ audioOn(); neuroSheet(c.id, -1); }; $('#nxGuide').onclick=e=>{ e.preventDefault(); neuroGuideSheet(); };
+  $$('[data-nedit]').forEach(a=>a.onclick=e=>{ e.preventDefault(); neuroSheet(c.id, Number(a.dataset.nedit)); });
+  $('#dcProf')&&($('#dcProf').onclick=()=>{ const x=fcById(c.id), p=pktById(x.pid), txt=p.items.filter(i=>i.kind==='dive'&&i.diver===x.person).map(i=>['Dive '+(i.numDives||1)+':', i.timeIn?'in '+i.timeIn.slice(0,5):'', i.timeOut?'out '+i.timeOut.slice(0,5):'', i.bottom?i.bottom+' min':'', i.maxDepth?'max '+i.maxDepth+' ft':'', i.psiIn||i.psiOut?(i.psiIn||'?')+'→'+(i.psiOut||'?')+' psi':'', i.si?'SI '+i.si+' min':'', o2Of(i)>21?gasName(i):''].filter(Boolean).join(' ')).join('\n');
+    save(y=>{ y.profiles=[txt, y.profiles].filter(Boolean).join('\n'); if(p.items.some(i=>i.kind==='dive'&&i.diver===y.person&&o2Of(i)>21)){ y.gas='Nitrox'; y.o2=String(Math.max(...p.items.filter(i=>i.kind==='dive'&&i.diver===y.person).map(o2Of))); } }); render(); });
+  clearInterval(FC_TIMER); const due=()=>{ const x=fcById(c.id), el=$('#nxDue'); if(S.route!=='fcard'||S.sel!==c.id||!x||!el){ clearInterval(FC_TIMER); return; } const last=x.neuro[x.neuro.length-1]; if(!last){ el.textContent=''; return; }
+    const left=Math.round((Date.parse(last.at)+NEURO_MIN*6e4-Date.now())/1000);
+    if(left>0){ el.innerHTML='Next exam in <b>'+Math.floor(left/60)+':'+String(left%60).padStart(2,'0')+'</b> (every '+NEURO_MIN+' min while care is delayed)'; return; }
+    el.innerHTML='<b style="color:var(--over)">⏰ Time to repeat the neuro exam</b>'; const key=c.id+':'+x.neuro.length; if(!FC_ALERTED[key]){ FC_ALERTED[key]=1; try{ navigator.vibrate&&navigator.vibrate([250,120,250]); }catch(e){} beep(1); toast('⏰ Repeat the neuro exam'+(x.person?' – '+x.person:'')); } };
+  due(); FC_TIMER=setInterval(due, 1000); }
+function neuroSheet(cid, idx){ const c=fcById(cid), e=idx>=0? c.neuro[idx] : {r:{}}, prev=idx>=0? c.neuro[idx-1] : c.neuro[c.neuro.length-1];
+  const was=k=>{ const v=prev&&prev.r[k]; return !prev? '' : !v||!v.s? 'Last: not done' : v.s==='ok'? 'Last: normal' : '⚠ Last: '+([v.side,v.note].filter(Boolean).join(' · ')||'abnormal'); };
+  openSheet(`<h3>Neuro exam #${idx>=0?idx+1:c.neuro.length+1}${c.person?' – '+esc(c.person):''}</h3><p class="sub">${NEURO_LOOK.join(' · ')}. Leave a check blank if you couldn’t do it.</p>
+    <div class="row" style="gap:6px;margin-bottom:8px"><button class="btn" id="nxOk" style="flex:1">✓ Rest normal</button>${idx>=0?`<input class="in" type="time" id="nxT" value="${esc(e.t.slice(0,5))}" style="flex:1">`:''}</div>
+    ${NEURO.map(([k,l,g])=>{ const v=e.r[k]||{}, pw=was(k); return `<div class="nrow" data-nk="${k}"><div class="row" style="justify-content:space-between;align-items:center"><b>${esc(l)}</b><a href="#" data-ng="1" style="font-size:13px">How?</a></div>
+      <div class="nguide" hidden>${esc(g)}</div>${pw?`<small class="${pw[0]==='⚠'?'nprevab':'muted'}">${esc(pw)}</small>`:''}
+      <div class="seg" style="margin-top:6px"><button class="chip${v.s==='ok'?' on':''}" data-nv="ok">Normal</button><button class="chip nabn${v.s==='abn'?' on':''}" data-nv="abn">Abnormal</button></div>
+      <div data-nx ${v.s==='abn'?'':'hidden'}><div class="seg" style="margin-top:6px">${['Left','Right','Both'].map(s=>`<button class="chip${v.side===s?' on':''}" data-ns="${s}">${s}</button>`).join('')}</div><input class="in" data-nn value="${esc(v.note||'')}" placeholder="What you saw" style="margin-top:6px"></div></div>`; }).join('')}
+    <div style="height:12px"></div><button class="btn primary block" id="nxSave">Save exam</button>${idx>=0?'<button class="btn block" id="nxDel" style="margin-top:8px">Delete this exam</button>':''}`, ()=>{
+    const sh=$('#sheet');
+    sh.querySelectorAll('[data-ng]').forEach(a=>a.onclick=ev=>{ ev.preventDefault(); const gd=a.closest('.nrow').querySelector('.nguide'); gd.hidden=!gd.hidden; });
+    const setV=(row,s)=>{ row.querySelectorAll('[data-nv]').forEach(b=>b.classList.toggle('on', b.dataset.nv===s)); row.querySelector('[data-nx]').hidden= s!=='abn'; };
+    sh.querySelectorAll('.nrow').forEach(row=>{ row.querySelectorAll('[data-nv]').forEach(b=>b.onclick=()=>{ const on=b.classList.contains('on'); setV(row, on? '' : b.dataset.nv); if(!on && b.dataset.nv==='abn') row.querySelector('[data-nn]').focus(); });
+      row.querySelectorAll('[data-ns]').forEach(b=>b.onclick=()=>{ const on=b.classList.contains('on'); row.querySelectorAll('[data-ns]').forEach(z=>z.classList.remove('on')); if(!on) b.classList.add('on'); }); });
+    $('#nxOk').onclick=()=>{ sh.querySelectorAll('.nrow').forEach(row=>{ if(!row.querySelector('[data-nv].on')) setV(row,'ok'); }); toast('Unmarked checks set to normal'); };
+    $('#nxSave').onclick=()=>{ const r={}; sh.querySelectorAll('.nrow').forEach(row=>{ const on=row.querySelector('[data-nv].on'), s=on? on.dataset.nv : '', sd=row.querySelector('[data-ns].on');
+        r[row.dataset.nk]= s==='abn'? {s, side:sd?sd.dataset.ns:'', note:row.querySelector('[data-nn]').value.trim()} : {s}; });
+      if(!Object.values(r).some(v=>v.s)){ toast('Mark at least one check'); return; }
+      const x=fcById(cid); if(idx>=0){ const t=$('#nxT').value; x.neuro[idx].r=r; if(t && t!==x.neuro[idx].t.slice(0,5)) x.neuro[idx].t=t+':00'; }
+      else x.neuro.push({t:nowHms(), at:new Date().toISOString(), by:S.me?S.me.name:'', r});
+      putFc(x); closeSheet(); render(); const ab=Object.values(r).filter(v=>v.s==='abn').length; toast(ab? '⚠️ '+ab+' abnormal – keep them on oxygen, get them to care' : 'Exam saved – repeat in '+NEURO_MIN+' min'); };
+    $('#nxDel')&&($('#nxDel').onclick=()=>{ const b=$('#nxDel'); if(!b.dataset.sure){ b.dataset.sure='1'; b.textContent='Tap again to delete'; return; } const x=fcById(cid); x.neuro.splice(idx,1); putFc(x); closeSheet(); render(); }); }); }
+
+/* --- PDFs --- */
+const fcPk = c => (c.pid&&pktById(c.pid)) || {mode:'', caseNo:'', title:'', date:c.date};
+function briefPage(pg, c){ let y=124; const L=50, R=562, p=c.pid&&pktById(c.pid);
+  fld(pg,L,y,300,'Dive Site:',c.site); fld(pg,365,y,R-365,'Time:',hm12(c.time)); y+=22; fld(pg,L,y,300,'Briefed by:',c.briefer); fld(pg,365,y,R-365,'Board:',p?pktName(p):''); y+=26;
+  BRIEF_ITEMS.forEach(([k,l,s])=>{ pg.box(L,y-8,10,!!(c.items||{})[k]); pg.text(L+16,y,l,10.5,true); y+=13; if(s){ wrap(s,R-L-20,8.5).forEach(t=>{ pg.text(L+16,y,t,8.5,false); y+=11; }); } y+=5;
+    if(k==='profile'){ fld(pg,L+16,y,124,'Max depth',c.maxDepth,{unit:'ft'}); fld(pg,215,y,140,'Bottom time',c.bottomMin,{unit:'min'}); fld(pg,390,y,R-410,'Max in-water',c.inWater,{unit:'min'}); y+=18;
+      fld(pg,L+16,y,124,'Turn',c.turnPsi,{unit:'psi'}); fld(pg,215,y,140,'Min end',c.endPsi,{unit:'psi'}); fld(pg,390,y,R-390,'SMB',c.smb); y+=18; fld(pg,L+16,y,289,'Ascent rate',c.ascent); fld(pg,390,y,R-390,'Safety stop',c.stop); y+=22; }
+    if(k==='buddy' && c.teams) y=para(pg,L+16,y,R-L-16,'Buddy teams:',c.teams,1); });
+  if((c.briefed||[]).length) y=para(pg,L,y+4,R-L,'Divers briefed:',c.briefed.join(', '),1);
+  if(c.notes) para(pg,L,y+4,R-L,'Notes:',c.notes,1); }
+function dcsPage(pg, c){ let y=124; const L=50, R=562;
+  fld(pg,L,y,330,'Patient:',c.person); fld(pg,395,y,R-395,'Date:',c.date?new Date(c.date+'T12:00').toLocaleDateString('en-US'):''); y+=26;
+  pg.text(L,y,'Diver (and/or Buddy) Interview',11,true); y+=6; y=para(pg,L,y+10,R-L,'Details of all dive profiles:',c.profiles,2);
+  pg.text(L,y,'Gas:',10,true); let x=L+34; ['Air','Nitrox','Trimix'].forEach(g=>{ pg.box(x,y-8,9,c.gas===g); pg.text(x+13,y,g,10,false); x+=70; }); if(c.gas!=='Air') fld(pg,x+10,y,110,'O2 %',c.o2); y+=20;
+  pg.text(L,y,'Unusual events:',10,true); y+=15; const two=(list,sel,yy)=>{ list.forEach((t,i)=>{ const xx=i%2? 315 : L; pg.box(xx,yy+Math.floor(i/2)*14-8,9,(sel||[]).includes(t)); pg.text(xx+14,yy+Math.floor(i/2)*14,t,9.5,false); }); return yy+Math.ceil(list.length/2)*14; };
+  y=two(DCS_EVENTS,c.events,y); if(c.eventOther){ fld(pg,L,y,R-L,'Other:',c.eventOther); y+=16; } y+=6;
+  pg.text(L,y,'Prior history of DCS?',10,true); pg.box(180,y-8,9,c.priorDcs==='No'); pg.text(193,y,'No',10); pg.box(225,y-8,9,c.priorDcs==='Yes'); pg.text(238,y,'Yes',10); if(c.priorDcs==='Yes') fld(pg,275,y,R-275,'Date:',c.priorDate); y+=18;
+  pg.text(L,y,'Other medical issues?',10,true); pg.box(180,y-8,9,c.otherMed==='No'); pg.text(193,y,'No',10); pg.box(225,y-8,9,c.otherMed==='Yes'); pg.text(238,y,'Yes',10); y+=6; if(c.otherMed==='Yes') y=para(pg,L,y+10,R-L,'Explain:',c.otherMedText,1); else y+=14;
+  pg.line(L,y,R,y,1.2); y+=18; pg.text(L,y,'Signs and Symptoms of DCS',11,true); if(c.signTime) pg.text(R-textW('First noticed '+hm12(c.signTime),9.5),y,'First noticed '+hm12(c.signTime),9.5); y+=16; y=two(DCS_SIGNS,c.signs,y)+6;
+  pg.line(L,y,R,y,1.2); y+=18; pg.text(L,y,'First Aid for Suspected DCS',11,true); y+=16; DCS_AID.forEach(([k,l],i)=>{ const xx=i%2? 315 : L, yy=y+Math.floor(i/2)*15, t=(c.aid||{})[k]; pg.box(xx,yy-8,9,!!t); pg.text(xx+14,yy,l+(t?'  - '+hm12(t):''),9.5,!!t); }); y+=Math.ceil(DCS_AID.length/2)*15+6;
+  if(c.notes) para(pg,L,y,R-L,'Notes:',c.notes,1); }
+function neuroPage(pg, c, ex, from){ let y=124; const L=50, R=562; fld(pg,L,y,R-L,'Name of individual(s) being examined:',c.person); y+=18;
+  pg.text(L,y,NEURO_LOOK.join('  ·  ')+'.',8.5,false); pg.text(L,y+11,'Do it right away whenever DCS is suspected; repeat every '+NEURO_MIN+' min if medical care is delayed. Note the time.',8.5,false); y+=25;
+  const c0=150, cw=(R-c0)/4, rh=40; pg.line(L,y,R,y); pg.text(L+4,y+16,'Time (hr:min)',10,true);
+  for(let j=0;j<4;j++){ const e=ex[j], x=c0+j*cw; pg.text(x+4,y+16,e? '#'+(from+j+1)+'  '+hm12(e.t.slice(0,5)) : j? '+'+NEURO_MIN+' min' : '___:___',9.5,!!e); if(e&&e.by) pg.text(x+4,y+27,e.by,7.5); }
+  y+=34; pg.line(L,y,R,y);
+  NEURO.forEach(([k,l])=>{ pg.text(L+4,y+14,l,10,true); ex.forEach((e,j)=>{ const v=e.r[k], x=c0+j*cw; if(!v||!v.s) pg.text(x+4,y+14,'not done',8.5); else if(v.s==='ok') pg.text(x+4,y+14,'Normal',9.5); else { const lines=wrap('ABNORMAL'+(v.side?' '+v.side:'')+(v.note?': '+v.note:''),cw-8,8).slice(0,3); lines.forEach((t,i)=>pg.text(x+4,y+12+i*9.5,t,8,i===0)); } });
+    y+=rh; pg.line(L,y,R,y); });
+  const top=124+43; [L,c0,c0+cw,c0+2*cw,c0+3*cw,R].forEach(x=>pg.line(x,top,x,y)); }
+function fcPages(c, add){ if(c.kind==='brief') add('DIVE BRIEFING', pg=>briefPage(pg,c));
+  else { add('DCS FIELD EVALUATION', pg=>dcsPage(pg,c)); const ex=c.neuro||[]; for(let i=0;i<Math.max(1,ex.length);i+=4) add('FIELD NEUROLOGICAL OBSERVATION RECORD', pg=>neuroPage(pg,c,ex.slice(i,i+4),i)); } }
+async function fcPdf(c){ const logo=await patchJpeg().catch(()=>null), pages=[], p=fcPk(c);
+  fcPages(c, (title, fill)=>{ const pg=new PdfPage(); pageHead(pg,title,p,logo); fill(pg); pages.push(pg); });
+  const stamp='Prepared by '+(S.me?S.me.name:'')+' · '+new Date().toLocaleString('en-US');
+  pages.forEach((pg,i)=>{ pg.line(50,752,562,752,0.4); pg.text(50,764,stamp,7.5,false); const t='Page '+(i+1)+' of '+pages.length; pg.text(562-textW(t,7.5),764,t,7.5,false); });
+  return new Blob([pdfBytes(pages, logo)], {type:'application/pdf'}); }
+async function fcPdfSheet(c){ openSheet(`<h3>Making the PDF…</h3>`); let blob; try{ blob=await fcPdf(c); }catch(err){ openSheet(`<h3>Couldn’t make the PDF</h3><p>${esc(err.message)}</p>`); return; }
+  const clean=v=>String(v).replace(/[^\w-]+/g,'-').replace(/^-|-$/g,''), name='SFR Dive '+(c.kind==='brief'?'Briefing':'DCS check'+(c.person?' '+clean(c.person):''))+' '+(c.date||todayIso())+'.pdf';
+  const url=URL.createObjectURL(blob), file=new File([blob], name, {type:'application/pdf'}), canShare=!!(navigator.canShare&&navigator.canShare({files:[file]}));
+  openSheet(`<h3>PDF ready</h3><p class="sub">${esc(name)} · ${(blob.size/1024).toFixed(0)} KB</p>
+    <div class="btns" style="grid-template-columns:1fr">${canShare?'<button class="btn primary" id="pdShare">📤 Share or email (Mail, Messages, Files, AirDrop, Print…)</button>':''}
+     <a class="btn ${canShare?'':'primary'}" href="${url}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">👁 Open the PDF (view or print)</a>
+     <a class="btn" id="pdSave" href="${url}" download="${esc(name)}" style="text-align:center;text-decoration:none">⬇️ Save the PDF to this device</a></div>`, ()=>{
+    $('#pdShare')&&($('#pdShare').onclick=async()=>{ try{ await navigator.share({files:[file], title:name.replace(/\.pdf$/,'')}); }catch(e){ if(e.name!=='AbortError') toast('Sharing failed: '+e.message); } }); }); }
 
 /* ---------- SOG 300.17 reference ---------- */
 VIEWS.sog = () => { const q=(S.sq||'').trim().toLowerCase(), G=SOG;
