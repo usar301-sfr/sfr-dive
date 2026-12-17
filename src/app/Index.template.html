@@ -263,6 +263,7 @@ const PATCH = 'data:image/webp;base64,__PATCH__';
 const AGENCY_PATCH = {'Berkeley EMS':'data:image/webp;base64,__PATCH_BCEMS__'}; AGENCY_PATCH.BCEMS=AGENCY_PATCH['Berkeley EMS']; AGENCY_PATCH.BCSO='data:image/webp;base64,__PATCH_BCSO__'; /* Berkeley County Sheriff's Office star – Chief 12/17/2026 */
 const AGENCY_FULL = {'Berkeley EMS':'Berkeley County EMS', BCEMS:'Berkeley County EMS', BCSO:"Berkeley County Sheriff's Office"};
 function agencyPatch(n){ const a=splitAgency(n).agency; return AGENCY_PATCH[a]||''; }
+function patchIn(n, px){ const i=patchImg(n, px||18); return i? i.replace('vertical-align:middle','vertical-align:-0.25em;margin-right:5px') : ''; }
 function patchImg(n, px){ const a=splitAgency(n).agency, src=AGENCY_PATCH[a]; return src? `<img src="${src}" alt="${esc(a)} patch" title="${esc(AGENCY_FULL[a]||a)}" style="height:${px}px;width:auto;flex:none;vertical-align:middle">` : ''; }
 const LIVE_URL = 'https://usar301-sfr.github.io/sfr-dive/';
 const SANDBOX_URL = LIVE_URL + 'sandbox/';
@@ -958,7 +959,7 @@ function bindGear(){ $$('[data-gear]').forEach(b=>b.onclick=e=>{ e.preventDefaul
 VIEWS.divers = () => { const stock=liveGear(gearOf(STOCK)), free=ponies().filter(c=>!c.diver);
   return `<h1>Divers &amp; issued gear</h1><p class="sub">Each diver's pony cylinder and gear – team-issued and personal. The 80s are a shared pool, not assigned.</p>
    ${S.divers.map(n=>{ const g=liveGear(gearOf(n)), p=ponyOf(n), w=gearWorst(g), t=g.filter(x=>x.owner==='Team').length;
-     return `<button class="cyl ${w==='ok'?'':w}" data-diver="${esc(n)}">${agencyPatch(n)?`<div style="display:flex;align-items:center;padding-right:10px">${patchImg(n,46)}</div>`:''}<div class="mid"><div class="row" style="justify-content:space-between"><div class="nm">${esc(n)}</div>${w!=='ok'?`<span class="badge b-${w}">${w==='over'?'Service overdue':w==='soon'?'Service due soon':'Item out of service'}</span>`:''}</div>
+     return `<button class="cyl ${w==='ok'?'':w}" data-diver="${esc(n)}"><div class="mid"><div class="row" style="justify-content:space-between"><div class="nm">${patchIn(n,30)}${esc(n)}</div>${w!=='ok'?`<span class="badge b-${w}">${w==='over'?'Service overdue':w==='soon'?'Service due soon':'Item out of service'}</span>`:''}</div>
        <div class="meta">${g.length} item${g.length===1?'':'s'} · ${t} team · ${g.length-t} personal</div>
        <div class="dues">${p.length? p.map(c=>`<span class="due">🫧 ${esc(c.label)}</span>`).join('') : '<span class="due soon">No pony assigned</span>'}</div></div></button>`; }).join('')}
    <button class="cyl" data-diver="${STOCK}" style="border-left-color:#8c9bd6"><div class="mid"><div class="nm">Team stock</div><div class="meta">${stock.length} team item${stock.length===1?'':'s'} not issued to anyone${free.length?' · unassigned ponies: '+free.map(c=>esc(c.label)).join(', '):''}</div></div></button>
@@ -978,7 +979,7 @@ VIEWS.quals = () => { const people=qualPeople().sort((a,b)=>(S.divers.includes(b
    ${S.me?`<button class="btn block" id="qMine" style="margin-top:8px">🪪 My certifications</button>`:''}
    <div class="card" style="padding:4px 14px;margin-top:12px">${people.map(n=>{ const c=certOf(n), d=swimState(n);
      return `<button class="tl" data-q="${esc(n)}" style="width:100%;background:none;border:0;border-top:1px solid var(--line);text-align:left;cursor:pointer;align-items:center;font:inherit;color:inherit">
-       <div style="flex:1"><b>${esc(n)}</b><div class="muted" style="font-size:12.5px">${c? esc(c.level)+(certsOf(n).length>1?' · +'+(certsOf(n).length-1)+' more':'') : 'No certifications on file'}</div></div>${swimBadge(d)}</button>`; }).join('')||'<div class="empty">No divers yet.</div>'}</div>
+       <div style="flex:1"><b>${patchIn(n,20)}${esc(n)}</b><div class="muted" style="font-size:12.5px">${c? esc(c.level)+(certsOf(n).length>1?' · +'+(certsOf(n).length-1)+' more':'') : 'No certifications on file'}</div></div>${swimBadge(d)}</button>`; }).join('')||'<div class="empty">No divers yet.</div>'}</div>
    <p class="muted" style="font-size:12.5px">Berkeley County and other agencies’ divers can be added too – pick “Someone else – other agency” when you record a swim test or certification.</p>`; };
 BIND.quals = () => { $('#qMine')&&($('#qMine').onclick=()=>qualSheet(S.me.name)); $('#qSwim').onclick=()=>swimTestSheet(); $('#qCert').onclick=()=>certSheet(''); $$('[data-q]').forEach(b=>b.onclick=()=>qualSheet(b.dataset.q)); };
 function certCard(q){ const ag=certAgency(q);
@@ -1150,7 +1151,7 @@ const hrs = m => m>=60? (Math.round(m/6)/10)+' hr' : Math.round(m)+' min';
 const EQUIP_TO_CAT = {'FFM':'Full-face mask','Dry Suit':'Drysuit','Comms':'Comms unit','EGS':'Pony regulator'};
 function diveStats(list, who){ let bt=0, inw=0, tr=0, mi=0; list.forEach(d=>d.people.forEach(p=>{ if((!who||p.diver===who) && inWater(p)){ inw++; const m=Number(p.bottom)||0; bt+=m; if(isTraining(d)) tr+=m; else mi+=m; } }));
   return {n:list.length, missions:list.filter(d=>!isTraining(d)).length, inw, bt, tr, mi}; }
-function personChip(p){ return `<span class="due">${esc(p.diver)} · ${esc(p.role.replace(' diver',''))}${inWater(p)?` · ${esc(p.depth)} ft / ${esc(p.bottom)} min`:''}</span>`; }
+function personChip(p){ return `<span class="due">${patchIn(p.diver,16)}${esc(p.diver)} · ${esc(p.role.replace(' diver',''))}${inWater(p)?` · ${esc(p.depth)} ft / ${esc(p.bottom)} min`:''}</span>`; }
 function diveCard(d){ const tr=isTraining(d); return `<button class="cyl" data-dive="${esc(d.id)}" style="border-left-color:${tr?'#21409a':'#ed1f24'}"><div class="mid">
   <div class="row" style="justify-content:space-between;align-items:flex-start"><div><div class="nm" style="font-size:19px">${esc(d.site)}</div><div class="meta">${niceDay(d.date)} ${niceTime(d.time)}${d.incident?' · Inc. '+esc(d.incident):''} · ${esc(d.goals.join(', '))}</div></div><span class="badge ${tr?'b-pend':'b-over'}">${esc(d.purpose)}</span></div>
   <div class="dues">${d.people.map(personChip).join('')}${(n=>n?`<span class="due">📷 ${n}</span>`:'')(photosOf(d.id).length)}</div></div></button>`; }
@@ -1272,7 +1273,7 @@ function diveSheet(d){ if(!d) return; const hist=S.log.filter(l=>l.id===d.id), L
     <div class="card kv"><span>Goal / skills</span><div>${L(d.goals)}</div><span>Location</span><div>${esc(d.site)}${d.lat!==''?` · <a href="https://maps.google.com/?q=${d.lat},${d.lng}" target="_blank" rel="noopener">map</a>`:''}</div>
      <span>Water / entry</span><div>${esc(d.water)} · ${esc(d.entry)}</div><span>Weather</span><div>${L(d.weather)}${d.wxSource?`<div class="muted" style="font-size:12px">${esc(d.wxSource)}</div>`:''}</div>
      <span>Air / water</span><div>${V(d.airTemp,' °F')} / ${V(d.waterTemp,' °F')}${d.wtSource?`<div class="muted" style="font-size:12px">${esc(d.wtSource)}</div>`:''}</div>${d.tide?`<span>Tide</span><div>${esc(d.tide)}</div>`:''}<span>Current · vis</span><div>${V(d.current,' kts')} · ${V(d.vis,' ft')}</div></div>
-    <h2>People</h2>${d.people.map(p=>`<div class="card" style="padding:10px 12px"><b>${esc(p.diver)}</b> <span class="muted">· ${esc(p.role)}</span>
+    <h2>People</h2>${d.people.map(p=>`<div class="card" style="padding:10px 12px"><b>${patchIn(p.diver,22)}${esc(p.diver)}</b> <span class="muted">· ${esc(p.role)}</span>
       ${inWater(p)?`<div class="kv" style="margin-top:6px;font-size:13.5px"><span>Depth / time</span><div>${esc(p.depth)} ft · ${esc(p.bottom)} min${p.surfInt!==''?' · SI '+esc(p.surfInt)+' min':''}</div>
        <span>Primary gas</span><div>${cl(p.cyl)} ${V(p.gasUsed,' psi used')}</div><span>EGS</span><div>${cl(p.egsCyl)} ${V(p.egsUsed,' psi used')}</div>
        <span>Equipment</span><div>${L(p.equip)}</div><span>Exposure</span><div>${p.exposure==='Yes'?'<b style="color:var(--over)">Yes</b> – '+L(p.exposureHow):'No'}</div></div>`:''}</div>`).join('')}
@@ -1584,7 +1585,7 @@ function boardCard(it, p){ const st=diveState(it), n=checksDone(it), dur=it.time
   const plan=String(it.planMin||''), opts=PLAN_OPTS.map(String).concat(plan&&!PLAN_OPTS.map(String).includes(plan)?[plan]:[]).sort((a,b)=>a-b);
   const stamp=(k,label,enabled,why)=>it[k]? `<div class="stamp done"><small>${label}</small><b>${esc(it[k])}</b></div>` : `<button class="stamp" data-stamp="${k}" ${enabled?'':'disabled'}><small>${label}</small><b>${enabled?'Tap to stamp':esc(why)}</b></button>`;
   return `<div class="bcard ${st}${t&&t.lvl===2?' over':t&&t.lvl===1?' warn':''}${t&&t.acked?' acked':''}" data-bc="${esc(it.id)}"><div class="row" style="justify-content:space-between;align-items:flex-start">
-     <div style="flex:1;min-width:0"><div class="nm" style="font-size:20px">${esc(it.diver||'Diver ?')}</div><div class="meta">Dive ${esc(it.numDives||1)}${it.si?' · SI '+esc(it.si)+' min':''}${it.supervisor?' · Supervisor: '+esc(it.supervisor):''}</div>
+     <div style="flex:1;min-width:0"><div class="nm" style="font-size:20px">${patchIn(it.diver,26)}${esc(it.diver||'Diver ?')}</div><div class="meta">Dive ${esc(it.numDives||1)}${it.si?' · SI '+esc(it.si)+' min':''}${it.supervisor?' · Supervisor: '+esc(it.supervisor):''}</div>
             <div class="row" style="gap:6px;margin-top:6px;font-size:12.5px;font-weight:700;flex-wrap:wrap"><span>Tag #</span><input class="in" data-bf="tag" inputmode="numeric" value="${esc(it.tag||'')}" style="width:58px;padding:6px 8px">
        <span>Lbs</span><input class="in" data-bf="weightLbs" inputmode="numeric" value="${esc(it.weightLbs||'')}" style="width:58px;padding:6px 8px"></div>
       <div class="row" style="gap:6px;margin-top:6px;font-size:12.5px;font-weight:700;flex-wrap:wrap"><span>Gas</span><select class="in" data-gas="1" style="width:auto;padding:6px 8px" ${st==='in'||st==='out'?'disabled':''}>${[['21','Air (scuba)'],['32','EAN32'],['36','EAN36']].map(([v,l])=>`<option value="${v}" ${!isSSA(it)&&String(o2Of(it))===v?'selected':''}>${l}</option>`).join('')}<option value="x" ${!isSSA(it)&&![21,32,36].includes(o2Of(it))?'selected':''}>Nitrox – other %</option><option value="SSA" ${isSSA(it)?'selected':''}>Surface-supplied air</option></select>
@@ -1619,7 +1620,7 @@ function boardRow(it, p){ const st=diveState(it), n=checksDone(it), t=st==='in'?
     : `<button class="btn bact" data-rnext="1">↻ Next</button>`;
   const al=diveAlerts(it,p);
   return `<div class="bcard brow ${st}${t&&t.lvl===2?' over':t&&t.lvl===1?' warn':''}${t&&t.acked?' acked':''}" data-brow="${esc(it.id)}"><span class="btag">${esc(it.tag||'–')}</span>
-    <button class="bnm" data-ropen="1"><b>${al.length?'⚠️ ':''}${esc(it.diver||'Diver ?')}</b><small>Dive ${esc(it.numDives||1)}${it.maxDepth?' · '+esc(it.maxDepth)+' ft':''}</small>${st==='in'?'':info}</button>${st==='in'?`<div style="flex:none;text-align:right">${info}</div>`:''}${act}</div>`; }
+    <button class="bnm" data-ropen="1"><b>${al.length?'⚠️ ':''}${patchIn(it.diver,20)}${esc(agencyPatch(it.diver)? splitAgency(it.diver).name : it.diver||'Diver ?')}</b><small>Dive ${esc(it.numDives||1)}${it.maxDepth?' · '+esc(it.maxDepth)+' ft':''}</small>${st==='in'?'':info}</button>${st==='in'?`<div style="flex:none;text-align:right">${info}</div>`:''}${act}</div>`; }
 function itemTitle(it){ if(it.kind==='dive') return (it.diver||'Diver ?')+(it.timeIn?' · in '+niceTime(it.timeIn):''); return it.name||'(no name yet)'; }
 
 function stampDive(p, id, k){ const q=pktById(p.id), it=q&&q.items.find(i=>i.id===id); if(!it || it[k]) return;
@@ -1809,7 +1810,7 @@ function rosterRows(p){ const rows=[...boardDivers(p).entries()].map(([n,l])=>({
 function rosterSheet(p){ const rows=rosterRows(p), nd=Math.max(1,...rows.map(r=>r.dives.length)), hm=t=>t? esc(t.slice(0,5)) : '';
   openSheet(`<h3>Dive roster</h3><p class="sub">${niceDay(p.date)}${p.location?' · '+esc(p.location):''}${p.staff?' · Filled out by '+esc(p.staff):''}${p.waterTemp?' · Water '+esc(p.waterTemp)+' °F':''}${p.vis?' · Vis '+esc(p.vis)+' ft':''}</p>
     <div class="tblwrap"><table class="osha rep"><tr><th>Tag</th><th>Name</th><th>Lbs</th>${Array.from({length:nd},(_,i)=>`<th>D${i+1} start</th><th>In</th><th>End</th><th>Out</th><th>Depth</th>`).join('')}</tr>
-     ${rows.map(r=>`<tr><td><b>${esc(r.tag)}</b></td><td>${esc(r.name)}</td><td>${esc(r.weight)}</td>${Array.from({length:nd},(_,i)=>{ const d=r.dives[i]; return d? `<td>${esc(d.psiIn||'')}</td><td>${hm(d.timeIn)}</td><td>${esc(d.psiOut||'')}</td><td>${hm(d.timeOut)}</td><td>${d.maxDepth?esc(d.maxDepth)+' ft':''}</td>` : '<td></td><td></td><td></td><td></td><td></td>'; }).join('')}</tr>`).join('')||'<tr><td colspan="8" class="muted">No divers on the board yet.</td></tr>'}</table></div>
+     ${rows.map(r=>`<tr><td><b>${esc(r.tag)}</b></td><td>${patchIn(r.name,16)}${esc(r.name)}</td><td>${esc(r.weight)}</td>${Array.from({length:nd},(_,i)=>{ const d=r.dives[i]; return d? `<td>${esc(d.psiIn||'')}</td><td>${hm(d.timeIn)}</td><td>${esc(d.psiOut||'')}</td><td>${hm(d.timeOut)}</td><td>${d.maxDepth?esc(d.maxDepth)+' ft':''}</td>` : '<td></td><td></td><td></td><td></td><td></td>'; }).join('')}</tr>`).join('')||'<tr><td colspan="8" class="muted">No divers on the board yet.</td></tr>'}</table></div>
     <p class="muted" style="font-size:12.5px">The roster is the first page of the packet PDF.</p>`); }
 function rosterPage(pg, p){ const L=50, R=562, rows=rosterRows(p), nd=Math.max(1,...rows.map(r=>r.dives.length)); let y=118;
   fld(pg,L,y,250,'Location:',p.location); fld(pg,315,y,R-315,'Water Temp.:',p.waterTemp,{unit:'°F'}); y+=20; fld(pg,L,y,250,'Filled out by:',p.staff||p.by); fld(pg,315,y,R-315,'Visibility:',p.vis,{unit:'ft'}); y+=22;
@@ -1819,7 +1820,7 @@ function rosterPage(pg, p){ const L=50, R=562, rows=rosterRows(p), nd=Math.max(1
     const top=y; pg.line(L,y,xs[xs.length-1],y,0.8); y+=rh; hd.forEach((h,i)=>pg.text(xs[i]+3,y-5,h,7.5,true)); pg.line(L,y,xs[xs.length-1],y,0.8);
     const lines=Math.max(rows.length, 12);
     for(let i=0;i<lines;i++){ const r=rows[i]; y+=rh; if(r){ const cell=(k,v)=>pg.text(xs[k]+3,y-5,String(v||'').slice(0,k===1?30:8),8.5,k===0);
-        cell(0,r.tag); cell(1,r.name); cell(2,r.weight);
+        cell(0,r.tag); { const pw=pdfPatch(pg,r.name,xs[2]-3-12*0.82,y-rh+2.5,12), room=xs[2]-xs[1]-6-(pw?pw+3:0); let nm=String(r.name||''); while(nm && textW(nm,8.5)>room) nm=nm.slice(0,-1); pg.text(xs[1]+3,y-5,nm,8.5,false); } cell(2,r.weight);
         [0,1].forEach(j=>{ const d=r.dives[b+j]; if(d){ const c0=3+j*4; cell(c0,d.psiIn); cell(c0+1,(d.timeIn||'').slice(0,5)); cell(c0+2,d.psiOut); cell(c0+3,(d.timeOut||'').slice(0,5)); } }); }
       pg.line(L,y,xs[xs.length-1],y,0.4); }
     xs.forEach((x,i)=>pg.line(x,top,x,y,i===0||i===3||i===7||i===xs.length-1?0.9:0.4)); y+=26; if(y>700) break; }
@@ -1966,8 +1967,8 @@ class PdfPage{ constructor(){ this.c=[]; }
   text(x,y,s,sz=10,b=false){ if(s===''||s==null) return; this.c.push(`BT /${b?'F2':'F1'} ${sz} Tf ${x.toFixed(1)} ${(PDF_H-y).toFixed(1)} Td (${pdfStr(s)}) Tj ET`); }
   line(x1,y1,x2,y2,w=0.6){ this.c.push(`${w} w ${x1.toFixed(1)} ${(PDF_H-y1).toFixed(1)} m ${x2.toFixed(1)} ${(PDF_H-y2).toFixed(1)} l S`); }
   box(x,y,sz,checked){ this.c.push(`0.8 w ${x} ${PDF_H-y-sz} ${sz} ${sz} re S`); if(checked){ this.line(x+2,y+sz/2,x+sz*0.42,y+sz-2,1.4); this.line(x+sz*0.42,y+sz-2,x+sz-1.5,y+1.5,1.4); } }
-  img(x,y,w,h){ this.c.push(`q ${w} 0 0 ${h} ${x} ${PDF_H-y-h} cm /Im1 Do Q`); } }
-function pdfBytes(pages, jpeg){ const parts=[], offs=[]; let len=0; const put=x=>{ const b= typeof x==='string'? Uint8Array.from(x, c=>c.charCodeAt(0)&255) : x; parts.push(b); len+=b.length; };
+  img(x,y,w,h,nm){ this.c.push(`q ${w} 0 0 ${h} ${x} ${PDF_H-y-h} cm /${nm||'Im1'} Do Q`); } }
+function pdfBytes(pages, jpeg, extra){ extra=(extra||[]).filter(Boolean); const parts=[], offs=[]; let len=0; const put=x=>{ const b= typeof x==='string'? Uint8Array.from(x, c=>c.charCodeAt(0)&255) : x; parts.push(b); len+=b.length; };
   const obj=(n,body)=>{ offs[n]=len; put(n+' 0 obj\n'); body.forEach(put); put('\nendobj\n'); };
   put('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n'); const N=pages.length, first=6;
   obj(1,['<< /Type /Catalog /Pages 2 0 R >>']);
@@ -1975,12 +1976,17 @@ function pdfBytes(pages, jpeg){ const parts=[], offs=[]; let len=0; const put=x=
   obj(3,['<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>']);
   obj(4,['<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>']);
   obj(5, jpeg? ['<< /Type /XObject /Subtype /Image /Width '+jpeg.w+' /Height '+jpeg.h+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+jpeg.bytes.length+' >>\nstream\n', jpeg.bytes, '\nendstream'] : ['<< >>']);
-  pages.forEach((pg,i)=>{ const content=pg.c.join('\n'); obj(first+i*2, ['<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+PDF_W+' '+PDF_H+'] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>'+(jpeg?' /XObject << /Im1 5 0 R >>':'')+' >> /Contents '+(first+i*2+1)+' 0 R >>']);
+  pages.forEach((pg,i)=>{ const content=pg.c.join('\n'); obj(first+i*2, ['<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+PDF_W+' '+PDF_H+'] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>'+(jpeg||extra.length?' /XObject << '+(jpeg?'/Im1 5 0 R ':'')+extra.map((x,k)=>'/'+x.nm+' '+(first+N*2+k)+' 0 R ').join('')+'>>':'')+' >> /Contents '+(first+i*2+1)+' 0 R >>']);
     obj(first+i*2+1, ['<< /Length '+Uint8Array.from(content,c=>c.charCodeAt(0)&255).length+' >>\nstream\n', content, '\nendstream']); });
-  const total=first+N*2, xref=len; put('xref\n0 '+total+'\n0000000000 65535 f \n'); for(let n=1;n<total;n++) put(String(offs[n]).padStart(10,'0')+' 00000 n \n');
+  extra.forEach((x,k)=>obj(first+N*2+k, ['<< /Type /XObject /Subtype /Image /Width '+x.w+' /Height '+x.h+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+x.bytes.length+' >>\nstream\n', x.bytes, '\nendstream']));
+  const total=first+N*2+extra.length, xref=len; put('xref\n0 '+total+'\n0000000000 65535 f \n'); for(let n=1;n<total;n++) put(String(offs[n]).padStart(10,'0')+' 00000 n \n');
   put('trailer\n<< /Size '+total+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF'); const out=new Uint8Array(len); let o=0; parts.forEach(b=>{ out.set(b,o); o+=b.length; }); return out; }
-async function patchJpeg(){ const img=new Image(); img.src=PATCH; await img.decode(); const h=240, w=Math.round(img.naturalWidth*h/img.naturalHeight), c=document.createElement('canvas'); c.width=w; c.height=h;
+async function patchJpeg(src){ const img=new Image(); img.src=src||PATCH; await img.decode(); const h=240, w=Math.round(img.naturalWidth*h/img.naturalHeight), c=document.createElement('canvas'); c.width=w; c.height=h;
   const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,w,h); g.drawImage(img,0,0,w,h); const b=atob(c.toDataURL('image/jpeg',0.9).split(',')[1]); return {w, h, bytes:Uint8Array.from(b,ch=>ch.charCodeAt(0))}; }
+/* other agencies' patches in a PDF: PDF_AG[agency] = {nm, w, h, bytes}, set by packetPdf for the names in it */
+let PDF_AG = {};
+async function agencyJpegs(names){ const out={}; let k=0; for(const a of [...new Set(names.map(n=>splitAgency(n).agency).filter(a=>AGENCY_PATCH[a]))]){ try{ out[a]=Object.assign(await patchJpeg(AGENCY_PATCH[a]), {nm:'Ag'+(k++)}); }catch(e){} } return out; }
+function pdfPatch(pg, n, x, y, h){ const j=PDF_AG[splitAgency(n).agency]; if(!j) return 0; const w=Math.round(h*j.w/j.h*10)/10; pg.img(x,y,w,h,j.nm); return w; }
 /* layout helpers for the forms */
 function fld(pg, x, y, w, label, value, o){ o=o||{}; const sz=o.sz||10; pg.text(x,y,label,sz,o.bold!==false); const lx=x+textW(label,sz,o.bold!==false)+5;
   pg.line(lx,y+2.5,x+w,y+2.5,0.5); let v=String(value??''), vs=10; while(vs>6.5 && textW(v,vs)>x+w-lx-4) vs-=0.5; while(v && textW(v,vs)>x+w-lx-4) v=v.slice(0,-2)+'…';
@@ -1994,7 +2000,7 @@ function pageHead(pg, title, p, logo){ if(logo) pg.img(50,30,26,Math.round(26*lo
 const hm12 = t => t? niceTime(t) : '';
 function divePage(pg, p, it, o){ if(o && o.vitals===false) it=Object.assign({}, it, {bpSys:'',bpDia:'',pulse:'',resp:'',bgl:'',vitalsTime:''}); let y=124; const L=50, R=562;
   fld(pg,L,y,150,'Date:', p.date? new Date(p.date+'T12:00').toLocaleDateString('en-US'):''); fld(pg,215,y,145,isTrain(p)?'Training:':'Case#:',isTrain(p)?(p.title||''):p.caseNo); fld(pg,375,y,R-375,'Location:',p.location); y+=24;
-  const tank=cylById(it.tank); fld(pg,L,y,300,'Diver:',it.diver); fld(pg,375,y,R-375,'Tank Number:', (tank? tank.label+(tank.serial?' (S/N '+tank.serial+')':'') : it.tank||'')+(o2Of(it)>21?' · '+gasName(it):'')); y+=28;
+  const tank=cylById(it.tank); fld(pg,L,y,300,'Diver:',it.diver); pdfPatch(pg,it.diver,352,y-15,20); fld(pg,375,y,R-375,'Tank Number:', (tank? tank.label+(tank.serial?' (S/N '+tank.serial+')':'') : it.tank||'')+(o2Of(it)>21?' · '+gasName(it):'')); y+=28;
   pg.text(L,y,'Pre-Dive Equipment Check List',10,true); y+=16; const ck=it.checks||{};
   CHECKS.forEach(([k,l,vk,u],i)=>{ const col=i%2, x=col? 315 : L, yy=y+Math.floor(i/2)*16; const na=ck[k]==='na', lt=na? l+'  N/A' : l; pg.box(x,yy-8,9,!!ck[k]&&!na); pg.text(x+14,yy,lt,9.5,false); if(vk && !na){ const lx=x+14+textW(lt,9.5)+6; pg.line(lx,yy+2.5,lx+52,yy+2.5,0.5); pg.text(lx+3,yy,it[vk]||'',9.5,false); pg.text(lx+56,yy,u,9,false); } });
   y+=6*16+4; if(checkNote(it)){ pg.text(L,y-4,checkNote(it)+(it.checkBy?' – '+it.checkBy+(it.checkAt?' '+it.checkAt.slice(0,5):''):''),8.5,true); y+=8; } pg.line(L,y,R,y,1.2); y+=20;
@@ -2029,6 +2035,7 @@ function infoPage(pg, it, spec){ let y=128; const L=50, R=562; const pairs={dob:
 async function packetPdf(p, o){ o=Object.assign({roster:true, info:true, vitals:true, cards:true}, o||{}); const logo=await patchJpeg().catch(()=>null), pages=[];
   const add=(title, fill)=>{ const pg=new PdfPage(); pageHead(pg,title,p,logo); fill(pg); pages.push(pg); };
   const dives=o.items || p.items.filter(i=>i.kind==='dive');
+  PDF_AG=await agencyJpegs(p.items.filter(i=>i.kind==='dive').map(i=>i.diver||''));
   if(o.roster && dives.length) add('DIVE ROSTER', pg=>rosterPage(pg,p));
   dives.forEach(it=>add('Dive Log', pg=>divePage(pg,p,it,o)));
   if(o.info && !isTrain(p)) p.items.filter(i=>i.kind==='witness').forEach(it=>add('WITNESS INFORMATION', pg=>infoPage(pg,it,WITNESS_SPEC)));
@@ -2036,7 +2043,7 @@ async function packetPdf(p, o){ o=Object.assign({roster:true, info:true, vitals:
   if(o.cards) fcards().filter(c=>c.pid===p.id && (c.kind==='brief' || o.info)).reverse().forEach(c=>fcPages(c, add));   // DCS checks are medical: never in a Send to divers
   const stamp='Prepared by '+(S.me?S.me.name:'')+' · '+new Date().toLocaleString('en-US');
   pages.forEach((pg,i)=>{ pg.line(50,752,562,752,0.4); pg.text(50,764,stamp,7.5,false); const t='Page '+(i+1)+' of '+pages.length; pg.text(562-textW(t,7.5),764,t,7.5,false); });
-  return new Blob([pdfBytes(pages, logo)], {type:'application/pdf'}); }
+  return new Blob([pdfBytes(pages, logo, Object.values(PDF_AG))], {type:'application/pdf'}); }
 function pdfName(p){ const clean=v=>String(v).replace(/[^\w-]+/g,'-').replace(/^-|-$/g,''); return 'SFR Dive '+(isTrain(p)? 'Training'+(p.title?' '+clean(p.title):'') : p.caseNo? 'Case '+clean(p.caseNo) : 'On-scene')+' '+(p.date||todayIso())+'.pdf'; }
 async function pdfSheet(p){ if(!p.items.length && !fcards().some(c=>c.pid===p.id)){ toast('Add at least one form first'); return; }
   openSheet(`<h3>Making the PDF…</h3>`); let blob; try{ blob=await packetPdf(p); }catch(err){ openSheet(`<h3>Couldn’t make the PDF</h3><p>${esc(err.message)}</p>`); return; }
@@ -2380,9 +2387,9 @@ function drawDiveBar(){ const bar=$('#diveBar'); if(!S.me){ bar.innerHTML=''; BA
   const first=n=>esc(String(n||'Diver').split(' ')[0]);
   bar.innerHTML=`<div class="dbar"><div class="dbh">🤿 ${inW.length? inW.length+' in the water':'Nobody in the water'}${rest.length? ' · '+rest.length+' on the surface':''}${onPk?'':' – tap a diver for the board'}</div>
    ${inW.length?`<div class="dchips">${inW.map(([p,i])=>{ const t=diveTimes(i,p), k=esc(tkKey(p,i));
-     return `<div class="dchip ${t.lvl===2?'over':t.lvl===1?'warn':''}" data-dgo="${esc(p.id)}|${esc(i.id)}" role="button"><span class="dn">${i.tag?`<span style="background:#fff;color:#18212b;border-radius:5px;padding:0 5px;margin-right:4px">${esc(i.tag)}</span>`:''}${first(i.diver)}${i.tank?` <span style="font-weight:600;color:#aab4c2">${esc((cylById(i.tank)||{label:i.tank}).label)}</span>`:''}</span>
+     return `<div class="dchip ${t.lvl===2?'over':t.lvl===1?'warn':''}" data-dgo="${esc(p.id)}|${esc(i.id)}" role="button"><span class="dn">${i.tag?`<span style="background:#fff;color:#18212b;border-radius:5px;padding:0 5px;margin-right:4px">${esc(i.tag)}</span>`:''}${patchIn(i.diver,15)}${first(i.diver)}${i.tank?` <span style="font-weight:600;color:#aab4c2">${esc((cylById(i.tank)||{label:i.tank}).label)}</span>`:''}</span>
        <b data-tk="${k}" data-part="el">${hms(t.el)}</b><small data-tk="${k}" data-part="left">${leftTxt(t)}</small>${lastAir(i)?`<small>🫧 ${esc(lastAir(i).psi)} psi @ ${esc(lastAir(i).t.slice(0,5))}</small>`:i.psiIn?`<small>in at ${esc(i.psiIn)} psi</small>`:''}<small data-acd="${k}" style="display:none;color:#ffd166">🫧 air check due</small>${t.lvl===2&&!t.acked?`<button class="ackb" data-ack2="${esc(p.id)}|${esc(i.id)}">🔕 Silence</button>`:''}</div>`; }).join('')}</div>`:''}
-   ${rest.length?`<div>${rest.map(([p,i])=>{ const st=diveState(i); return `<span class="dmini ${st}">${first(i.diver)} · ${st==='out'? 'Out'+(i.bottom?' ('+esc(i.bottom)+' min)':'') : st==='ready'? 'Ready' : 'Equipment check'}</span>`; }).join('')}</div>`:''}</div>`;
+   ${rest.length?`<div>${rest.map(([p,i])=>{ const st=diveState(i); return `<span class="dmini ${st}">${patchIn(i.diver,15)}${first(i.diver)} · ${st==='out'? 'Out'+(i.bottom?' ('+esc(i.bottom)+' min)':'') : st==='ready'? 'Ready' : 'Equipment check'}</span>`; }).join('')}</div>`:''}</div>`;
   bar.querySelectorAll('[data-dgo]').forEach(c=>c.onclick=e=>{ const a=e.target.closest('[data-ack2]'); const [pid,iid]=(a||c).dataset[a?'ack2':'dgo'].split('|');
     if(a){ ackDive(pid,iid); return; }
     if(!(S.route==='packet' && S.sel===pid)) go('packet', pid);
