@@ -251,7 +251,7 @@ table.osha td.over{background:#fbe3e1;font-weight:700}table.osha td.soon{backgro
 <div class="toast" id="toast"></div>
 
 <script src="config.js"></script>
-<script>window.SFRDIVE_BUILD="1797526286";
+<script>window.SFRDIVE_BUILD="1797527067";
 (function(){ // auto-update: if a newer version is on GitHub, load it (skips while a pop-up is open)
   function chk(){ try{ if(location.protocol!=='https:'||document.querySelector('#sheet.open')) return; var u=location.pathname;
     fetch(u+'?nc='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(t){ var m=t.match(/SFRDIVE_BUILD="(\d+)"/);
@@ -3076,8 +3076,25 @@ function signIn(after){
   const ags=[SFR_AG, ...agencyList().filter(a=>a!==SFR_AG)], cur=S.me? agencyOf(S.me.name) : (sget('sfrdive_lastag')||SFR_AG);
   const ic=(a,px)=>{ const src= a===SFR_AG? PATCH : AGENCY_PATCH[a]; return src? `<img src="${src}" alt="" style="height:${px}px;width:auto">` : `<span style="font-size:${Math.round(px*.7)}px">🛡</span>`; };
   openSheet(`<h3>Who's logging?</h3><p class="sub">Tap your agency, then your name. It's remembered on this phone.</p>
-    <div class="aggrid">${ags.map(a=>`<button class="agbtn ${a===cur?'on':''}" data-sag="${esc(a)}">${ic(a,46)}<span>${esc(agencyFull(a))}</span></button>`).join('')}</div>`, ()=>{
-    $$('[data-sag]').forEach(b=>b.onclick=()=>{ const a=b.dataset.sag; sset('sfrdive_lastag', a); a===SFR_AG? signInCrew(after) : signInAgency(a, after); }); }); }
+    <div class="aggrid">${ags.map(a=>`<button class="agbtn ${a===cur?'on':''}" data-sag="${esc(a)}">${ic(a,46)}<span>${esc(agencyFull(a))}</span></button>`).join('')}</div>
+    <button class="btn block" id="sgAny" style="margin-top:12px">Not on a list? Type your name and agency</button>`, ()=>{
+    $$('[data-sag]').forEach(b=>b.onclick=()=>{ const a=b.dataset.sag; sset('sfrdive_lastag', a); a===SFR_AG? signInCrew(after) : signInAgency(a, after); });
+    $('#sgAny').onclick=()=>signInAny(after); }); }
+/* anyone not on a list: name + agency (Chief 12/17/2026) – saved as "Name (Agency)", or the plain name for Summerville */
+function signInAny(after){
+  openSheet(`<button class="btn" id="anBack" style="padding:6px 12px;margin-bottom:6px">‹ Agencies</button><h3>Sign in</h3><p class="sub">Type your name and pick your agency.</p>
+    <label class="f">First and last name</label><input class="in" id="anName" autocomplete="name" autocapitalize="words">
+    <label class="f">Agency</label><select class="in" id="anAg"><option value="">Summerville Fire &amp; Rescue</option>${AGENCIES.filter(a=>a[0]!=='SFR').map(a=>`<option value="${esc(a[0])}">${esc(a[1])} (${esc(a[0])})</option>`).join('')}<option value="?">Other agency…</option></select>
+    <input class="in" id="anAgO" placeholder="Agency, e.g. Charleston County Rescue" style="margin-top:6px" hidden>
+    <label class="f">Unit / position <span class="muted">(optional)</span></label><input class="in" id="anUnit" placeholder="e.g. Eng. 306, Medic 12">
+    <p class="muted" id="anPrev" style="font-size:13px;margin:6px 0"></p><button class="btn primary block" id="anGo">Continue</button>`, ()=>{
+    const pickAg=()=>{ const v=$('#anAg').value; return v==='?'? ($('#anAgO').value.trim()||'?') : v; };
+    const typed=()=>cleanDiverName($('#anName').value, pickAg()==='?'? null : pickAg());
+    const prev=()=>{ const t=typed(); $('#anAgO').hidden=$('#anAg').value!=='?'; $('#anPrev').innerHTML= t? 'You’ll sign in as <b>'+rosterName(t,16)+'</b>' : ''; };
+    const lg=sget('sfrdive_lastag'); if(lg && lg!==SFR_AG && [...$('#anAg').options].some(o=>o.value===lg)) $('#anAg').value=lg;
+    $('#anName').oninput=prev; $('#anAg').onchange=prev; $('#anAgO').oninput=prev; $('#anBack').onclick=()=>signIn(after); $('#anName').focus(); prev();
+    $('#anGo').onclick=()=>{ const n=typed(); if(!n){ toast('Enter your name'); return; } if($('#anAg').value==='?' && !$('#anAgO').value.trim()){ toast('Type your agency'); return; }
+      const a=agencyOf(n); sset('sfrdive_lastag', a); signedIn({name:n, unit:$('#anUnit').value.trim()||agencyFull(a), shift:'', agency:a}, after); }; }); }
 function signedIn(me, after){ S.me=me; sset('sfrdive_me', JSON.stringify(S.me));
   if(S.adm.n && S.adm.n!==S.me.name){ S.adm={}; try{ sessionStorage.removeItem('sfrdive_adm'); }catch(e){} }
   const a=agencyOf(me.name); S.agf= a===SFR_AG? '' : a; sset(AGF_KEY, S.agf);   // own agency's numbers by default; Summerville sees everyone
@@ -3095,14 +3112,16 @@ function signInAgency(a, after){ const ds=S.divers.filter(n=>agencyOf(n)===a).so
     $('#saGo').onclick=()=>{ const n=cleanDiverName($('#saName').value, a); if(!n){ toast('Enter your name'); return; } signedIn({name:n, unit:full, shift:'', agency:a}, after); }; }); }
 function signInCrew(after){
   const shifts=[...new Set(S.crew.map(c=>c.shift))].sort((a,b)=>(a==='Staff')-(b==='Staff')||a.localeCompare(b));
-  const st={shift:S.me?.shift&&shifts.includes(S.me.shift)? S.me.shift : shifts[0], q:''};
+  const st={shift:S.me?.shift&&shifts.includes(S.me.shift)? S.me.shift : '__team', q:''};
   const pick=c=>signedIn({name:c.name, unit:c.shift==='Staff'||!c.shift? c.unit : `${c.unit} · ${c.shift} Shift`, shift:c.shift}, after);
+  const team=S.divers.filter(n=>agencyOf(n)===SFR_AG).sort((a,b)=>a.localeCompare(b));
+  if(!team.length && st.shift==='__team') st.shift=shifts[0];
   const list=()=>{ const q=st.q.trim().toLowerCase(); const rows=S.crew.filter(c=> q? (c.name+' '+c.unit).toLowerCase().includes(q) : c.shift===st.shift);
     if(!rows.length) return '<div class="empty">No match. Use “Not on the list” below.</div>';
     const g={}; rows.forEach(c=>{ const k=c.shift==='Staff'?'Staff': q? `${c.unit} · ${c.shift} Shift` : c.unit; (g[k]=g[k]||[]).push(c); });
     return Object.entries(g).map(([u,cs])=>`<div class="crewunit">${esc(u)}</div>`+cs.map(c=>`<button class="crewbtn" data-crew="${S.crew.indexOf(c)}"><span>${esc(c.name)}</span><span class="pos">${esc(c.pos||'')}</span></button>`).join('')).join(''); };
-  const draw=()=>{ $('#siChips').innerHTML=shifts.map(s=>`<button class="chip ${!st.q&&st.shift===s?'on':''}" data-sh="${esc(s)}">${s==='Staff'?'Staff':s+' Shift'}</button>`).join('');
-    $('#siList').innerHTML=list(); $$('[data-sh]').forEach(b=>b.onclick=()=>{ st.shift=b.dataset.sh; st.q=''; $('#siQ').value=''; draw(); });
+  const draw=()=>{ $('#siChips').innerHTML=(team.length?`<button class="chip ${!st.q&&st.shift==='__team'?'on':''}" data-sh="__team">🤿 Dive Team</button>`:'')+shifts.map(s=>`<button class="chip ${!st.q&&st.shift===s?'on':''}" data-sh="${esc(s)}">${s==='Staff'?'Staff':s+' Shift'}</button>`).join('');
+    $('#siList').innerHTML= !st.q&&st.shift==='__team'? `<div class="crewunit">Dive Team divers</div>`+team.map(n=>`<button class="crewbtn" data-tm="${esc(n)}"><span>${esc(n)}</span><span class="pos">Dive Team</span></button>`).join('') : list(); $$('[data-tm]').forEach(b=>b.onclick=()=>{ const c=S.crew.find(x=>x.name===b.dataset.tm); pick(c||{name:b.dataset.tm, unit:'Special Operations', shift:''}); }); $$('[data-sh]').forEach(b=>b.onclick=()=>{ st.shift=b.dataset.sh; st.q=''; $('#siQ').value=''; draw(); });
     $$('[data-crew]').forEach(b=>b.onclick=()=>pick(S.crew[+b.dataset.crew])); };
   openSheet(`<button class="btn" id="siBack" style="padding:6px 12px;margin-bottom:6px">‹ Agencies</button>
     <div class="row" style="gap:10px;align-items:center"><img src="${PATCH}" alt="" style="height:54px;width:auto"><div><h3 style="margin:0">Summerville Fire &amp; Rescue</h3><p class="sub" style="margin:2px 0 0">Pick your shift, then tap your name.</p></div></div>

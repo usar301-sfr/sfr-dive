@@ -67,6 +67,16 @@ async def main():
         await pg.evaluate("signOut()"); await pg.click('#soIn'); await pg.click('[data-sag="Summerville"]'); await pg.click('#siManual'); await pg.fill('#siName','Chris Savage'); await pg.click('#siGo'); await pg.wait_for_timeout(300)
         assert await pg.evaluate("document.querySelector('#homeBtn img').getAttribute('src')===PATCH")
         assert await pg.evaluate("agf()") == ''
+        # not on any list: type name + agency (other agency typed in)
+        await pg.evaluate("signOut()"); await pg.click('#soIn'); await pg.click('#sgAny'); await pg.fill('#anName','pat jones'); await pg.select_option('#anAg','?'); await pg.fill('#anAgO','Charleston County Rescue'); await pg.click('#anGo'); await pg.wait_for_timeout(300)
+        assert await pg.evaluate("S.me.name") == 'Pat Jones (Charleston County Rescue)', await pg.evaluate("S.me.name")
+        assert await pg.evaluate("agf()") == 'Charleston County Rescue'
+        # Summerville list opens on the Dive Team divers
+        await pg.evaluate("signOut()"); await pg.click('#soIn'); await pg.click('[data-sag="Summerville"]'); await pg.wait_for_timeout(200)
+        assert await pg.locator('[data-tm]').count() == await pg.evaluate("S.divers.filter(n=>agencyOf(n)===SFR_AG).length")
+        await pg.screenshot(path=SHOTS + '/ag_sfr_signin.png')
+        await pg.click('[data-tm="Chris Savage"]'); await pg.wait_for_timeout(200)
+        assert await pg.evaluate("S.me.name") == 'Chris Savage'
         await b.close()
     print('errors:', errors)
 asyncio.run(main())
