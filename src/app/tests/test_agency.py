@@ -19,7 +19,8 @@ async def main():
         await pg.evaluate("go('divers')"); await pg.wait_for_timeout(200)
         all_n = await pg.locator('[data-diver]').count()
         await pg.click('[data-agf="Berkeley EMS"]'); await pg.wait_for_timeout(200)
-        names = await pg.eval_on_selector_all('[data-diver]', 'els=>els.map(e=>e.dataset.diver)')
+        names = [n for n in await pg.eval_on_selector_all('[data-diver]', 'els=>els.map(e=>e.dataset.diver)') if n != '__stock']
+        assert 'Team stock – Berkeley EMS' in await pg.inner_text('#view')
         assert names and all('(Berkeley EMS)' in n for n in names), names
         assert len(names) < all_n
         assert await pg.evaluate("localStorage.getItem('sfrdive_agency')") == 'Berkeley EMS'
@@ -42,6 +43,40 @@ async def main():
         await pg.evaluate("go('due')"); await pg.wait_for_timeout(200)
         t = await pg.inner_text('#view')
         assert 'Hydro' not in t and 'Visual' not in t, 'cylinders are SFR – hidden for other agencies'
+        # owning agency: add Berkeley EMS stock from the gear form, it shows only in their stock and report
+        await pg.evaluate("go('diver', STOCK)"); await pg.wait_for_timeout(200)
+        await pg.click('#dAdd'); await pg.wait_for_timeout(200)
+        assert await pg.input_value('#gAg') == 'Berkeley EMS', 'new gear defaults to the filtered agency'
+        await pg.select_option('[data-g="cat"]', 'Light'); await pg.fill('[data-g="item"]', 'BCEMS spare light'); await pg.click('#gfSave'); await pg.wait_for_timeout(300)
+        g = await pg.evaluate("S.gear.find(x=>x.item==='BCEMS spare light')")
+        assert g and g['ag'] == 'Berkeley EMS' and not g['diver'], g
+        assert await pg.evaluate("gearOf(STOCK).some(x=>x.item==='BCEMS spare light')")
+        await pg.evaluate("go('gearrep')"); await pg.wait_for_timeout(200)
+        t = await pg.inner_text('#view'); assert 'BCEMS spare light' in t and 'team stock' in t.lower(), t[:500]
+        await pg.screenshot(path=SHOTS + '/ag_gearrep2.png', full_page=True)
+        # issue it to a Summerville diver: still Berkeley's (on loan), shows in their report
+        gid = g['id']
+        await pg.evaluate("S.adm={}"); await pg.evaluate(f"gearForm(gearById('{gid}'))"); await pg.wait_for_timeout(200)
+        await pg.select_option('[data-g="diver"]', 'Kevin Pool'); await pg.click('#gfSave'); await pg.wait_for_timeout(300)
+        g = await pg.evaluate(f"gearById('{gid}')"); assert g['diver']=='Kevin Pool' and g['ag']=='Berkeley EMS', g
+        await pg.evaluate("go('gearrep')"); await pg.wait_for_timeout(200)
+        t = await pg.inner_text('#view'); assert 'on loan from berkeley ems' in t.lower(), t[:800]
+        await pg.click('[data-agf="Summerville"]'); await pg.wait_for_timeout(200)
+        assert 'kevin pool' in (await pg.inner_text('#view')).lower()
+        # cylinders: a Berkeley EMS cylinder (admin) – Berkeley sees only theirs, Summerville not
+        await pg.evaluate("S.adm={n:'Chris Savage',pin:'0000',ok:true}; editCyl(null)"); await pg.wait_for_timeout(200)
+        await pg.fill('[data-k="id"]','BC-1'); await pg.fill('[data-k="label"]','Berkeley 80 #1'); await pg.fill('[data-k="serial"]','DEMO-BC1'); await pg.fill('[data-k="hydro"]','01/2025'); await pg.fill('[data-k="visual"]','06/2026')
+        await pg.select_option('#cAg', 'Berkeley EMS'); await pg.click('#eSave'); await pg.wait_for_timeout(300)
+        assert await pg.evaluate("cylById('BC-1').ag") == 'Berkeley EMS'
+        await pg.evaluate("go('cyls')"); await pg.wait_for_timeout(200)
+        await pg.click('[data-agf="Berkeley EMS"]'); await pg.wait_for_timeout(200)
+        ids = await pg.eval_on_selector_all('#clist [data-cyl]', 'els=>els.map(e=>e.dataset.cyl)')
+        assert ids == ['BC-1'], ids
+        await pg.screenshot(path=SHOTS + '/ag_cyls.png', full_page=True)
+        await pg.click('[data-agf="Summerville"]'); await pg.wait_for_timeout(200)
+        ids = await pg.eval_on_selector_all('#clist [data-cyl]', 'els=>els.map(e=>e.dataset.cyl)')
+        assert 'BC-1' not in ids and len(ids) > 3, ids
+        await pg.evaluate("S.adm={}")
         # back to All
         await pg.click('[data-agf=""]'); await pg.wait_for_timeout(200)
         await pg.evaluate("go('divers')"); await pg.wait_for_timeout(200)
@@ -58,11 +93,11 @@ async def main():
         assert await pg.evaluate("document.querySelector('#homeBtn img').getAttribute('src')===AGENCY_PATCH['Berkeley EMS']")
         await pg.evaluate("go('home')"); await pg.wait_for_timeout(300)
         t = await pg.inner_text('#view')
-        await pg.screenshot(path=SHOTS + '/ag_home.png', full_page=True); assert 'items issued' in t.lower() and 'berkeley county ems' in t.lower(), t[:300]
+        await pg.screenshot(path=SHOTS + '/ag_home.png', full_page=True); assert 'items of gear' in t.lower() and 'berkeley county ems' in t.lower(), t[:300]
         assert 'Chris Savage' not in t, 'Overview needs-attention list shows only their agency'
         await pg.screenshot(path=SHOTS + '/ag_home.png', full_page=True)
         await pg.click('[data-mydiver]'); await pg.wait_for_timeout(200)
-        assert 'DEMO-AG-1' in await pg.inner_text('#view')
+        await pg.screenshot(path=SHOTS + '/ag_mygear.png', full_page=True); assert await pg.evaluate('[S.route,S.sel]') == ['diver', bem]
         # Summerville sign-in: Dive Team patch back, filter All
         await pg.evaluate("signOut()"); await pg.click('#soIn'); await pg.click('[data-sag="Summerville"]'); await pg.click('#siManual'); await pg.fill('#siName','Chris Savage'); await pg.click('#siGo'); await pg.wait_for_timeout(300)
         assert await pg.evaluate("document.querySelector('#homeBtn img').getAttribute('src')===PATCH")

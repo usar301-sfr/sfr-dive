@@ -331,4 +331,21 @@ assert.ok(JSON.parse(G.api_('getData', []).t).result.cyls.length === 2);
   err(() => G.deleteQual({ name: 'Chris Savage', pin: 'nope' }, 'Q-0002'), /PIN|admin/i);
   d = J(G.deleteQual(A, 'Q-0002')); assert.deepStrictEqual(d.quals.map(q => q.id), ['Q-0001', 'Q-0003']);
 }
+{ // owning agency on gear (Gear R) and cylinders (Cylinders W) – v13
+  const J = x => JSON.parse(JSON.stringify(x));
+  const W = { name: 'Chris Savage', unit: 'Special Operations' };
+  let d = J(G.gearEntry(Object.assign({ action: 'GADD', gear: { cat: 'Regulator', item: 'Agency reg', owner: 'Team', ag: 'Berkeley EMS' } }, W)));
+  const g = d.gear.find(x => x.item === 'Agency reg'); assert.strictEqual(g.ag, 'Berkeley EMS'); assert.strictEqual(g.status, 'In Stock');
+  const gs = ss.getSheetByName('Gear'); assert.strictEqual(gs.data[0][17], 'Agency');
+  d = J(G.gearEntry(Object.assign({ action: 'GSVC', id: g.id, date: '01/2026', result: 'Pass' }, W)));
+  assert.strictEqual(d.gear.find(x => x.id === g.id).ag, 'Berkeley EMS', 'a log entry keeps the agency');
+  d = J(G.gearEntry(Object.assign({ action: 'GEDIT', id: g.id, gear: Object.assign({}, g, { ag: 'Summerville' }) }, W)));
+  assert.strictEqual(d.gear.find(x => x.id === g.id).ag, '', 'Summerville is stored blank');
+  assert.ok(/Agency Berkeley EMS → —/.test(d.log.find(l => l.id === g.id && l.action === 'GEDIT').notes));
+  d = J(G.saveCyl(A, { id: 'BC-1', label: 'Berkeley 80 #1', type: 'Primary', serial: 'BC1', hydro: '01/2025', visual: '04/2026', status: 'In Service', ag: 'Berkeley EMS' }));
+  assert.strictEqual(d.cyls.find(c => c.id === 'BC-1').ag, 'Berkeley EMS');
+  assert.strictEqual(ss.getSheetByName('Cylinders').data[0][22], 'Agency');
+  d = J(G.logEntry(Object.assign({ action: 'NOTE', id: 'BC-1', notes: 'test' }, W)));
+  assert.strictEqual(d.cyls.find(c => c.id === 'BC-1').ag, 'Berkeley EMS', 'cylinder log entry keeps the agency');
+}
 console.log('Code.gs mock: all checks passed');
