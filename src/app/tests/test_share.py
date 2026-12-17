@@ -53,7 +53,9 @@ async def main():
             assert '2100 psi' in await B.inner_text('.bcard'), await B.inner_text('.bcard')
             await B.screenshot(path='/tmp/sfrdive_shots/46_shared_B.png')
             # both stamp Time Out at the same moment – one time is kept everywhere
-            await asyncio.gather(A.click('.bcard [data-stamp="timeOut"]'), B.click('.bcard [data-stamp="timeOut"]')); await A.wait_for_timeout(6000)
+            await asyncio.gather(A.click('.bcard [data-stamp="timeOut"]'), B.click('.bcard [data-stamp="timeOut"]')); await A.wait_for_timeout(300)
+            await A.fill('#toPsi', '1000'); await B.fill('#toPsi', '1100')   # Time Out asks for PSI out (12/17/2026)
+            await asyncio.gather(A.click('#toGo'), B.click('#toGo')); await A.wait_for_timeout(6000)
             ta = await A.evaluate("pktById(S.sel).items[0].timeOut"); tb = await B.evaluate("pktById(S.sel).items[0].timeOut"); assert ta and ta == tb, (ta, tb)
             # B adds a diver from its phone → A gets the new card
             await B.click('#pkAddDiver'); await B.select_option('#sheet [data-f="diver"]', 'Chad Lobo'); await B.click('#adGo'); await B.wait_for_timeout(300)
