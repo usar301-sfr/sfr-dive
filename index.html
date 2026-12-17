@@ -250,7 +250,7 @@ table.osha td.over{background:#fbe3e1;font-weight:700}table.osha td.soon{backgro
 <div class="toast" id="toast"></div>
 
 <script src="config.js"></script>
-<script>window.SFRDIVE_BUILD="1797520709";
+<script>window.SFRDIVE_BUILD="1797521195";
 (function(){ // auto-update: if a newer version is on GitHub, load it (skips while a pop-up is open)
   function chk(){ try{ if(location.protocol!=='https:'||document.querySelector('#sheet.open')) return; var u=location.pathname;
     fetch(u+'?nc='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(t){ var m=t.match(/SFRDIVE_BUILD="(\d+)"/);
@@ -3263,8 +3263,16 @@ VIEWS.divers = () => { const stock=liveGear(gearOf(STOCK)), free=ponies().filter
      return `<button class="cyl ${w==='ok'?'':w}" data-diver="${esc(n)}"><div class="mid"><div class="row" style="justify-content:space-between"><div class="nm">${esc(n)}</div>${w!=='ok'?`<span class="badge b-${w}">${w==='over'?'Service overdue':w==='soon'?'Service due soon':'Item out of service'}</span>`:''}</div>
        <div class="meta">${g.length} item${g.length===1?'':'s'} · ${t} team · ${g.length-t} personal</div>
        <div class="dues">${p.length? p.map(c=>`<span class="due">🫧 ${esc(c.label)}</span>`).join('') : '<span class="due soon">No pony assigned</span>'}</div></div></button>`; }).join('')}
-   <button class="cyl" data-diver="${STOCK}" style="border-left-color:#8c9bd6"><div class="mid"><div class="nm">Team stock</div><div class="meta">${stock.length} team item${stock.length===1?'':'s'} not issued to anyone${free.length?' · unassigned ponies: '+free.map(c=>esc(c.label)).join(', '):''}</div></div></button>`; };
-BIND.divers = () => { $$('[data-diver]').forEach(b=>b.onclick=()=>go('diver', b.dataset.diver)); };
+   <button class="cyl" data-diver="${STOCK}" style="border-left-color:#8c9bd6"><div class="mid"><div class="nm">Team stock</div><div class="meta">${stock.length} team item${stock.length===1?'':'s'} not issued to anyone${free.length?' · unassigned ponies: '+free.map(c=>esc(c.label)).join(', '):''}</div></div></button>
+   ${isAdmin()||(S.me&&S.admins.includes(S.me.name))?`<button class="btn dark block noprint" id="dvRoster" style="margin-top:10px">👤 Add a diver / edit the roster</button>`:''}`; };
+BIND.divers = () => { $$('[data-diver]').forEach(b=>b.onclick=()=>go('diver', b.dataset.diver)); $('#dvRoster')&&($('#dvRoster').onclick=()=>withAdmin(diverAdmin)); };
+/* run fn as admin: straight away if unlocked, else ask for the admin PIN first (same check as the Admin screen) */
+function withAdmin(fn){ if(isAdmin()){ fn(); return; }
+  openSheet(`<h3>Admin PIN</h3><p class="sub">Adding a diver is admin only. Admins and PINs are set in the Google Sheet's Admins tab.</p><label class="f">Admin name</label><div><b>${esc(S.me.name)}</b></div><label class="f">PIN</label><input class="in" id="waPin" type="password" inputmode="numeric" autocomplete="off">
+    ${!LIVE?'<p class="muted" style="font-size:12.5px">Practice copy: sign in as Chris Savage, PIN 0000.</p>':''}<div style="height:12px"></div><button class="btn dark block" id="waGo">Unlock</button>`, ()=>{
+    const p=$('#waPin'); p.focus(); const goOn=async()=>{ const a={name:S.me.name, pin:p.value.trim()};
+      try{ await api.adminLogin(a); S.adm={n:a.name, pin:a.pin, ok:true}; try{ sessionStorage.setItem('sfrdive_adm', JSON.stringify({n:a.name,p:a.pin})); }catch(e){} toast('Admin unlocked'); render(); fn(); }catch(err){ toast(err.message); } };
+    $('#waGo').onclick=goOn; p.onkeydown=e=>{ if(e.key==='Enter') goOn(); }; }); }
 
 VIEWS.quals = () => { const people=qualPeople().sort((a,b)=>(S.divers.includes(b)-S.divers.includes(a))||a.localeCompare(b));
   return `<h1>Certifications &amp; swim test</h1><p class="sub">SOG 300.17: an annual swim qualification to the ERDI Public Safety Swim Test – 500 m swim, 15-minute tread (last 2 minutes hands out), 800 m mask/snorkel/fins swim, 100 m tired-diver tow. Anyone who doesn’t meet it comes off active dive status until they do. Due ${SWIM_MONTHS} months after the last pass.</p>
@@ -4621,7 +4629,7 @@ function diverAdmin(){
     <label class="f">Add a diver</label><div class="row"><input class="in" id="dvName" placeholder="First and last name" list="dvList"><button class="btn dark" id="dvAdd">Add</button></div>
     <datalist id="dvList">${S.crew.map(c=>`<option>${esc(c.name)}</option>`).join('')}</datalist>`, ()=>{
     const save=async x=>{ try{ take(await api.saveDiver({name:S.adm.n,pin:S.adm.pin}, x)); toast('Roster saved'); diverAdmin(); render(); }catch(err){ toast(err.message); } };
-    $('#dvAdd').onclick=()=>save({name:$('#dvName').value}); $$('[data-rm]').forEach(b=>b.onclick=()=>{ if(!b.dataset.sure){ b.dataset.sure='1'; b.textContent='Sure?'; return; } save({name:b.dataset.rm, remove:true}); });
+    $('#dvAdd').onclick=async()=>{ const nm=$('#dvName').value.trim(); await save({name:nm}); if(S.divers.includes(nm)) toast(nm+' added – tap them on Divers & issued gear to issue gear'); }; $('#dvName').onkeydown=e=>{ if(e.key==='Enter') $('#dvAdd').click(); }; $$('[data-rm]').forEach(b=>b.onclick=()=>{ if(!b.dataset.sure){ b.dataset.sure='1'; b.textContent='Sure?'; return; } save({name:b.dataset.rm, remove:true}); });
     $$('[data-ren]').forEach(b=>b.onclick=()=>{ const n=b.dataset.ren; openSheet(`<h3>Rename</h3><p class="sub">Fixes ${esc(n)} everywhere: roster, ponies, gear and the team dive log.</p><input class="in" id="rnTo" value="${esc(n)}"><button class="btn primary block" id="rnGo" style="margin-top:10px">Save the new name</button>`, ()=>{
       const i=$('#rnTo'); i.focus(); i.select(); $('#rnGo').onclick=()=>{ const to=i.value.trim(); if(!to||to===n){ diverAdmin(); return; } save({name:n, rename:to}); }; }); }); });
 }
