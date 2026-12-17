@@ -1,0 +1,52 @@
+# Agency filter (Chief 12/17/2026): each agency pulls its own gear, dive time, certs and due list.
+# Run from src/app after build.py. Prints "errors: []" when clean.
+import asyncio, os, json
+from playwright.async_api import async_playwright
+SHOTS = os.environ.get('SHOTS', '/tmp/sfrdive_shots'); os.makedirs(SHOTS, exist_ok=True)
+async def main():
+    errors = []
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path='/usr/bin/google-chrome')
+        pg = await b.new_page(viewport={'width': 390, 'height': 844})
+        pg.on('pageerror', lambda e: errors.append(str(e)))
+        await pg.goto('file://' + os.path.abspath('Index.html')); await pg.wait_for_timeout(600)
+        await pg.evaluate("localStorage.removeItem('sfrdive_agency'); S.agf=undefined; S.me={name:'Chris Savage',unit:'Special Operations'}")
+        # a Berkeley EMS diver with gear and a training dive, so every screen has something to filter
+        bem = await pg.evaluate("S.divers.find(n=>/\\(Berkeley EMS\\)$/.test(n))")
+        assert bem, 'practice roster needs a Berkeley EMS diver'
+        await pg.evaluate("""(n=>{ S.gear.push({id:'G-9001',diver:n,cat:'Regulator',item:'Regulator',make:'HOG',model:'D3',size:'',serial:'DEMO-AG-1',owner:'Team',issued:'',lastSvc:'01/2026',every:12,status:'In Use',notes:'',loc:''});
+          const d=JSON.parse(JSON.stringify(S.dives[0])); d.id='DV-9001'; d.purpose='Training'; d.people=[Object.assign({}, d.people.find(p=>p.depth)||d.people[0], {diver:n, role:'Primary diver', depth:20, bottom:30})]; S.dives.push(d); })""", bem)
+        await pg.evaluate("go('divers')"); await pg.wait_for_timeout(200)
+        all_n = await pg.locator('[data-diver]').count()
+        await pg.click('[data-agf="Berkeley EMS"]'); await pg.wait_for_timeout(200)
+        names = await pg.eval_on_selector_all('[data-diver]', 'els=>els.map(e=>e.dataset.diver)')
+        assert names and all('(Berkeley EMS)' in n for n in names), names
+        assert len(names) < all_n
+        assert await pg.evaluate("localStorage.getItem('sfrdive_agency')") == 'Berkeley EMS'
+        await pg.screenshot(path=SHOTS + '/ag_divers.png', full_page=True)
+        await pg.click('#dvGearRep'); await pg.wait_for_timeout(200)
+        t = await pg.inner_text('#view')
+        assert 'ISSUED EQUIPMENT REPORT' in t and 'Berkeley County EMS' in t and 'DEMO-AG-1' in t, t[:400]
+        assert 'Chris Savage' not in t
+        await pg.screenshot(path=SHOTS + '/ag_gearrep.png', full_page=True)
+        await pg.evaluate("go('divestats')"); await pg.wait_for_timeout(200)
+        await pg.click('[data-dsp="All"]'); await pg.wait_for_timeout(200)
+        t = await pg.inner_text('#view')
+        assert bem in t and 'Chris Savage' not in t and 'Berkeley EMS total' in t, t[:600]
+        await pg.screenshot(path=SHOTS + '/ag_time.png', full_page=True)
+        await pg.evaluate("go('dives')"); await pg.wait_for_timeout(200)
+        assert await pg.locator('[data-dive]').count() == 1
+        await pg.evaluate("go('quals')"); await pg.wait_for_timeout(200)
+        qs = await pg.eval_on_selector_all('[data-q]', 'els=>els.map(e=>e.dataset.q)')
+        assert all('(Berkeley EMS)' in n for n in qs), qs
+        await pg.evaluate("go('due')"); await pg.wait_for_timeout(200)
+        t = await pg.inner_text('#view')
+        assert 'Hydro' not in t and 'Visual' not in t, 'cylinders are SFR – hidden for other agencies'
+        # back to All
+        await pg.click('[data-agf=""]'); await pg.wait_for_timeout(200)
+        await pg.evaluate("go('divers')"); await pg.wait_for_timeout(200)
+        assert await pg.locator('[data-diver]').count() == all_n
+        assert 'Team stock' in await pg.inner_text('#view')
+        await b.close()
+    print('errors:', errors)
+asyncio.run(main())

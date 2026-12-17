@@ -154,6 +154,12 @@ Claude cannot deploy Apps Script. After changing `Code.template.gs` or a SHARED 
 ## Dark mode (added 12/6/2026)
 - Menu ▸ Appearance: Auto (follows the phone) / Light / Dark, saved in localStorage `sfrdive_theme`; `applyTheme()` sets `html[data-theme]`. Dark CSS is inside `@media screen` so printouts stay black on white. Menu binds every `[data-go]`, so the dive bar uses `data-dgo`.
 
+## Agency filter (added 12/17/2026 – Chief: each agency pulls its own numbers)
+- `agencyOf(n)` = the "(Agency)" part of a name, else `SFR_AG` ('Summerville'). Filter `S.agf` ('' = All), saved per phone in localStorage `sfrdive_agency`; `agencyChips(extraNames)` + `bindAgf()`; `inAgf(n)`. Chips only show agencies on the roster (plus names passed in, e.g. dive-log people).
+- Applied on: Divers & issued gear (Team stock hidden while filtered), **Issued gear report** (route `gearrep`, printable + CSV: agency, diver, item, make/model, size, serial, owner, status, service), **Time reports** (only that agency's divers; dives counted when one of them was on it; cylinder use by them; CSV), Dive log (dives with that agency's people; tiles count only their in-water time via `diveStatsAg`), Certifications & swim test, Due list (cylinders are SFR's – shown only for All/Summerville).
+- Report headers via `agfHead()` (Dive Team patch + agency patch/full name). CSVs via `csvOf` + `shareText`, file name `agfFile()`. Not admin-locked – everything shown was already visible to anyone signed in.
+- Tests: `tests/test_agency.py`.
+
 ## Field cards (added 12/14/2026 – the team's SDI cards, fillable)
 - Source: the SDI cards the team carries – **Dive Briefing Guidelines** (210450-01), **DCS Field Evaluation**, **5 Minute Field Neurological Evaluation Exam** and **Field Neurological Observation Record** (210402-01). Item lists are the card's checklist labels; the neuro "how to" text (`NEURO`) is written in our own words, not copied from the card. No SDI logo in the app or PDFs.
 - Where: menu **🩺 Field cards** (route `fieldcards`), a tile on Dive board & forms, and a **Field cards** section on every dive board (one briefing per board, any number of DCS checks). Each card opens full screen (route `fcard`, `S.sel` = card id) and **saves as you go** (`data-cf` inputs, `data-cset` multi chips, `data-cseg` single chips, `data-now` time stamps).
