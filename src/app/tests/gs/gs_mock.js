@@ -53,7 +53,7 @@ const ctx = { console, Date, JSON, Math, String, Number, Object, Array, RegExp, 
   UrlFetchApp: { fetch: (url, opt) => { fetchLog.push({ url, ua: opt && opt.headers && opt.headers['User-Agent'] }); const j = fetchRoutes(url);
     return { getResponseCode: () => (j ? 200 : 404), getContentText: () => JSON.stringify(j || {}) }; } } };
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync('Code.gs', 'utf8') + '\nthis.__t={setup,getData,logEntry,adminLogin,saveCyl,deleteCyl,api_,readCyls_,gearEntry,deleteGear,saveDiver,saveDive,deleteDive,lookupConditions,savePhoto,getPhoto,deletePhoto,boardSync,listBoards,deleteBoard,boardDiff,boardOf,findBoard,saveQuals,deleteQual};', ctx);
+vm.runInContext(fs.readFileSync('Code.gs', 'utf8') + '\nthis.__t={setup,getData,logEntry,adminLogin,saveCyl,deleteCyl,api_,readCyls_,gearEntry,deleteGear,saveDiver,saveDive,deleteDive,lookupConditions,savePhoto,getPhoto,deletePhoto,boardSync,listBoards,deleteBoard,boardDiff,boardOf,findBoard,saveQuals,deleteQual,formsSync,setTeamPin};', ctx);
 const G = ctx.__t, cyl = () => ss.getSheetByName('Cylinders');
 const err = (f, re) => { try { f(); } catch (e) { assert.match(e.message, re); return; } assert.fail('expected error ' + re); };
 
@@ -347,5 +347,41 @@ assert.ok(JSON.parse(G.api_('getData', []).t).result.cyls.length === 2);
   assert.strictEqual(ss.getSheetByName('Cylinders').data[0][22], 'Agency');
   d = J(G.logEntry(Object.assign({ action: 'NOTE', id: 'BC-1', notes: 'test' }, W)));
   assert.strictEqual(d.cyls.find(c => c.id === 'BC-1').ag, 'Berkeley EMS', 'cylinder log entry keeps the agency');
+}
+{ // shared witness/victim forms behind the team PIN – v14
+  const J = x => JSON.parse(JSON.stringify(x)); Object.keys(cache).forEach(k => delete cache[k]);
+  const inc = { id: 'pinc001', mode: 'incident', caseNo: '26-123', date: '2026-12-17', items: [{ kind: 'dive', id: 'd1', diver: 'Kevin Pool' }] };
+  J(G.boardSync(inc.id, G.boardDiff(null, G.boardOf(inc)), 0, 'Chris Savage'));
+  assert.strictEqual(J(G.getData()).teamPinSet, false);
+  const w = { kind: 'witness', id: 'w1', name: 'Pat Witness', ssn: '000-00-1111', upd: '2026-12-17T15:00:00.000Z', _local: 'x' };
+  err(() => G.formsSync(inc.id, [w], '1234', 'Chris Savage'), /No team PIN/);
+  err(() => G.setTeamPin({ name: 'Chris Savage', pin: 'bad' }, '1234'), /Wrong PIN/);
+  err(() => G.setTeamPin(A, '12'), /4 to 8 digits/);
+  assert.deepStrictEqual(J(G.setTeamPin(A, '2468')), { ok: true }); assert.strictEqual(J(G.getData()).teamPinSet, true);
+  assert.ok(!JSON.stringify(J(G.getData())).includes('2468'), 'the PIN is never sent to phones');
+  err(() => G.formsSync(inc.id, [w], '1111', 'Chad Lobo'), /Wrong team PIN/);
+  err(() => G.formsSync(inc.id, [w], '2468', ''), /Sign in/);
+  let r = J(G.formsSync(inc.id, [w], '2468', 'Chris Savage'));
+  assert.strictEqual(r.forms.length, 1); assert.strictEqual(r.forms[0].ssn, '000-00-1111'); assert.ok(!('_local' in r.forms[0]));
+  const fr = ss.getSheetByName('Forms').data; assert.strictEqual(fr[1][0], inc.id); assert.strictEqual(fr[1][2], 'witness'); assert.ok(String(fr[1][5]).startsWith('~{'));
+  // a second phone reads it, adds a victim; an older edit doesn't overwrite a newer one
+  r = J(G.formsSync(inc.id, [{ kind: 'victim', id: 'v1', name: 'Victim A', upd: '2026-12-17T15:05:00.000Z' }, Object.assign({}, w, { name: 'OLD', upd: '2026-12-17T14:00:00.000Z' })], '2468', 'Chad Lobo'));
+  assert.strictEqual(r.forms.length, 2); assert.strictEqual(r.forms.find(f => f.id === 'w1').name, 'Pat Witness');
+  r = J(G.formsSync(inc.id, [Object.assign({}, w, { name: 'Pat Witness Jr', upd: '2026-12-17T15:10:00.000Z' })], '2468', 'Chad Lobo'));
+  assert.strictEqual(r.forms.find(f => f.id === 'w1').name, 'Pat Witness Jr');
+  // removal travels as a marker
+  r = J(G.formsSync(inc.id, [{ id: 'v1', deleted: true, upd: '2026-12-17T15:20:00.000Z' }], '2468', 'Chris Savage'));
+  assert.ok(r.forms.find(f => f.id === 'v1').deleted);
+  // training boards have none; the board must exist
+  J(G.boardSync('ptrain01', [{ t: 'hdr', k: 'mode', v: 'training' }], 0, 'Chris Savage'));
+  err(() => G.formsSync('ptrain01', [], '2468', 'Chris Savage'), /Training boards/);
+  assert.deepStrictEqual(J(G.formsSync('pnoboard', [], '2468', 'Chris Savage')), { gone: true });
+  // 5 wrong team PINs lock that name
+  for (let i = 0; i < 5; i++) err(() => G.formsSync(inc.id, [], '0', 'Ryan Howlett'), /Wrong team PIN/);
+  err(() => G.formsSync(inc.id, [], '2468', 'Ryan Howlett'), /Too many/);
+  // ending the board deletes its forms from the Sheet
+  G.deleteBoard(inc.id, 'Chris Savage'); G.deleteBoard('ptrain01', 'Chris Savage');
+  assert.strictEqual(ss.getSheetByName('Forms').getLastRow(), 1); assert.ok(!JSON.stringify(ss.getSheetByName('Forms').data).includes('000-00-1111'));
+  assert.strictEqual(ss.getSheetByName('Settings').data[1][0], 'Team PIN');
 }
 console.log('Code.gs mock: all checks passed');

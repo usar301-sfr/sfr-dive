@@ -11,6 +11,8 @@ const CYL = 'Cylinders';
 const LOG = 'Log';
 const CREW = 'Crew';
 const ADMINS = 'Admins';
+const FORMS = 'Forms', SETTINGS = 'Settings';
+const FORM_HEADERS = ['Board ID', 'Form ID', 'Kind', 'Updated', 'Updated By', 'Data – shared incident forms, deleted with the board (14 days)'];
 const GEAR = 'Gear';
 const DIVERS = 'Divers';
 const GEAR_HEADERS = ['ID', 'Diver', 'Category', 'Item', 'Make', 'Model', 'Size', 'Serial', 'Owner', 'Issued', 'Last Service', 'Service Every (months)', 'Status', 'Notes', 'Last Updated', 'Updated By'];
@@ -38,7 +40,7 @@ const LOG_HEADERS = ['Timestamp', 'Action', 'Item ID', 'Item', 'Serial', 'Result
 const CREW_HEADERS = ['Shift', 'Unit', 'Position', 'Name'];
 const ADMIN_HEADERS = ['Name', 'PIN'];
 const SEED_ADMINS = ['Chris Savage'];
-const API_VERSION = 13;   // 8: shared dive boards · 9: 4-digit board codes · 10: rename a diver · 11: ERDI certs + swim tests (Quals tab) · 12: cert agency, facility, instructor · 13: owning agency on cylinders (W) and gear (R)
+const API_VERSION = 14;   // 14: shared witness/victim forms behind the team PIN (Forms + Settings tabs) · 8: shared dive boards · 9: 4-digit board codes · 10: rename a diver · 11: ERDI certs + swim tests (Quals tab) · 12: cert agency, facility, instructor · 13: owning agency on cylinders (W) and gear (R)
 const QUALS = 'Quals';
 const QUAL_HEADERS = ['ID', 'Diver', 'Type', 'Certification', 'Cert #', 'Date', 'Expires', 'Result', '500 m swim', '15-min tread', '800 m MSF swim', '100 m tow', 'Evaluator', 'Notes', 'Logged By', 'Logged At', 'Agency', 'Facility', 'Instructor'];   // Agency/Facility/Instructor added v12 (last, so older tabs keep their columns)
 const BOARDS = 'Boards';
@@ -166,7 +168,9 @@ const API_FNS = {
   boardSync: (id, ops, rev, who) => boardSync(id, ops, rev, who),
   listBoards: () => listBoards(),
   deleteBoard: (id, who) => deleteBoard(id, who),
-  findBoard: (code) => findBoard(code)
+  findBoard: (code) => findBoard(code),
+  formsSync: (id, forms, pin, who) => formsSync(id, forms, pin, who),
+  setTeamPin: (auth, pin) => setTeamPin(auth, pin)
 };
 function api_(fn, args) {
   let out;
@@ -302,7 +306,7 @@ function readAdmins_() {
 }
 /** Everything the page needs in one call. */
 function getData() {
-  return { cyls: readCyls_(), gear: readGear_(), divers: readDivers_(), dives: readDives_(), photos: readPhotos_(), quals: readQuals_(), log: readLog_(500), crew: readCrew_(), admins: readAdmins_().map(a => a.name),
+  return { cyls: readCyls_(), gear: readGear_(), divers: readDivers_(), dives: readDives_(), photos: readPhotos_(), quals: readQuals_(), log: readLog_(500), crew: readCrew_(), admins: readAdmins_().map(a => a.name), teamPinSet: !!teamPin_(),
     serverTime: new Date().toISOString(), apiVersion: API_VERSION };
 }
 
@@ -754,7 +758,7 @@ function listBoards() {
   const rows = sh.getRange(2, 1, n - 1, 17).getValues(), cut = Date.now() - BOARD_DAYS * 864e5, out = [], old = [];
   rows.forEach((r, i) => { const t = Date.parse(r[1]); if (!(t > cut)) { old.push(i + 2); return; }
     out.push({ id: String(r[0]), code: '', updated: String(r[1]), rev: Number(r[2]) || 0, mode: r[3] === 'Training' ? 'training' : 'incident', name: String(r[4]), date: String(r[5]), location: String(r[6]), inWater: Number(r[7]) || 0 }); });
-  if (old.length) withLock_(() => { old.reverse().forEach(r => sh.deleteRow(r)); });
+  if (old.length) withLock_(() => { dropForms_(old.map(r => String(rows[r - 2][0]))); old.reverse().forEach(r => sh.deleteRow(r)); });
   return out.sort((a, b) => b.updated.localeCompare(a.updated)).slice(0, 30);
 }
 /** End a board for everyone (refused while a diver is in the water). */
@@ -764,8 +768,84 @@ function deleteBoard(id, who) {
     CacheService.getScriptCache().remove('brd_' + id);
     const rec = boardRead_(id); if (!rec) return { ok: true };
     if ((rec.board.items || []).some(i => i.timeIn && !i.timeOut)) throw new Error('A diver is still in the water');
-    boardSheet_().deleteRow(rec.row); CacheService.getScriptCache().remove('brd_' + id);
+    boardSheet_().deleteRow(rec.row); CacheService.getScriptCache().remove('brd_' + id); dropForms_([id]);
     return { ok: true };
+  });
+}
+
+/* ---------- witness & victim forms shared on an incident board (Chief 12/17/2026) ----------
+   Everyone on the board can open them after entering the TEAM PIN (Settings tab, set by an admin). The PIN is checked here on
+   every call; 5 wrong tries lock that name for 15 minutes. Rows are removed when the board ends or after BOARD_DAYS (14) days.
+   Divers' vitals still never come here. */
+function settingsSheet_() {
+  const ss = SpreadsheetApp.getActive(); let sh = ss.getSheetByName(SETTINGS);
+  if (!sh) { sh = ss.insertSheet(SETTINGS); sh.getRange(1, 1, 1, 2).setValues([['Setting', 'Value']]).setFontWeight('bold'); sh.setFrozenRows(1); }
+  return sh;
+}
+function teamPin_() {
+  const sh = SpreadsheetApp.getActive().getSheetByName(SETTINGS); if (!sh || sh.getLastRow() < 2) return '';
+  const r = sh.getRange(2, 1, sh.getLastRow() - 1, 2).getDisplayValues().find(x => String(x[0]).trim().toLowerCase() === 'team pin');
+  return r ? String(r[1]).trim() : '';
+}
+/** Admin sets (or changes) the team PIN for shared witness/victim forms. */
+function setTeamPin(a, pin) {
+  const who = auth_(a); pin = String(pin || '').trim();
+  if (!/^\d{4,8}$/.test(pin)) throw new Error('The team PIN must be 4 to 8 digits');
+  withLock_(() => {
+    const sh = settingsSheet_(), n = sh.getLastRow();
+    const vals = n > 1 ? sh.getRange(2, 1, n - 1, 1).getDisplayValues() : [];
+    const k = vals.findIndex(x => String(x[0]).trim().toLowerCase() === 'team pin');
+    const row = k >= 0 ? k + 2 : n + 1;
+    sh.getRange(row, 1, 1, 2).setNumberFormat('@').setValues([['Team PIN', pin]]);
+    appendLog_([{ ts: new Date().toISOString(), action: 'ADMIN', id: '', cyl: '', serial: '', result: '', date: '', by: '', name: who, unit: 'Admin', notes: 'Changed the team PIN for witness/victim forms' }]);
+  });
+  return { ok: true };
+}
+function teamAuth_(pin, who) {
+  who = clean_(who, 60); if (!who) throw new Error('Sign in first');
+  const tp = teamPin_(); if (!tp) throw new Error('No team PIN yet – an admin sets it under Admin ▸ Team PIN');
+  const cache = CacheService.getScriptCache(), key = 'teamfail_' + who.toLowerCase(), fails = Number(cache.get(key) || 0);
+  if (fails >= 5) throw new Error('Too many wrong team PINs – try again in 15 minutes');
+  if (String(pin || '').trim() !== tp) { cache.put(key, String(fails + 1), 900); throw new Error('Wrong team PIN'); }
+  cache.remove(key); return who;
+}
+function formsSheet_() {
+  const ss = SpreadsheetApp.getActive(); let sh = ss.getSheetByName(FORMS);
+  if (!sh) { sh = ss.insertSheet(FORMS); sh.getRange(1, 1, 1, FORM_HEADERS.length).setValues([FORM_HEADERS]).setFontWeight('bold'); sh.setFrozenRows(1); }
+  return sh;
+}
+function dropForms_(ids) {
+  const sh = SpreadsheetApp.getActive().getSheetByName(FORMS); if (!sh || sh.getLastRow() < 2 || !ids.length) return;
+  const set = {}; ids.forEach(i => { set[String(i)] = 1; });
+  const rows = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues();
+  for (let i = rows.length - 1; i >= 0; i--) if (set[String(rows[i][0])]) sh.deleteRow(i + 2);
+}
+/** Send this phone's new/changed forms (and removals) for an incident board; get back every form on that board.
+    Newest edit of a form wins (by its `upd` time). Needs the team PIN. */
+function formsSync(id, forms, pin, who) {
+  id = boardId_(id); who = teamAuth_(pin, who);
+  forms = Array.isArray(forms) ? forms.slice(0, 60) : [];
+  const rec = boardRead_(id); if (!rec) return { gone: true };
+  if (rec.board.mode === 'training') throw new Error('Training boards have no witness or victim forms');
+  return withLock_(() => {
+    const sh = formsSheet_(), n = sh.getLastRow();
+    const rows = n > 1 ? sh.getRange(2, 1, n - 1, FORM_HEADERS.length).getDisplayValues() : [];
+    const mine = {}; rows.forEach((r, i) => { if (r[0] === id) mine[r[1]] = { row: i + 2, upd: r[3], data: r[5] }; });
+    forms.forEach(f => {
+      if (!f || typeof f !== 'object') return;
+      const fid = String(f.id || ''); if (!/^[a-z0-9_-]{2,40}$/i.test(fid)) return;
+      const kind = f.deleted ? 'deleted' : (f.kind === 'witness' || f.kind === 'victim' ? f.kind : ''); if (!kind) return;
+      const upd = String(f.upd || ''); if (!/^\d{4}-\d\d-\d\dT/.test(upd)) return;
+      const cur = mine[fid]; if (cur && cur.upd >= upd) return;   // the Sheet already has a newer edit
+      const o = {}; Object.keys(f).forEach(k => { if (k.charAt(0) !== '_') o[k] = f[k]; });
+      const json = JSON.stringify(f.deleted ? { id: fid, deleted: true, upd: upd } : o); if (json.length > 45000) throw new Error('A form is too long to share');
+      const vals = [id, fid, kind, upd, who, '~' + json];
+      const row = cur ? cur.row : sh.getLastRow() + 1;
+      sh.getRange(row, 1, 1, vals.length).setNumberFormat('@').setValues([vals]);
+      mine[fid] = { row: row, upd: upd, data: '~' + json };
+    });
+    const out = []; Object.keys(mine).forEach(k => { try { out.push(JSON.parse(String(mine[k].data).replace(/^~/, ''))); } catch (e) {} });
+    return { forms: out };
   });
 }
 

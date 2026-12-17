@@ -5,6 +5,7 @@ const src = fs.readFileSync(__dirname + '/gs_mock.js', 'utf8');
 const head = src.slice(0, src.indexOf('const G = ctx.__t'));          // the mock environment + Code.gs, no assertions
 const env = new Function('require', head + '\nreturn { ctx, sheets };')(require);
 const G = env.ctx.__t; G.setup();
+if (process.env.TEST_ADMIN_PIN) env.sheets.find(s => s.name === 'Admins').getRange(2, 2).setValue(process.env.TEST_ADMIN_PIN);   // tests that need admin (team PIN)
 const port = Number(process.argv[2] || 8765);
 http.createServer((req, res) => {
   let body = ''; req.on('data', c => { body += c; });

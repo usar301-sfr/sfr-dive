@@ -687,7 +687,9 @@ const api = {
   boardSync: (id,ops,rev,who) => LIVE? gas('boardSync', id, ops, rev, who) : demoBoards.sync(id,ops,rev,who),
   listBoards: () => LIVE? gas('listBoards') : demoBoards.list(),
   deleteBoard: (id,who) => LIVE? gas('deleteBoard', id, who) : demoBoards.del(id,who),
-  findBoard: code => LIVE? gas('findBoard', code) : demoBoards.find(code)
+  findBoard: code => LIVE? gas('findBoard', code) : demoBoards.find(code),
+  formsSync: (id,forms,pin,who) => LIVE? gas('formsSync', id, forms, pin, who) : demoBoards.forms(id,forms,pin,who),
+  setTeamPin: (a,pin) => LIVE? gas('setTeamPin', a, pin) : demoBoards.setPin(a,pin)
 };
 /* practice copy: shared boards live in this browser's storage, so two tabs act like two phones */
 const demoBoards = {
@@ -704,7 +706,16 @@ const demoBoards = {
     return {id:b.id, updated:x.updated, rev:x.rev, mode:b.mode||'incident', name:b.mode==='training'?'Training'+(b.title?' – '+b.title:''):(b.caseNo?'Case '+b.caseNo:'Incident'), date:b.date||'', location:b.location||'', inWater:(b.items||[]).filter(i=>i.timeIn&&!i.timeOut).length}; }).sort((x,y)=>y.updated.localeCompare(x.updated)); },
   async find(code){ code=String(code||'').replace(/\D/g,''); if(!/^\d{4}$/.test(code)) throw new Error('Enter the 4-digit code');
     const hit=Object.values(this.all()).filter(x=>x.board.code===code && Date.parse(x.updated)>Date.now()-BOARD_DAYS*864e5)[0]; if(!hit) throw new Error('No dive board with that code'); return {id:hit.board.id}; },
-  async del(id){ const a=this.all(); if(a[id] && (a[id].board.items||[]).some(i=>i.timeIn&&!i.timeOut)) throw new Error('A diver is still in the water'); delete a[id]; this.put(a); return {ok:true}; }
+  async del(id){ const a=this.all(); if(a[id] && (a[id].board.items||[]).some(i=>i.timeIn&&!i.timeOut)) throw new Error('A diver is still in the water'); delete a[id]; this.put(a);
+    const f=this.fall(); delete f[id]; sset(this.KEY+'_forms', JSON.stringify(f)); return {ok:true}; },
+  fall(){ try{ return JSON.parse(sget(this.KEY+'_forms')||'{}'); }catch(e){ return {}; } },
+  pin(){ return sget(this.KEY+'_tpin')||'1234'; },
+  async setPin(a,pin){ demo.auth(a); if(!/^\d{4,8}$/.test(String(pin||''))) throw new Error('The team PIN must be 4 to 8 digits'); sset(this.KEY+'_tpin', String(pin)); return {ok:true}; },
+  async forms(id, forms, pin, who){ if(!who) throw new Error('Sign in first'); if(String(pin||'')!==this.pin()) throw new Error('Wrong team PIN');
+    const b=this.all()[id]; if(!b) return {gone:true}; if(b.board.mode==='training') throw new Error('Training boards have no witness or victim forms');
+    const f=this.fall(), m=f[id]||(f[id]={});
+    (forms||[]).forEach(x=>{ if(!x||!x.id||!x.upd) return; if(m[x.id] && m[x.id].upd>=x.upd) return; const o={}; Object.keys(x).forEach(k=>{ if(k.charAt(0)!=='_') o[k]=x[k]; }); m[x.id]= x.deleted? {id:x.id, deleted:true, upd:x.upd} : o; });
+    sset(this.KEY+'_forms', JSON.stringify(f)); return {forms:JSON.parse(JSON.stringify(Object.values(m)))}; }
 };
 
 /* ---------- state ---------- */
@@ -719,7 +730,7 @@ function setStatus(cls, txt){ const p=$('#status'); p.className='pill '+cls; p.t
 const SSA = {id:'SSA', label:'Surface-supplied air', type:'SSA', cap:'', status:'In Service'};
 const cylById = id => id==='SSA'? SSA : S.cyls.find(c=>c.id===id);
 const gearById = id => S.gear.find(g=>g.id===id);
-function take(d){ fixNames(d); if(d.apiVersion) S.apiV=d.apiVersion; S.quals=d.quals||[]; S.cyls=d.cyls||[]; S.log=d.log||[]; S.gear=d.gear||[]; S.divers=d.divers||[]; S.dives=d.dives||[]; S.photos=d.photos||[]; if(d.admins) S.admins=d.admins; if(d.crew&&d.crew.length) S.crew=d.crew; }
+function take(d){ fixNames(d); if(d.apiVersion) S.apiV=d.apiVersion; S.quals=d.quals||[]; S.cyls=d.cyls||[]; S.log=d.log||[]; S.gear=d.gear||[]; S.divers=d.divers||[]; S.dives=d.dives||[]; S.photos=d.photos||[]; if(d.admins) S.admins=d.admins; S.teamPinSet= LIVE? !!d.teamPinSet : true; if(d.crew&&d.crew.length) S.crew=d.crew; }
 const isAdmin = () => !!(S.adm.ok && S.me && S.adm.n===S.me.name);
 
 /* ---------- load / save ---------- */
@@ -1031,12 +1042,17 @@ VIEWS.share = () => { const u=SANDBOX? SANDBOX_URL : LIVE_URL;
 VIEWS.admin = () => { if(!isAdmin()) return `<h1>Admin</h1><p class="sub">Add, edit or remove cylinders and manage the Dive Team roster. Admins and PINs are set in the Google Sheet's Admins tab.</p>
    <div class="card"><label class="f">Admin name</label><div><b>${esc(S.me.name)}</b></div><label class="f">PIN</label><input class="in" id="admPin" type="password" inputmode="numeric" autocomplete="off"><div style="height:12px"></div><button class="btn dark block" id="admGo">Unlock</button>
    ${!LIVE?'<p class="muted" style="font-size:12.5px">Practice copy: sign in as Chris Savage, PIN 0000.</p>':''}</div>`;
-  return `<h1>Admin</h1><p class="sub">Tap a cylinder to edit it. Changes are logged as “Admin change”.</p><button class="btn primary block" id="admAdd">＋ Add a cylinder</button><div style="height:8px"></div><button class="btn dark block" id="admDiv">👤 Dive Team roster (${S.divers.length})</button><div style="height:10px"></div>
+  return `<h1>Admin</h1><p class="sub">Tap a cylinder to edit it. Changes are logged as “Admin change”.</p><button class="btn primary block" id="admAdd">＋ Add a cylinder</button><div style="height:8px"></div><button class="btn dark block" id="admDiv">👤 Dive Team roster (${S.divers.length})</button><div style="height:8px"></div><button class="btn dark block" id="admTP">🔑 Team PIN for witness &amp; victim forms${S.teamPinSet===false?' – not set yet':''}</button><div style="height:10px"></div>
    ${S.cyls.map(c=>`<button class="card navcard" data-ed="${esc(c.id)}" style="padding:10px 14px"><b>${esc(c.label)}</b> <span class="muted">· ${esc(c.id)} · S/N ${esc(c.serial)}</span></button>`).join('')}
    <button class="btn block" id="admLock" style="margin-top:10px">Lock admin</button>`; };
 BIND.admin = () => { if(!isAdmin()){ $('#admGo').onclick=async()=>{ const a={name:S.me.name, pin:$('#admPin').value.trim()};
     try{ await api.adminLogin(a); S.adm={n:a.name, pin:a.pin, ok:true}; try{ sessionStorage.setItem('sfrdive_adm', JSON.stringify({n:a.name,p:a.pin})); }catch(e){} toast('Admin unlocked'); render(); }catch(err){ toast(err.message); } }; return; }
-  $('#admAdd').onclick=()=>editCyl(null); $('#admDiv').onclick=diverAdmin; $$('[data-ed]').forEach(b=>b.onclick=()=>editCyl(cylById(b.dataset.ed)));
+  $('#admAdd').onclick=()=>editCyl(null); $('#admDiv').onclick=diverAdmin;
+  $('#admTP').onclick=()=>openSheet(`<h3>🔑 Team PIN</h3><p class="sub">Everyone on a shared incident board enters this to open the witness and victim forms (they hold SSNs, dates of birth and medical history). Give it out in person or by phone, not in a group text. Change it if it gets out – everyone then enters the new one.</p>
+    <label class="f">New team PIN (4–8 digits)</label><input class="in" id="atpIn" type="password" inputmode="numeric" autocomplete="off"><label class="f">Type it again</label><input class="in" id="atpIn2" type="password" inputmode="numeric" autocomplete="off">
+    <div style="height:12px"></div><button class="btn dark block" id="atpGo">Save team PIN</button>`, ()=>{ $('#atpIn').focus();
+    $('#atpGo').onclick=async()=>{ const v=$('#atpIn').value.trim(); if(v!==$('#atpIn2').value.trim()){ toast('The two PINs don’t match'); return; }
+      try{ await api.setTeamPin({name:S.adm.n, pin:S.adm.pin}, v); S.teamPinSet=true; setTeamPinLocal(v); closeSheet(); toast('Team PIN saved'); render(); }catch(e){ toast(e.message); } }; }); $$('[data-ed]').forEach(b=>b.onclick=()=>editCyl(cylById(b.dataset.ed)));
   $('#admLock').onclick=()=>{ S.adm={}; try{ sessionStorage.removeItem('sfrdive_adm'); }catch(e){} render(); }; };
 function editCyl(c){ const n=!c, x=c||{type:'Primary',color:'Yellow',cap:'80 cu ft',mfr:'Catalina',model:'S80',spec:'DOT-3AL 3000',psi:3000,status:'In Service'};
   const fld=(f,ph,extra)=>`<label class="f">${CYL_NAMES[f]}</label><input class="in" data-k="${f}" value="${esc(x[f]??'')}" placeholder="${esc(ph||'')}" ${extra||''}>`;
@@ -1604,6 +1620,44 @@ async function syncBoard(id){ if(SYNC.busy[id]){ SYNC.again[id]=true; return; } 
     SYNC.ok[id]=Date.now(); SYNC.err=''; }
   catch(e){ SYNC.err=e.message||String(e); if(isOffline(e)) SYNC.err='offline'; if(/Unknown request/.test(SYNC.err)) SYNC.err='The Apps Script needs the latest Code.gs (new version) to share boards'; }
   finally{ SYNC.busy[id]=false; const st=$('#pkSync'); if(st) st.innerHTML=syncLine(pktById(id)); if(SYNC.again[id]){ SYNC.again[id]=false; setTimeout(()=>syncBoard(id), 150); } } }
+/* ---------- witness & victim forms on a shared incident board (Chief 12/17/2026: everyone on the board sees them, behind the team PIN) ----------
+   The team PIN is kept for this app session only (sessionStorage) and checked by the server on every call. Vitals still never leave the phone. */
+const TPIN_KEY='sfrdive_tpin'+(SANDBOX?'_sbx':'');
+const teamPin = () => { try{ return sessionStorage.getItem(TPIN_KEY)||''; }catch(e){ return ''; } };
+const setTeamPinLocal = v => { try{ v? sessionStorage.setItem(TPIN_KEY, v) : sessionStorage.removeItem(TPIN_KEY); }catch(e){} };
+const FSYNC={busy:{}, again:{}, t:{}, ok:{}, err:{}, last:{}};
+const shareForms = p => !!(p && p.shared && !isTrain(p));
+function formsSoon(id){ clearTimeout(FSYNC.t[id]); FSYNC.t[id]=setTimeout(()=>syncForms(id), 400); }
+async function syncForms(id){ const p=pktById(id); if(!shareForms(p) || !teamPin() || !S.me) return; if(FSYNC.busy[id]){ FSYNC.again[id]=true; return; }
+  FSYNC.busy[id]=true; FSYNC.last[id]=Date.now();
+  const sent=p._fsent||{}, now=new Date().toISOString();
+  const mine=p.items.filter(i=>i.kind==='witness'||i.kind==='victim').map(i=>{ if(!i.upd) i.upd=p.updated||now; return i; });
+  const dels=Object.entries(p.formDel||{}).map(([fid,upd])=>({id:fid, deleted:true, upd}));
+  const out=mine.concat(dels).filter(f=>sent[f.id]!==f.upd);
+  try{ const r=await api.formsSync(id, out, teamPin(), S.me.name); const q=pktById(id); if(!q) return;
+    if(r && r.gone){ FSYNC.err[id]=''; return; }
+    const before=JSON.stringify(q.items.filter(i=>i.kind!=='dive')); q._fsent=Object.assign({}, q._fsent||{}); q.formDel=q.formDel||{};
+    out.forEach(f=>{ q._fsent[f.id]=f.upd; });
+    (r.forms||[]).forEach(f=>{ const k=q.items.findIndex(i=>i.id===f.id), loc=k>=0? q.items[k] : null;
+      if(f.deleted){ if(loc && (loc.upd||'')<=f.upd) q.items.splice(k,1); if(!q.formDel[f.id]) q.formDel[f.id]=f.upd; q._fsent[f.id]=f.upd; return; }
+      if(q.formDel[f.id] && q.formDel[f.id]>=f.upd) return;
+      if(!loc || (loc.upd||'')<f.upd){ if(loc) q.items[k]=f; else q.items.push(f); } q._fsent[f.id]=f.upd; });
+    putPacketQuiet(q); FSYNC.ok[id]=Date.now(); FSYNC.err[id]='';
+    if(JSON.stringify(q.items.filter(i=>i.kind!=='dive'))!==before) redraw(id); }
+  catch(e){ const m=e.message||String(e); FSYNC.err[id]= isOffline(e)? 'offline' : /Unknown request/.test(m)? 'The Apps Script needs the latest Code.gs (new version) to share witness and victim forms' : m;
+    if(/Wrong team PIN|Too many/.test(m)){ setTeamPinLocal(''); toast(m); redraw(id); } }
+  finally{ FSYNC.busy[id]=false; const st=$('#pkForms'), q=S.route==='packet'&&pktById(S.sel); if(st&&q&&q.id===id) st.innerHTML=formsLine(q); if(FSYNC.again[id]){ FSYNC.again[id]=false; setTimeout(()=>syncForms(id), 200); } } }
+function formsLine(p){ if(!p.shared) return '📵 Witness and victim forms stay on this phone until the board is shared.';
+  if(!teamPin()) return `🔒 <b>Witness &amp; victim forms are shared with everyone on this board who has the team PIN.</b>${S.teamPinSet===false?' <span class="muted">No team PIN has been set yet – an admin sets it under Admin.</span>':''}<div style="margin-top:8px"><button class="btn dark" data-tpin="1" style="padding:7px 12px;font-size:14px">🔑 Enter team PIN</button></div>`;
+  const e=FSYNC.err[p.id]; return e==='offline'? '📴 <b>No signal</b> – forms saved on this phone will share when the signal is back.' : e? `⚠️ Forms not syncing – ${esc(e)}` : `🔓 <b>Witness &amp; victim forms shared with the team</b>${FSYNC.ok[p.id]?' · updated '+(Date.now()-FSYNC.ok[p.id]<5000?'just now':Math.round((Date.now()-FSYNC.ok[p.id])/1000)+' s ago'):' · connecting…'}`; }
+function teamPinSheet(after){ openSheet(`<h3>🔑 Team PIN</h3><p class="sub">Opens the witness and victim forms on shared incident boards. Admins set it under Admin. It’s kept on this phone only until the app is closed.</p>
+    <input class="in" id="tpIn" type="password" inputmode="numeric" autocomplete="off" placeholder="Team PIN">${LIVE?'':'<p class="muted" style="font-size:12.5px">Practice copy: the team PIN is 1234.</p>'}<div style="height:12px"></div><button class="btn dark block" id="tpGo">Open the forms</button>`, ()=>{
+    const i=$('#tpIn'); i.focus(); const goOn=async()=>{ const v=i.value.replace(/\D/g,''); if(v.length<4){ toast('Enter the team PIN'); return; } const p=S.route==='packet'&&pktById(S.sel);
+      if(p && shareForms(p)){ try{ await api.formsSync(p.id, [], v, S.me.name); }catch(e){ toast(e.message); return; } }
+      setTeamPinLocal(v); closeSheet(); toast('Team PIN entered – forms are shared'); if(p) await syncForms(p.id); render(); if(after) after(); };
+    $('#tpGo').onclick=goOn; i.onkeydown=e=>{ if(e.key==='Enter') goOn(); }; }); }
+document.addEventListener('click', e=>{ const b=e.target.closest&&e.target.closest('[data-tpin]'); if(b){ e.preventDefault(); teamPinSheet(); } });
+
 /* redraw without yanking the keyboard away from someone typing */
 function redraw(id){ if(S.route!=='packet' || S.sel!==id){ BARSIG=''; return; } const a=document.activeElement;
   if(a && a.closest && a.closest('#view') && /INPUT|SELECT|TEXTAREA/.test(a.tagName)){ SYNC.pendingRender=true; return; } render(); }
@@ -1614,10 +1668,10 @@ function syncLine(p){ if(!p) return ''; if(!p.shared) return p.ended? '⛔ Ended
   return (SYNC.err==='offline'? `📴 <b>No signal</b> – everything still works on this phone.${waiting?` <b>${waiting} change${waiting>1?'s':''}</b> will send when the signal is back.`:' Other phones’ changes will show when the signal is back.'}` : SYNC.err? `⚠️ Not syncing – ${esc(SYNC.err)}` : `🔗 <b>Shared live with the team</b>${ago!=null?' · updated '+(ago<5?'just now':ago+' s ago'):' · connecting…'}${LIVE?'':' <span class="muted">(practice copy – shared between tabs on this device only)</span>'}`)
     +(p.code? `<div style="margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span>Board code</span><b class="bcode">${esc(p.code)}</b><button class="btn dark" data-invite="1" style="padding:5px 10px;font-size:13px">📲 Invite</button></div>` : ` <button class="btn dark" data-invite="1" style="padding:5px 10px;font-size:13px;margin-left:4px">📲 Invite</button>`); }
 document.addEventListener('click', e=>{ const b=e.target.closest&&e.target.closest('[data-invite]'); if(b && S.route==='packet'){ const p=pktById(S.sel); if(p) inviteSheet(p); } });
-window.addEventListener('online', ()=>{ SYNC.lastPoll=0; SYNC.err=''; packets().filter(p=>p.shared).forEach(p=>syncBoard(p.id)); if(LIVE) load(true); toast('Signal is back – syncing'); });
+window.addEventListener('online', ()=>{ SYNC.lastPoll=0; SYNC.err=''; packets().filter(p=>p.shared).forEach(p=>{ syncBoard(p.id); if(shareForms(p)) syncForms(p.id); }); if(LIVE) load(true); toast('Signal is back – syncing'); });
 window.addEventListener('offline', ()=>{ SYNC.err='offline'; const st=$('#pkSync'), p=S.route==='packet'&&pktById(S.sel); if(st&&p) st.innerHTML=syncLine(p); });
 function pollBoards(){ if(document.hidden || !S.me) return; const now=Date.now();
-  if(now-SYNC.lastPoll>=4000){ SYNC.lastPoll=now; packets().filter(p=>p.shared && Date.now()-Date.parse(p.updated||p.created)<2*864e5).forEach(p=>{ if(!SYNC.busy[p.id]) syncBoard(p.id); }); }
+  if(now-SYNC.lastPoll>=4000){ SYNC.lastPoll=now; packets().filter(p=>p.shared && Date.now()-Date.parse(p.updated||p.created)<2*864e5).forEach(p=>{ if(!SYNC.busy[p.id]) syncBoard(p.id); if(shareForms(p) && teamPin() && now-(FSYNC.last[p.id]||0)>=6000) syncForms(p.id); }); }
   if((S.route==='forms'||S.route==='home') && now-SYNC.lastList>=15000){ SYNC.lastList=now; api.listBoards().then(l=>{ const old=JSON.stringify(SYNC.live); SYNC.live=l||[]; if((S.route==='forms'||S.route==='home') && JSON.stringify(SYNC.live)!==old) render(); }).catch(()=>{}); } }
 const boardLink = id => (SANDBOX? SANDBOX_URL : LIVE_URL)+'?b='+encodeURIComponent(id);
 function inviteSheet(p){ const u=boardLink(p.id), name=pktName(p);
@@ -1636,7 +1690,7 @@ function bindCodeJoin(){ const inp=$('#jcIn'), btn=$('#jcGo'); if(!inp) return; 
     busy=false; btn.disabled=false; };
   inp.oninput=()=>{ inp.value=inp.value.replace(/\D/g,'').slice(0,4); if(inp.value.length===4) doJoin(); }; btn.onclick=doJoin; inp.onkeydown=e=>{ if(e.key==='Enter') doJoin(); }; }
 async function joinBoard(id){ try{ const r=await api.boardSync(id, [], -1, S.me&&S.me.name||''); if(!r||!r.board){ toast('That board has ended'); return; }
-    const q={id, shared:true, items:[], created:r.board.created||new Date().toISOString()}; mergeBoard(q, JSON.parse(JSON.stringify(r.board)), r.board, r.rev); q.updated=new Date().toISOString(); putPacketQuiet(q); SYNC.ok[id]=Date.now(); go('packet', id); toast('Joined – you’ll see every change from the other phones'); }
+    const q={id, shared:true, items:[], created:r.board.created||new Date().toISOString()}; mergeBoard(q, JSON.parse(JSON.stringify(r.board)), r.board, r.rev); q.updated=new Date().toISOString(); putPacketQuiet(q); SYNC.ok[id]=Date.now(); go('packet', id); toast('Joined – you’ll see every change from the other phones'); if(shareForms(q)) syncForms(id); }
   catch(e){ toast('Couldn’t join: '+e.message); } }
 const FORM_KINDS = {dive:'Dive Log', witness:'Witness Information', victim:'Victim(s) Information'};
 const CHECKS = [['assembled','Scuba System Assembled Properly'],['airOn','Air On, Tank Pressure','airPsi','PSI'],['primary','Primary Regulator Test'],['alternate','Alternate Air Source Test','altPsi','PSI'],
@@ -1795,12 +1849,12 @@ VIEWS.packet = () => { const p=pktById(S.sel); if(!p) return '<div class="empty"
       return (dl.length?`<div class="bview"><button class="chip${v==='compact'?' on':''}" data-bview="compact">☰ One line each</button><button class="chip${v==='cards'?' on':''}" data-bview="cards">▦ Full cards</button></div>`:'')
         + dl.map(x=> v==='cards' || x.id===open? boardCard(x,p)+(v==='compact'?`<button class="btn block" data-rclose="1" style="margin:-4px 0 10px;padding:8px">▲ Back to one line</button>`:'') : boardRow(x,p)).join(''); })()}<button class="btn block" id="pkAddDiver">＋ Add a diver to the board</button>`;
   const tr=isTrain(p), hasInfo=p.items.some(i=>i.kind!=='dive');
-  return `<h1>${esc(pktName(p))}</h1><div id="pkSync" class="card" style="padding:8px 12px;font-size:13.5px;margin:6px 0">${syncLine(p)}</div><p class="sub">${modeBadge(p)} ${p.shared? (tr?'Vitals stay on the phone they were entered on.':'Vitals, witness and victim forms stay on this phone.') : 'Stays on this phone only.'} Started ${new Date(p.created).toLocaleString('en-US')} by ${esc(p.by||'')}.</p>
+  return `<h1>${esc(pktName(p))}</h1><div id="pkSync" class="card" style="padding:8px 12px;font-size:13.5px;margin:6px 0">${syncLine(p)}</div><p class="sub">${modeBadge(p)} ${p.shared? (tr?'Vitals stay on the phone they were entered on.':'Vitals stay on the phone they were entered on. Witness and victim forms are shared with everyone on this board who has the team PIN.') : 'Stays on this phone only.'} Started ${new Date(p.created).toLocaleString('en-US')} by ${esc(p.by||'')}.</p>
    <div class="card"><div class="row"><div style="flex:1">${tr?`<label class="f" style="margin-top:0">Training</label><input class="in" id="pkTitle" value="${esc(p.title||'')}" placeholder="e.g. Search patterns">`:`<label class="f" style="margin-top:0">Case #</label><input class="in" id="pkCase" value="${esc(p.caseNo)}">`}</div><div style="flex:1"><label class="f" style="margin-top:0">Date</label><input class="in" id="pkDate" type="date" value="${esc(p.date)}"></div></div>
     <div class="row"><div style="flex:2"><label class="f">Filled out by</label><input class="in" id="pkStaff" value="${esc(p.staff??p.by??'')}"></div><div style="flex:1"><label class="f">Water °F</label><input class="in" id="pkWT" inputmode="decimal" value="${esc(p.waterTemp??'')}"></div><div style="flex:1"><label class="f">Vis (ft)</label><input class="in" id="pkVis" inputmode="decimal" value="${esc(p.vis??'')}"></div></div>
     <label class="f">Location</label><input class="in" id="pkLoc" value="${esc(p.location)}" placeholder="Where the victim was last seen / dive site">
     <button class="btn block" id="pkGps" style="margin-top:6px">📍 ${p.lat!==''?'Update':'Use my'} location</button><div class="muted" style="font-size:12.5px;margin-top:4px">${p.lat!==''?`📍 ${p.lat}, ${p.lng} · <a href="https://maps.google.com/?q=${p.lat},${p.lng}" target="_blank" rel="noopener">map</a>`:''}</div></div>
-   ${board}${boardCardsHtml(p)}${tr?'':sec('witness','Witnesses','Witness')+sec('victim','Victims','Victim')}
+   ${board}${boardCardsHtml(p)}${tr?'':`<div id="pkForms" class="card" style="padding:8px 12px;font-size:13.5px;margin:14px 0 0">${formsLine(p)}</div>`+sec('witness','Witnesses','Witness')+sec('victim','Victims','Victim')}
    <p class="muted" style="font-size:12.5px;margin-top:14px">${tr? 'Training turned into a real call? <a href="#" id="pkMode">Switch to incident</a> to add witness and victim forms.' : hasInfo? '' : 'This was training? <a href="#" id="pkMode">Switch to training</a>.'}</p>
    <h2>Finish</h2>${p.items.some(i=>i.kind==='dive')?'<button class="btn dark block" id="pkSend" style="margin-bottom:8px">📤 Send the dive board to the divers</button>':''}<button class="btn primary block" id="pkPdf">📄 Make PDF${tr?'':' (all forms)'} – share, email or print</button>
    <button class="btn block" id="pkDel" style="margin-top:8px">🗑 ${p.shared?'Remove from this phone':'Delete this packet from this phone'}</button>
@@ -2070,10 +2124,10 @@ function formSheet(p, it, isNew){
     const read=()=>{ sh.querySelectorAll('[data-f]').forEach(i=>{ it[i.dataset.f]= i.dataset.pick? pickVal(sh,i.dataset.f) : i.value.trim(); });
       if(it.kind==='dive'){ it.checks=readChecks(sh); it.bottomType=chipVal(sh.querySelector('[data-set="bottomType"]')); it.waterKind=chipVal(sh.querySelector('[data-set="waterKind"]'));
         if(!it.bottom && it.timeIn && it.timeOut){ const d=spanSec(it.timeIn,it.timeOut); if(d) it.bottom=String(Math.round(d/60)); } } };
-    const save=()=>{ read(); const q=pktById(p.id)||p, k=q.items.findIndex(x=>x.id===it.id); if(k<0) q.items.push(it); else q.items[k]=it; putPacket(q); return q; };
+    const save=()=>{ read(); if(it.kind!=='dive') it.upd=new Date().toISOString(); const q=pktById(p.id)||p, k=q.items.findIndex(x=>x.id===it.id); if(k<0) q.items.push(it); else q.items[k]=it; putPacket(q); if(it.kind!=='dive') formsSoon(q.id); return q; };
     sh.onchange = isNew? null : ()=>save();   // existing forms save as you type (one handler – replaced each time a sheet opens)
     $('#fSave').onclick=()=>{ save(); closeSheet(); toast('Saved on this phone'); render(); };
-    $('#fDel')&&($('#fDel').onclick=()=>{ const b=$('#fDel'); if(!b.dataset.sure){ b.dataset.sure='1'; b.textContent='Tap again to remove'; return; } const q=pktById(p.id); q.items=q.items.filter(x=>x.id!==it.id); putPacket(q); closeSheet(); render(); });
+    $('#fDel')&&($('#fDel').onclick=()=>{ const b=$('#fDel'); if(!b.dataset.sure){ b.dataset.sure='1'; b.textContent='Tap again to remove'; return; } const q=pktById(p.id); q.items=q.items.filter(x=>x.id!==it.id); if(it.kind!=='dive'){ q.formDel=q.formDel||{}; q.formDel[it.id]=new Date().toISOString(); } putPacket(q); if(it.kind!=='dive') formsSoon(q.id); closeSheet(); render(); });
     $('#fWx')&&($('#fWx').onclick=async()=>{ if(p.lat===''||p.lat==null){ toast('Tap “Use my location” on the packet first'); return; } read();
       const when=new Date((p.date||todayIso())+'T'+(it.timeIn||nowHm())); const b=$('#fWx'); b.disabled=true; b.textContent='Looking up…';
       try{ const c=await getConditions(Number(p.lat), Number(p.lng), when.toISOString()); const set=(k,v)=>{ const i=sh.querySelector('[data-f="'+k+'"]'); if(i&&v!==''&&v!=null) i.value=v; };
