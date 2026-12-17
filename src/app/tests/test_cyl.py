@@ -1,5 +1,5 @@
 """Phone-screen walk-through of the cylinder screens. Run from src/app: python3 tests/test_cyl.py"""
-import asyncio, os, sys
+import asyncio, json, os, sys
 from playwright.async_api import async_playwright
 SHOTS = os.environ.get('SHOTS', '/tmp/sfrdive_shots'); os.makedirs(SHOTS, exist_ok=True)
 async def main():
@@ -77,7 +77,7 @@ async def main():
         await pg.screenshot(path=SHOTS + "/10_labels.png", full_page=True)
         # ---- divers & issued gear ----
         await pg.evaluate("go('divers')"); await pg.wait_for_timeout(200)
-        assert await pg.locator('[data-diver]').count() == 8   # 7 divers + team stock
+        assert await pg.locator('[data-diver]').count() == len(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'divers.json')))) + 1   # roster + team stock
         await pg.screenshot(path=SHOTS + '/13_divers.png', full_page=True)
         await pg.click('[data-diver="Ryan Howlett"]'); await pg.wait_for_timeout(200)
         assert 'none assigned' in (await pg.inner_text('#view')).lower()
