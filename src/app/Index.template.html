@@ -259,9 +259,9 @@ const SOG = __SOG__;   // SOG 300.17 Dive Operations (text from the department's
 const DIVERS_SEED = __DIVERS__;
 const CREW_SEED = __CREW__;
 const PATCH = 'data:image/webp;base64,__PATCH__';
-/* other agencies' patches, by the agency written after the name: "Name (Berkeley EMS)" (Berkeley County EMS patch – Chief OK'd 12/17/2026) */
-const AGENCY_PATCH = {'Berkeley EMS':'data:image/webp;base64,__PATCH_BCEMS__'}; AGENCY_PATCH.BCEMS=AGENCY_PATCH['Berkeley EMS'];
-const AGENCY_FULL = {'Berkeley EMS':'Berkeley County EMS', BCEMS:'Berkeley County EMS'};
+/* other agencies' patches, by the agency written after the name: "Name (Berkeley EMS)", "Name (BCSO)" (Chief OK'd 12/17/2026) */
+const AGENCY_PATCH = {'Berkeley EMS':'data:image/webp;base64,__PATCH_BCEMS__'}; AGENCY_PATCH.BCEMS=AGENCY_PATCH['Berkeley EMS']; AGENCY_PATCH.BCSO='data:image/webp;base64,__PATCH_BCSO__'; /* Berkeley County Sheriff's Office star – Chief 12/17/2026 */
+const AGENCY_FULL = {'Berkeley EMS':'Berkeley County EMS', BCEMS:'Berkeley County EMS', BCSO:"Berkeley County Sheriff's Office"};
 function agencyPatch(n){ const a=splitAgency(n).agency; return AGENCY_PATCH[a]||''; }
 function patchImg(n, px){ const a=splitAgency(n).agency, src=AGENCY_PATCH[a]; return src? `<img src="${src}" alt="${esc(a)} patch" title="${esc(AGENCY_FULL[a]||a)}" style="height:${px}px;width:auto;flex:none;vertical-align:middle">` : ''; }
 const LIVE_URL = 'https://usar301-sfr.github.io/sfr-dive/';
