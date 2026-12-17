@@ -1046,7 +1046,7 @@ VIEWS.print = () => { const act=S.cyls.filter(inCylAgf).filter(c=>c.status!=='Pe
    ${groups.map(([t,cs])=>`<div class="card"><div class="osha-h"><img src="${PATCH}" alt=""><div><b>Summerville Fire &amp; Rescue – Dive Team${ca&&ca!==SFR_AG?' · '+esc(agencyFull(ca)):''}</b><b style="font-size:16px">${t} INSPECTION &amp; HYDROSTATIC REQUALIFICATION LOG</b><div class="muted" style="font-size:12px">Record date ${d}. Hydro every 5 years (DOT-3AL); visual every ${VISUAL_MONTHS} months.</div></div></div>${tbl(cs)}</div>`).join('')}
    <div class="card" style="font-size:12px"><b>OSHA references:</b> 29 CFR 1910.430(a)(2) requires equipment modifications, repairs, tests, calibrations and maintenance services to be recorded with the date, nature of work, and name/initials of the person performing the work. 29 CFR 1910.430(e)(1) requires compressed gas cylinders to be designed, constructed and maintained in accordance with 29 CFR 1910.101.
    <div class="signline"><div>Prepared / reviewed by</div><div style="flex:.5">Date</div></div></div>`; };
-BIND.print = () => { $('#pGo').onclick=()=>window.print(); };
+BIND.print = () => { $('#pGo').onclick=()=>printReport('SFR Dive Cylinder Log'+(cylAgf()?' - '+cylAgf():'')); };
 
 /* QR labels: each opens that cylinder in the app */
 function qrImg(text){ try{ const q=qrcode(0,'M'); q.addData(text); q.make(); return q.createDataURL(6,2); }catch(e){ return ''; } }
@@ -1055,7 +1055,7 @@ VIEWS.labels = () => { const cs=S.labelOnly? S.cyls.filter(c=>c.id===S.labelOnly
   return `<div class="noprint"><h1>Cylinder QR labels</h1><p class="sub">Scan a label with the phone camera to open that cylinder in the app. Print on sticker paper and seal with clear tape or laminate before it goes near water.</p>
    ${S.labelOnly?`<button class="btn block" id="lbAll" style="margin-bottom:8px">Show labels for all ${S.cyls.length} cylinders</button>`:''}<button class="btn primary block" id="lbGo">🖨 Print labels</button><div style="height:10px"></div></div>
    <div class="labels">${cs.map(c=>`<div class="lbl"><img class="q" src="${qrImg(cylLink(c))}" alt="QR for ${esc(c.label)}"><div><img class="p" src="${PATCH}" alt=""><b>${esc(c.label)}</b><span>${esc(c.cap)}</span><span>S/N ${esc(c.serial)}</span></div></div>`).join('')}</div>`; };
-BIND.labels = () => { $('#lbGo').onclick=()=>window.print(); $('#lbAll')&&($('#lbAll').onclick=()=>{ S.labelOnly=null; render(); }); };
+BIND.labels = () => { $('#lbGo').onclick=()=>sysPrint(); $('#lbAll')&&($('#lbAll').onclick=()=>{ S.labelOnly=null; render(); }); };
 
 VIEWS.share = () => { const u=SANDBOX? SANDBOX_URL : LIVE_URL;
   return `<h1>Share the app</h1><p class="sub">Have a team member scan this with their phone camera.</p><div class="card qrbox"><img src="${qrImg(u)}" alt="QR code for the app"><div style="font-weight:800;margin-top:8px;overflow-wrap:anywhere">${esc(u)}</div>
@@ -1132,7 +1132,7 @@ VIEWS.gearrep = () => { const rows=gearRepRows(), ns=[...new Set(rows.map(r=>r.n
    <div class="card">${agfHead('ISSUED EQUIPMENT REPORT', `${nd} diver${nd===1?'':'s'} · ${rows.length} item${rows.length===1?'':'s'} (${team} team, ${rows.length-team} personal) · printed ${today().toLocaleDateString('en-US')}`)}
    ${ns.map(n=>{ const g=rows.filter(r=>r.n===n).map(r=>r.g), stock=n===STOCK, loan=!stock&&agf()&&!inAgf(n); return `<h2 style="margin-top:10px">${stock?'Team stock – not issued':patchIn(n,18)+esc(n)} <span class="muted" style="font-size:13px;font-weight:400">· ${g.length} item${g.length===1?'':'s'}${loan?' on loan from '+esc(agf()):''}</span></h2>
      ${g.length?`<div class="tblwrap"><table class="osha rep"><tr><th>Item</th><th>Make / model</th><th>Size</th><th>Serial</th><th>Owner</th><th>Owned by</th><th>Status</th><th>Next service</th></tr>${g.map(x=>`<tr><td><b>${esc(x.item)}</b></td><td>${esc([x.make,x.model].filter(Boolean).join(' '))}</td><td>${esc(x.size||'')}</td><td>${esc(x.serial||'')}</td><td>${esc(x.owner)}</td><td>${esc(gearAg(x))}</td><td>${esc(x.status)}</td><td>${svc(x)}</td></tr>`).join('')}</table></div>`:'<p class="muted">No gear issued.</p>'}`; }).join('')||'<p class="muted">No divers for this agency.</p>'}</div>`; };
-BIND.gearrep = () => { bindAgf(); $('#grPrint').onclick=()=>window.print();
+BIND.gearrep = () => { bindAgf(); $('#grPrint').onclick=()=>printReport(agfFile('SFR Dive Issued Gear').replace(/ \d{4}-\d\d-\d\d$/,''));
   $('#grCsv').onclick=()=>shareText(agfFile('Issued gear')+'.csv','text/csv', csvOf([['Diver agency','Diver','Owned by','Item ID','Category','Item','Make','Model','Size','Serial','Owner','Status','Issued','Last service','Service every (months)','Next service']].concat(gearRepRows().map(({n,g})=>{ const d=gearDue(g), st=n===STOCK; return [st?'':agencyFull(agencyOf(n)), st?'Team stock':splitAgency(n).name, agencyFull(gearAg(g)), g.id, g.cat, g.item, g.make, g.model, g.size, g.serial, g.owner, g.status, g.issued, g.lastSvc, g.every, d.next?fm(d.next):'']; }))), 'Issued gear'); };
 /* run fn as admin: straight away if unlocked, else ask for the admin PIN first (same check as the Admin screen) */
 function withAdmin(fn){ if(isAdmin()){ fn(); return; }
@@ -1310,7 +1310,7 @@ VIEWS.issue = () => { const n=S.sel; const list=liveGear(gearOf(n)), team=list.f
    <h2>Personal equipment used on the team</h2>${tbl(per)}
    <p style="font-size:12.5px;margin-top:14px">I acknowledge receipt of the team-issued equipment listed above. I will keep it clean and serviceable, report damage or problems right away, and return it when asked or when I leave the Dive Team.</p>
    <div class="signline"><div>Diver signature</div><div style="flex:.5">Date</div></div><div class="signline"><div>Issued by</div><div style="flex:.5">Date</div></div></div>`; };
-BIND.issue = () => { $('#isGo').onclick=()=>window.print(); };
+BIND.issue = () => { $('#isGo').onclick=()=>printReport('Issue sheet - '+S.sel); };
 
 /* ---------- team dive log ---------- */
 const todayIso = () => { const d=today(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
@@ -2204,15 +2204,74 @@ function lineSignalsTable(){ const L=SOG.sections.find(x=>x.signals).signals;
   return `<table class="osha rep" style="margin-top:6px"><tr><th>Pulls</th><th>To the diver</th><th>From the diver</th></tr>${L.to.map((t,i)=>`<tr><td><b>${i+1}</b></td><td>${esc(t)}</td><td>${esc(L.from[i])}</td></tr>`).join('')}</table>`; }
 
 /* ---------- tiny PDF writer (Helvetica, lines, boxes, one JPEG logo) – no outside library ---------- */
+/* ---------- reports as real PDFs (Chief 12/17/2026: "print/save isn't working") ----------
+   window.print() does nothing in the iPhone home-screen app, so every report button builds a PDF from what's on the screen
+   (header with patches, headings, tables, paragraphs, signature lines) and hands it to the share sheet – Print, Files, Mail, AirDrop. */
+const isStandalone = () => !!(window.navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches));
+async function reportPdf(roots, title){ const wide=roots.some(r=>[...r.querySelectorAll('table')].some(t=>(t.rows[0]||{cells:[]}).cells.length>8));
+  const W=wide?PDF_H:PDF_W, H=wide?PDF_W:PDF_H, M=36, FOOT=26, CW=W-2*M, pages=[]; let pg, y;
+  const imgs={}, extra=[]; for(const im of roots.flatMap(r=>[...r.querySelectorAll('.osha-h img')])){ const src=im.getAttribute('src'); if(src && !imgs[src]){ try{ const j=await patchJpeg(src); j.nm='R'+extra.length; imgs[src]=j; extra.push(j); }catch(e){} } }
+  const newPage=()=>{ pg=new PdfPage(W,H); pages.push(pg); y=M; };
+  const room=h=>{ if(y+h>H-M-FOOT) newPage(); };
+  const txt=e=>{ let el=e; if(e.querySelector&&e.querySelector('button,input,select,textarea')){ el=e.cloneNode(true); el.querySelectorAll('button,input,select,textarea').forEach(x=>x.remove()); }
+    return (el.innerText||el.textContent||'').replace(/[^\n\x20-\x7e\xa0-\xff‘’“”–—…•→]/g,'').replace(/[ \t]+/g,' ').trim(); };
+  const brk=(s,w,sz,b)=>{ const out=[]; wrap(s,w,sz).forEach(l=>{ while(textW(l,sz,b)>w && l.length>1){ let k=l.length; while(k>1 && textW(l.slice(0,k),sz,b)>w) k--; out.push(l.slice(0,k)); l=l.slice(k); } out.push(l); }); return out; };
+  const paraOut=(s,sz,b)=>{ brk(s,CW,sz,b).forEach(l=>{ room(sz*1.35); pg.text(M,y+sz,l,sz,b); y+=sz*1.35; }); };
+  const header=h=>{ let x=M, ih=54; room(ih+8); h.querySelectorAll('img').forEach(im=>{ const j=imgs[im.getAttribute('src')]; if(j){ const w=ih*j.w/j.h; pg.img(x,y,w,ih,j.nm); x+=w+8; } });
+    const lines=[...h.querySelectorAll('b, .muted')].map(e=>({t:txt(e), b:e.tagName==='B'})).filter(l=>l.t); let yy=y+12;
+    lines.forEach((l,i)=>{ const sz= i===1? 13 : l.b? 10.5 : 8.5; brk(l.t, W-M-x, sz, l.b).forEach(t=>{ pg.text(x,yy,t,sz,l.b); yy+=sz*1.3; }); });
+    y=Math.max(y+ih, yy)+8; pg.line(M,y-4,W-M,y-4,1); };
+  const table=t=>{ const rows=[...t.rows].map(r=>[...r.cells].map(c=>({t:txt(c), b:c.tagName==='TH'||!!c.querySelector('b'), th:c.tagName==='TH', span:c.colSpan||1})));
+    if(!rows.length) return; const n=Math.max(...rows.map(r=>r.reduce((a,c)=>a+c.span,0)));
+    let fs=8; const natural=()=>{ const w=Array(n).fill(16); rows.forEach(r=>{ let k=0; r.forEach(c=>{ if(c.span===1) w[k]=Math.max(w[k], Math.min(textW(c.t,fs,c.b)+6, 220)); k+=c.span; }); }); return w; };
+    let nat=natural(); while(nat.reduce((a,b)=>a+b,0)>CW*1.6 && fs>6.5){ fs-=0.5; nat=natural(); }
+    let ws=nat.slice(); const sum=ws.reduce((a,b)=>a+b,0);
+    if(sum<=CW) ws=ws.map(w=>w*CW/sum); else { let left=CW, open=ws.map((_,i)=>i); for(let it=0; it<n; it++){ const share=left/open.length, small=open.filter(i=>nat[i]<=share); if(!small.length){ open.forEach(i=>ws[i]=share); break; } small.forEach(i=>{ ws[i]=nat[i]; left-=nat[i]; }); open=open.filter(i=>nat[i]>share); if(!open.length) break; } }
+    const head=rows[0].every(c=>c.th)? rows[0] : null, lh=fs*1.25;
+    const drawRow=(r,isHead)=>{ let k=0; const cells=r.map(c=>{ const w=ws.slice(k,k+c.span).reduce((a,b)=>a+b,0), x=M+ws.slice(0,k).reduce((a,b)=>a+b,0); k+=c.span; return {x,w,lines:brk(c.t,w-5,fs,c.b),b:c.b}; });
+      const h=Math.max(...cells.map(c=>c.lines.length))*lh+5; if(y+h>H-M-FOOT){ newPage(); if(head&&!isHead) drawRow(head,true); }
+      if(isHead) pg.fill(M,y,CW,h,0.88); cells.forEach(c=>{ pg.rect(c.x,y,c.w,h); c.lines.forEach((l,i)=>pg.text(c.x+2.5,y+3+fs+i*lh,l,fs,c.b||isHead)); }); y+=h; };
+    rows.forEach((r,i)=>drawRow(r, i===0&&!!head)); y+=8; };
+  const sign=sl=>{ room(40); y+=26; const ds=[...sl.children], tot=ds.reduce((a,d)=>a+(parseFloat(d.style.flex)||1),0); let x=M;
+    ds.forEach(d=>{ const w=(CW-20*(ds.length-1))*(parseFloat(d.style.flex)||1)/tot; pg.line(x,y,x+w,y,0.8); pg.text(x,y+10,txt(d),8.5); x+=w+20; }); y+=18; };
+  const walk=e=>{ if(e.nodeType!==1 || e.classList.contains('noprint') || getComputedStyle(e).display==='none') return;
+    if(e.classList.contains('osha-h')) return header(e);
+    if(e.tagName==='TABLE') return table(e);
+    if(e.classList.contains('signline')) return sign(e);
+    if(/^H[1-4]$/.test(e.tagName)){ const t=txt(e); if(t){ y+=4; room(30); paraOut(t, e.tagName==='H1'?14:11.5, true); y+=2; } return; }
+    if(e.tagName==='IMG'||e.tagName==='CANVAS'||e.tagName==='BUTTON'||e.tagName==='INPUT'||e.classList.contains('btns')) return;
+    if(e.querySelector('table, h1, h2, h3, h4, .signline, .osha-h, p, div')){ [...e.childNodes].forEach(c=>{ if(c.nodeType===3){ const t=c.textContent.replace(/\s+/g,' ').trim(); if(t) paraOut(t,9); } else walk(c); }); return; }
+    const t=txt(e); if(t){ paraOut(t, 9, e.tagName==='B'||e.tagName==='STRONG'); y+=3; } };
+  newPage(); if(title && !(roots[0] && roots[0].querySelector('.osha-h'))){ paraOut(title, 15, true); pg.line(M,y+2,W-M,y+2,1); y+=12; }
+  roots.forEach((r,i)=>{ if(i && y>M+40) y+=10; walk(r); });
+  const who=S.me? S.me.name : '', N=pages.length; pages.forEach((p,i)=>{ p.line(M,H-M-14,W-M,H-M-14,0.4); p.text(M,H-M-4,'Printed '+today().toLocaleString('en-US')+(who?' by '+who:'')+' · SFR Dive Team app',7.5); p.text(W-M-50,H-M-4,'Page '+(i+1)+' of '+N,7.5); });
+  return new Blob([pdfBytes(pages, null, extra)], {type:'application/pdf'}); }
+function pdfReady(blob, name, sub){ const url=URL.createObjectURL(blob), file=new File([blob], name, {type:'application/pdf'}), canShare=!!(navigator.canShare&&navigator.canShare({files:[file]})), subj=name.replace(/\.pdf$/,'');
+  openSheet(`<h3>PDF ready</h3><p class="sub">${esc(name)}${sub?' · '+esc(sub):''} · ${(blob.size/1024).toFixed(0)} KB</p>
+    <div class="btns" style="grid-template-columns:1fr">${canShare?'<button class="btn primary" id="rpShare">📤 Print, save to Files, email or AirDrop…</button>':''}
+     <a class="btn ${canShare?'':'primary'}" href="${url}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">👁 Open the PDF (view or print)</a>
+     <a class="btn" href="${url}" download="${esc(name)}" style="text-align:center;text-decoration:none">⬇️ Save the PDF to this device</a></div>
+    ${canShare?'<p class="muted" style="font-size:12.5px;margin-top:10px">To print: tap 📤, then <b>Print</b> in the share sheet.</p>':''}`, ()=>{
+    $('#rpShare')&&($('#rpShare').onclick=async()=>{ try{ await navigator.share({files:[file], title:subj}); }catch(e){ if(e.name!=='AbortError') toast('Sharing failed: '+e.message); } }); }); }
+/* every "Print / save as PDF" button: the visible report on this screen → PDF → share sheet */
+async function printReport(base, title){ const roots=[...$('#view').children].filter(e=>!e.classList.contains('noprint') && e.tagName!=='IMG');
+  if(!roots.length){ toast('Nothing to print on this screen'); return; }
+  openSheet('<h3>Making the PDF…</h3>'); try{ const blob=await reportPdf(roots, title); pdfReady(blob, base.replace(/[\\/:*?"<>|]+/g,'-')+' '+todayIso()+'.pdf', ''); }
+  catch(err){ openSheet(`<h3>Couldn’t make the PDF</h3><p>${esc(err.message)}</p><button class="btn block" id="rpSys">Try the phone’s print instead</button>`, ()=>{ $('#rpSys').onclick=()=>{ closeSheet(); window.print(); }; }); } }
+/* QR label sheet stays on the browser's print (it's mostly pictures); the home-screen app can't print, so say how */
+function sysPrint(){ if(isStandalone()){ openSheet(`<h3>Print from Safari</h3><p class="sub">The home-screen app can’t open the print dialog for labels. Open this page in Safari or Chrome and tap Print there.</p><div class="btns" style="grid-template-columns:1fr"><a class="btn primary" href="${location.href}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">Open in the browser</a><button class="btn" id="spTry">Try printing anyway</button></div>`, ()=>{ $('#spTry').onclick=()=>{ closeSheet(); window.print(); }; }); return; } window.print(); }
+
 const PDF_W=612, PDF_H=792;
 function pdfStr(s){ return String(s??'').replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[–—]/g,'-').replace(/…/g,'...').replace(/•/g,'*').replace(/→/g,'->').replace(/[^\x20-\x7e\xa0-\xff]/g,'?')
   .replace(/[\\()]/g,m=>'\\'+m).replace(/[\xa0-\xff]/g,c=>'\\'+c.charCodeAt(0).toString(8)); }
 let _mctx; function textW(s, sz, bold){ _mctx=_mctx||document.createElement('canvas').getContext('2d'); _mctx.font=(bold?'bold ':'')+sz+'px Helvetica, Arial, sans-serif'; return _mctx.measureText(String(s??'')).width; }
-class PdfPage{ constructor(){ this.c=[]; }
-  text(x,y,s,sz=10,b=false){ if(s===''||s==null) return; this.c.push(`BT /${b?'F2':'F1'} ${sz} Tf ${x.toFixed(1)} ${(PDF_H-y).toFixed(1)} Td (${pdfStr(s)}) Tj ET`); }
-  line(x1,y1,x2,y2,w=0.6){ this.c.push(`${w} w ${x1.toFixed(1)} ${(PDF_H-y1).toFixed(1)} m ${x2.toFixed(1)} ${(PDF_H-y2).toFixed(1)} l S`); }
-  box(x,y,sz,checked){ this.c.push(`0.8 w ${x} ${PDF_H-y-sz} ${sz} ${sz} re S`); if(checked){ this.line(x+2,y+sz/2,x+sz*0.42,y+sz-2,1.4); this.line(x+sz*0.42,y+sz-2,x+sz-1.5,y+1.5,1.4); } }
-  img(x,y,w,h,nm){ this.c.push(`q ${w} 0 0 ${h} ${x} ${PDF_H-y-h} cm /${nm||'Im1'} Do Q`); } }
+class PdfPage{ constructor(w,h){ this.c=[]; this.w=w||PDF_W; this.h=h||PDF_H; }
+  text(x,y,s,sz=10,b=false){ if(s===''||s==null) return; this.c.push(`BT /${b?'F2':'F1'} ${sz} Tf ${x.toFixed(1)} ${(this.h-y).toFixed(1)} Td (${pdfStr(s)}) Tj ET`); }
+  line(x1,y1,x2,y2,w=0.6){ this.c.push(`${w} w ${x1.toFixed(1)} ${(this.h-y1).toFixed(1)} m ${x2.toFixed(1)} ${(this.h-y2).toFixed(1)} l S`); }
+  box(x,y,sz,checked){ this.c.push(`0.8 w ${x} ${this.h-y-sz} ${sz} ${sz} re S`); if(checked){ this.line(x+2,y+sz/2,x+sz*0.42,y+sz-2,1.4); this.line(x+sz*0.42,y+sz-2,x+sz-1.5,y+1.5,1.4); } }
+  fill(x,y,w,h,gray){ this.c.push(`q ${gray} g ${x.toFixed(1)} ${(this.h-y-h).toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} re f Q`); }
+  rect(x,y,w,h,lw=0.5){ this.c.push(`${lw} w ${x.toFixed(1)} ${(this.h-y-h).toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} re S`); }
+  img(x,y,w,h,nm){ this.c.push(`q ${w} 0 0 ${h} ${x} ${this.h-y-h} cm /${nm||'Im1'} Do Q`); } }
 function pdfBytes(pages, jpeg, extra){ extra=(extra||[]).filter(Boolean); const parts=[], offs=[]; let len=0; const put=x=>{ const b= typeof x==='string'? Uint8Array.from(x, c=>c.charCodeAt(0)&255) : x; parts.push(b); len+=b.length; };
   const obj=(n,body)=>{ offs[n]=len; put(n+' 0 obj\n'); body.forEach(put); put('\nendobj\n'); };
   put('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n'); const N=pages.length, first=6;
@@ -2221,7 +2280,7 @@ function pdfBytes(pages, jpeg, extra){ extra=(extra||[]).filter(Boolean); const 
   obj(3,['<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>']);
   obj(4,['<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>']);
   obj(5, jpeg? ['<< /Type /XObject /Subtype /Image /Width '+jpeg.w+' /Height '+jpeg.h+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+jpeg.bytes.length+' >>\nstream\n', jpeg.bytes, '\nendstream'] : ['<< >>']);
-  pages.forEach((pg,i)=>{ const content=pg.c.join('\n'); obj(first+i*2, ['<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+PDF_W+' '+PDF_H+'] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>'+(jpeg||extra.length?' /XObject << '+(jpeg?'/Im1 5 0 R ':'')+extra.map((x,k)=>'/'+x.nm+' '+(first+N*2+k)+' 0 R ').join('')+'>>':'')+' >> /Contents '+(first+i*2+1)+' 0 R >>']);
+  pages.forEach((pg,i)=>{ const content=pg.c.join('\n'); obj(first+i*2, ['<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+(pg.w||PDF_W)+' '+(pg.h||PDF_H)+'] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>'+(jpeg||extra.length?' /XObject << '+(jpeg?'/Im1 5 0 R ':'')+extra.map((x,k)=>'/'+x.nm+' '+(first+N*2+k)+' 0 R ').join('')+'>>':'')+' >> /Contents '+(first+i*2+1)+' 0 R >>']);
     obj(first+i*2+1, ['<< /Length '+Uint8Array.from(content,c=>c.charCodeAt(0)&255).length+' >>\nstream\n', content, '\nendstream']); });
   extra.forEach((x,k)=>obj(first+N*2+k, ['<< /Type /XObject /Subtype /Image /Width '+x.w+' /Height '+x.h+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+x.bytes.length+' >>\nstream\n', x.bytes, '\nendstream']));
   const total=first+N*2+extra.length, xref=len; put('xref\n0 '+total+'\n0000000000 65535 f \n'); for(let n=1;n<total;n++) put(String(offs[n]).padStart(10,'0')+' 00000 n \n');
@@ -2544,7 +2603,7 @@ VIEWS.sog = () => { const q=(S.sq||'').trim().toLowerCase(), G=SOG;
      ${(x.list||[]).map(t=>`<p style="margin:0 0 8px">${mark(t)}</p>`).join('')}${x.sub?`<div style="margin-left:16px">${x.sub.map(t=>`<p style="margin:0 0 6px">${mark(t)}</p>`).join('')}</div>`:''}
      ${(x.after||[]).map(t=>`<p style="margin:8px 0 0">${mark(t)}</p>`).join('')}${x.signals?lineSignalsTable():''}</div>`).join('')||'<div class="empty">Nothing in the SOG matches that.</div>'}`; };
 BIND.sog = () => { $('#sogq').oninput=e=>{ S.sq=e.target.value; const p=e.target.selectionStart; render(); const i=$('#sogq'); i.focus(); try{ i.setSelectionRange(p,p); }catch(x){} };
-  $$('[data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav)); $('#sogPrint')&&($('#sogPrint').onclick=()=>window.print()); };
+  $$('[data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav)); $('#sogPrint')&&($('#sogPrint').onclick=()=>printReport('SOG 300.17 Dive Operations', 'Summerville Fire-Rescue SOG '+SOG.id+' – '+SOG.title)); };
 
 /* time reports: training, mission and in-water time; gear use */
 VIEWS.divestats = () => { const yr=today().getFullYear(), P={ [yr]:d=>d.date.slice(0,4)===String(yr), [yr-1]:d=>d.date.slice(0,4)===String(yr-1), '12 mo':d=>sinceDays(d.date,365), 'All':()=>true };
@@ -2567,7 +2626,7 @@ VIEWS.divestats = () => { const yr=today().getFullYear(), P={ [yr]:d=>d.date.sli
    ${EQ.length?`<h2>Special equipment time by diver (hours)</h2><div class="tblwrap"><table class="osha rep"><tr><th>Diver</th>${EQ.map(e=>`<th>${esc(e)}</th>`).join('')}</tr>${rows.filter(r=>r.dv).map(r=>`<tr><td><b>${esc(r.nm)}</b></td>${EQ.map(e=>`<td>${h(r.eq[e]||0)}</td>`).join('')}</tr>`).join('')}</table></div>`:''}
    ${Object.keys(cu).length?`<h2>Cylinder use${agf()?' by '+esc(agf())+' divers':''}</h2><div class="tblwrap"><table class="osha rep"><tr><th>Cylinder</th><th>Dives</th><th>Time (hr)</th><th>PSI used (total)</th></tr>${Object.entries(cu).sort((a,b)=>b[1].n-a[1].n).map(([id,c])=>`<tr><td><b>${esc((cylById(id)||{label:id}).label)}</b></td><td>${c.n}</td><td>${h(c.m)}</td><td>${c.psi.toLocaleString()}</td></tr>`).join('')}</table></div>`:''}
    </div>`; };
-BIND.divestats = () => { bindAgf(); $$('[data-dsp]').forEach(b=>b.onclick=()=>{ S.dsp=b.dataset.dsp; render(); }); $('#dsPrint').onclick=()=>window.print();
+BIND.divestats = () => { bindAgf(); $$('[data-dsp]').forEach(b=>b.onclick=()=>{ S.dsp=b.dataset.dsp; render(); }); $('#dsPrint').onclick=()=>printReport('SFR Dive Time Report '+S.dsp+(agf()?' - '+agf():''));
   $('#dsCsv').onclick=()=>{ const h=m=>m? (Math.round(m/6)/10).toFixed(1) : '0.0', yv=/^\d{4}$/.test(S.dsp);
     shareText(agfFile('Dive time '+S.dsp)+'.csv','text/csv', csvOf([['Period','Agency','Diver','Training days'+(yv?' (of 9 required)':''),'Dives','Training hours','Mission hours','Total hours','Max depth (ft)','Last dive']].concat((S.dsRows||[]).map(r=>[S.dsp, agencyFull(agencyOf(r.nm)), splitAgency(r.nm).name, r.td, r.dv, h(r.tr), h(r.mi), h(r.tr+r.mi), r.mx||'', r.last])) ), 'Dive time'); }; };
 /* how much a piece of issued gear has been used (its diver's dives that list that equipment) */
