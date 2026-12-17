@@ -25,7 +25,7 @@ async def main():
         errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
         await pg.goto("file://" + os.getcwd() + "/Index.html"); await pg.wait_for_timeout(700)
         await pg.screenshot(path=SHOTS + "/0_signin.png")
-        await pg.click("#soIn"); await pg.click("#siManual"); await pg.fill("#siName", "Chris Savage"); await pg.fill("#siUnit", "Special Operations")
+        await pg.click("#soIn"); await pg.click('[data-sag="Summerville"]'); await pg.click("#siManual"); await pg.fill("#siName", "Chris Savage"); await pg.fill("#siUnit", "Special Operations")
         await pg.click("#siGo"); await pg.wait_for_timeout(300)
         await pg.screenshot(path=SHOTS + "/1_home.png", full_page=True)
         assert await pg.locator(".cyl").count() == 0

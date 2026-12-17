@@ -114,6 +114,7 @@ textarea.in{min-height:70px;resize:vertical}
 .crewunit{font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;padding:8px 12px 4px;background:#f6f7f9}
 .crewbtn{display:flex;justify-content:space-between;align-items:center;width:100%;border:0;border-top:1px solid var(--line);background:#fff;padding:11px 12px;text-align:left;cursor:pointer;font-weight:600}
 .crewbtn .pos{font-size:12px;color:var(--muted)}
+.aggrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}.agbtn{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 8px;border:2px solid var(--line);border-radius:14px;background:var(--card,#fff);color:inherit;font:inherit;font-weight:700;font-size:13.5px;text-align:center;cursor:pointer}.agbtn.on{border-color:var(--blue)}
 .seg{display:flex;gap:6px}.seg .chip{flex:1;text-align:center}
 .seg .chip.pass.on{background:var(--ok);border-color:var(--ok)}.seg .chip.fail.on{background:var(--over);border-color:var(--over)}
 .wm{position:absolute;left:50%;top:330px;width:min(70vw,300px);transform:translateX(-50%);opacity:.06;pointer-events:none;z-index:0}
@@ -250,7 +251,7 @@ table.osha td.over{background:#fbe3e1;font-weight:700}table.osha td.soon{backgro
 <div class="toast" id="toast"></div>
 
 <script src="config.js"></script>
-<script>window.SFRDIVE_BUILD="1797525933";
+<script>window.SFRDIVE_BUILD="1797526286";
 (function(){ // auto-update: if a newer version is on GitHub, load it (skips while a pop-up is open)
   function chk(){ try{ if(location.protocol!=='https:'||document.querySelector('#sheet.open')) return; var u=location.pathname;
     fetch(u+'?nc='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(t){ var m=t.match(/SFRDIVE_BUILD="(\d+)"/);
@@ -3062,13 +3063,40 @@ $('#menuBtn').onclick=openDrawer; $('#drawerBg').onclick=closeDrawer; $('#sheetB
 $('#homeBtn').onclick=()=>go('home'); $('#backBtn').onclick=()=>{ if(navIdx>0) history.back(); else go('home'); };
 $('#refreshBtn').onclick=()=>load();
 
+/* ---------- the signed-in diver's agency look (Chief 12/17/2026): their patch on the home button and Overview ---------- */
+const myAgency = () => S.me? agencyOf(S.me.name) : SFR_AG;
+const myPatch = () => { const a=myAgency(); return a!==SFR_AG && AGENCY_PATCH[a]? AGENCY_PATCH[a] : PATCH; };
+function applyBrand(){ const img=$('#homeBtn img'); if(!img) return; const a=myAgency(), src=myPatch();
+  if(img.getAttribute('src')!==src) img.setAttribute('src', src);
+  img.alt= a===SFR_AG? '' : agencyFull(a)+' patch'; $('#homeBtn').setAttribute('aria-label', 'Home – '+(a===SFR_AG?'Dive Team':agencyFull(a)+' dive team')+' overview'); }
 /* ---------- sign in (same roster flow as the USAR 301 app) ---------- */
+/* agency picker first (Chief 12/17/2026): Summerville uses the fire department crew list; other agencies pick from their divers on the Dive Team roster.
+   Signing in sets the agency filter and the app's patch to the diver's own agency, so it feels like their department's app. */
 function signIn(after){
+  const ags=[SFR_AG, ...agencyList().filter(a=>a!==SFR_AG)], cur=S.me? agencyOf(S.me.name) : (sget('sfrdive_lastag')||SFR_AG);
+  const ic=(a,px)=>{ const src= a===SFR_AG? PATCH : AGENCY_PATCH[a]; return src? `<img src="${src}" alt="" style="height:${px}px;width:auto">` : `<span style="font-size:${Math.round(px*.7)}px">🛡</span>`; };
+  openSheet(`<h3>Who's logging?</h3><p class="sub">Tap your agency, then your name. It's remembered on this phone.</p>
+    <div class="aggrid">${ags.map(a=>`<button class="agbtn ${a===cur?'on':''}" data-sag="${esc(a)}">${ic(a,46)}<span>${esc(agencyFull(a))}</span></button>`).join('')}</div>`, ()=>{
+    $$('[data-sag]').forEach(b=>b.onclick=()=>{ const a=b.dataset.sag; sset('sfrdive_lastag', a); a===SFR_AG? signInCrew(after) : signInAgency(a, after); }); }); }
+function signedIn(me, after){ S.me=me; sset('sfrdive_me', JSON.stringify(S.me));
+  if(S.adm.n && S.adm.n!==S.me.name){ S.adm={}; try{ sessionStorage.removeItem('sfrdive_adm'); }catch(e){} }
+  const a=agencyOf(me.name); S.agf= a===SFR_AG? '' : a; sset(AGF_KEY, S.agf);   // own agency's numbers by default; Summerville sees everyone
+  closeSheet(); toast('Signed in as '+me.name); applyBrand(); after&&after(); }
+function signInAgency(a, after){ const ds=S.divers.filter(n=>agencyOf(n)===a).sort((x,y)=>x.localeCompare(y)), full=agencyFull(a);
+  openSheet(`<button class="btn" id="saBack" style="padding:6px 12px;margin-bottom:6px">‹ Agencies</button>
+    <div class="row" style="gap:10px;align-items:center">${AGENCY_PATCH[a]?`<img src="${AGENCY_PATCH[a]}" alt="" style="height:54px;width:auto">`:''}<div><h3 style="margin:0">${esc(full)}</h3><p class="sub" style="margin:2px 0 0">Tap your name.</p></div></div>
+    <div class="crewlist" style="margin-top:10px">${ds.map(n=>`<button class="crewbtn" data-sn="${esc(n)}"><span>${esc(splitAgency(n).name)}</span><span class="pos">${esc(a)}</span></button>`).join('')||'<div class="empty">No divers from this agency on the roster yet.</div>'}</div>
+    <button class="btn block" id="saManual" style="margin-top:10px">Not on the list? Type your name</button>
+    <div id="saMan" style="display:none"><label class="f">First and last name</label><input class="in" id="saName" autocomplete="name">
+    <p class="muted" style="font-size:12.5px">You'll be signed in as a ${esc(a)} diver. Ask a Dive Team admin to add you to the roster so your gear and certifications show up.</p><button class="btn primary block" id="saGo">Continue</button></div>`, ()=>{
+    $('#saBack').onclick=()=>signIn(after);
+    $$('[data-sn]').forEach(b=>b.onclick=()=>signedIn({name:b.dataset.sn, unit:full, shift:'', agency:a}, after));
+    $('#saManual').onclick=()=>{ $('#saMan').style.display='block'; $('#saManual').style.display='none'; $('#saName').focus(); };
+    $('#saGo').onclick=()=>{ const n=cleanDiverName($('#saName').value, a); if(!n){ toast('Enter your name'); return; } signedIn({name:n, unit:full, shift:'', agency:a}, after); }; }); }
+function signInCrew(after){
   const shifts=[...new Set(S.crew.map(c=>c.shift))].sort((a,b)=>(a==='Staff')-(b==='Staff')||a.localeCompare(b));
   const st={shift:S.me?.shift&&shifts.includes(S.me.shift)? S.me.shift : shifts[0], q:''};
-  const pick=c=>{ S.me={name:c.name, unit:c.shift==='Staff'||!c.shift? c.unit : `${c.unit} · ${c.shift} Shift`, shift:c.shift}; sset('sfrdive_me', JSON.stringify(S.me));
-    if(S.adm.n && S.adm.n!==S.me.name){ S.adm={}; try{ sessionStorage.removeItem('sfrdive_adm'); }catch(e){} }
-    closeSheet(); toast('Signed in as '+c.name); after&&after(); };
+  const pick=c=>signedIn({name:c.name, unit:c.shift==='Staff'||!c.shift? c.unit : `${c.unit} · ${c.shift} Shift`, shift:c.shift}, after);
   const list=()=>{ const q=st.q.trim().toLowerCase(); const rows=S.crew.filter(c=> q? (c.name+' '+c.unit).toLowerCase().includes(q) : c.shift===st.shift);
     if(!rows.length) return '<div class="empty">No match. Use “Not on the list” below.</div>';
     const g={}; rows.forEach(c=>{ const k=c.shift==='Staff'?'Staff': q? `${c.unit} · ${c.shift} Shift` : c.unit; (g[k]=g[k]||[]).push(c); });
@@ -3076,17 +3104,18 @@ function signIn(after){
   const draw=()=>{ $('#siChips').innerHTML=shifts.map(s=>`<button class="chip ${!st.q&&st.shift===s?'on':''}" data-sh="${esc(s)}">${s==='Staff'?'Staff':s+' Shift'}</button>`).join('');
     $('#siList').innerHTML=list(); $$('[data-sh]').forEach(b=>b.onclick=()=>{ st.shift=b.dataset.sh; st.q=''; $('#siQ').value=''; draw(); });
     $$('[data-crew]').forEach(b=>b.onclick=()=>pick(S.crew[+b.dataset.crew])); };
-  openSheet(`<h3>Who's logging?</h3><p class="sub">Pick your shift, then tap your name. It's remembered on this phone.</p>
-    <div class="chips" id="siChips"></div><input class="search" id="siQ" placeholder="Or search any name" autocomplete="off">
+  openSheet(`<button class="btn" id="siBack" style="padding:6px 12px;margin-bottom:6px">‹ Agencies</button>
+    <div class="row" style="gap:10px;align-items:center"><img src="${PATCH}" alt="" style="height:54px;width:auto"><div><h3 style="margin:0">Summerville Fire &amp; Rescue</h3><p class="sub" style="margin:2px 0 0">Pick your shift, then tap your name.</p></div></div>
+    <div class="chips" id="siChips" style="margin-top:8px"></div><input class="search" id="siQ" placeholder="Or search any name" autocomplete="off">
     <div class="crewlist" id="siList"></div>
     <button class="btn block" id="siManual" style="margin-top:10px">Not on the list? Type your name</button>
     <div id="siMan" style="display:none"><label class="f">Name</label><input class="in" id="siName" autocomplete="name" placeholder="First and last name">
     <label class="f">Assigned unit</label><input class="in" id="siUnit" placeholder="e.g. Eng. 306"><div style="height:14px"></div><button class="btn primary block" id="siGo">Continue</button></div>`, ()=>{
-    draw(); $('#siQ').oninput=e=>{ st.q=e.target.value; draw(); };
+    draw(); $('#siBack').onclick=()=>signIn(after); $('#siQ').oninput=e=>{ st.q=e.target.value; draw(); };
     $('#siManual').onclick=()=>{ $('#siMan').style.display='block'; $('#siManual').style.display='none'; $('#siName').focus(); };
     $('#siGo').onclick=()=>{ const n=$('#siName').value.trim(); if(!n){ toast('Enter your name'); return; } pick({name:n, unit:$('#siUnit').value.trim(), shift:''}); }; });
 }
-function signOut(){ const n=S.me&&S.me.name; S.me=null; sset('sfrdive_me','null'); S.adm={}; try{ sessionStorage.removeItem('sfrdive_adm'); }catch(e){}
+function signOut(){ const n=S.me&&S.me.name; S.me=null; sset('sfrdive_me','null'); applyBrand(); S.adm={}; try{ sessionStorage.removeItem('sfrdive_adm'); }catch(e){}
   closeDrawer(); closeSheet(); S.route='home'; render(); toast(n? n+' signed out' : 'Signed out'); }
 
 /* ---------- pieces ---------- */
@@ -3125,8 +3154,18 @@ const swimBadge = d => d.st==='fail'? `<span class="badge b-over">Last test not 
 
 /* ---------- views ---------- */
 const VIEWS = {}, BIND = {};
-VIEWS.home = () => { const n=counts(), ev=dueEvents().filter(e=>e.d.st!=='ok').slice(0,6), nxt=dueEvents()[0];
-  return `<img class="wm" src="${PATCH}" alt=""><div class="hero"><img src="${PATCH}" alt="Summerville Fire Dive Team patch"><h1>DIVE TEAM</h1><p class="sub">Summerville Fire &amp; Rescue · Special Operations</p></div>
+/* Overview card for a diver from another agency: their department's divers, gear and this year's training at a glance */
+function agencyHomeCard(a){ const ds=S.divers.filter(n=>agencyOf(n)===a), yr=String(today().getFullYear()), g=ds.flatMap(n=>liveGear(gearOf(n)));
+  const ys=S.dives.filter(d=>d.date.slice(0,4)===yr), st={dv:0,m:0}; ys.forEach(d=>d.people.forEach(p=>{ if(agencyOf(p.diver)===a&&inWater(p)){ st.dv++; st.m+=Number(p.bottom)||0; } }));
+  const me=S.me&&ds.includes(S.me.name)? S.me.name : '', myG= me? liveGear(gearOf(me)).length : 0;
+  return `<div class="card" style="border:2px solid var(--blue)"><div class="row" style="justify-content:space-between;gap:8px;align-items:center"><b>${esc(agencyFull(a))}</b><span class="muted" style="font-size:12.5px">${ds.length} diver${ds.length===1?'':'s'} on the team</span></div>
+    <div class="tiles" style="margin-top:8px;grid-template-columns:repeat(3,1fr)"><button class="tile" data-nav="divers"><b>${g.length}</b><span>Items issued</span></button><button class="tile" data-nav="divestats"><b>${st.dv}</b><span>Dives ${yr}</span></button><button class="tile" data-nav="divestats"><b>${st.m? (Math.round(st.m/6)/10).toFixed(1) : 0}</b><span>Hours in water</span></button></div>
+    <div class="btns" style="margin-top:8px">${me?`<button class="btn primary" data-mydiver="${esc(me)}">👤 My gear${myG?' ('+myG+')':''}</button>`:''}<button class="btn dark" data-nav="gearrep">🖨 Gear report</button><button class="btn" data-nav="divestats">📊 Time report</button></div></div>`; }
+VIEWS.home = () => { const n=counts(), ma0=myAgency(), mineEv=e=> ma0===SFR_AG || e.kind==='cyl' || (e.kind==='gear'? agencyOf((gearById(e.id)||{}).diver||'')===ma0 && !!(gearById(e.id)||{}).diver : agencyOf(e.id)===ma0);
+  const all=dueEvents().filter(mineEv), ev=all.filter(e=>e.d.st!=='ok').slice(0,6), nxt=all[0];
+  const ma=myAgency(), other=ma!==SFR_AG;
+  return `<img class="wm" src="${myPatch()}" alt="">${other? `<div class="hero"><div class="row" style="justify-content:center;gap:14px;align-items:center"><img src="${myPatch()}" alt="${esc(agencyFull(ma))} patch"><img src="${PATCH}" alt="Summerville Fire Dive Team patch" style="height:84px"></div><h1>DIVE TEAM</h1><p class="sub">${esc(agencyFull(ma))}</p><p class="muted" style="font-size:12.5px;margin:2px 0 0">with Summerville Fire &amp; Rescue Special Operations</p></div>${agencyHomeCard(ma)}`
+     : `<div class="hero"><img src="${PATCH}" alt="Summerville Fire Dive Team patch"><h1>DIVE TEAM</h1><p class="sub">Summerville Fire &amp; Rescue · Special Operations</p></div>`}
   ${(()=>{ const mine=new Set(packets().filter(p=>p.shared).map(p=>p.id)), act=SYNC.live.filter(b=>Date.now()-Date.parse(b.updated)<12*36e5);
     return act.map(b=>`<div class="card row" style="justify-content:space-between;gap:10px;border:2px solid ${b.inWater?'var(--red)':'var(--blue)'}"><div><b>🤿 ${b.mode==='training'?'Training':'Incident'} dive board${b.inWater?` – <span style="color:var(--red)">${b.inWater} in the water</span>`:''}</b><br><span class="muted" style="font-size:13px">${esc(b.name)}${b.location?' · '+esc(b.location):''}</span></div>${mine.has(b.id)?`<button class="btn dark" data-openb="${esc(b.id)}">Open</button>`:`<button class="btn primary" data-join="${esc(b.id)}">Join</button>`}</div>`).join(''); })()}
   ${S.me? codeJoinHtml() : ''}
@@ -3135,9 +3174,9 @@ VIEWS.home = () => { const n=counts(), ev=dueEvents().filter(e=>e.d.st!=='ok').s
     <button class="tile ${n.over?'over':''}" data-f="Due"><b>${n.over}</b><span>Overdue</span></button>
     <button class="tile ${n.oos?'oos':''}" data-f="Out"><b>${n.oos}</b><span>Out of service</span></button></div>
   ${n.pend?`<button class="card navcard" data-f="Pend" style="background:#eef0fa"><b>${n.pend} pending cylinder${n.pend>1?'s':''}</b> <span class="muted">– held for future inventory, not on the OSHA forms yet. Tap to review.</span></button>`:''}
-  ${(()=>{ const none=S.divers.filter(n=>swimState(n).st==='none'), fail=qualPeople().filter(n=>swimState(n).st==='fail');
+  ${(()=>{ const ds=other? S.divers.filter(n=>agencyOf(n)===ma) : S.divers, none=ds.filter(n=>swimState(n).st==='none'), fail=qualPeople().filter(n=>!other||agencyOf(n)===ma).filter(n=>swimState(n).st==='fail');
     return (fail.length? `<div class="warn over" style="cursor:pointer" data-nav="quals">🏊 Swim test not passed – off active dive status: ${fail.map(esc).join(', ')}</div>` : '')
-      +(none.length? `<div class="warn soon" style="cursor:pointer" data-nav="quals">🏊 No ERDI swim test on file for ${none.length===S.divers.length?'anyone yet':none.map(esc).join(', ')} – <u>record it</u></div>` : ''); })()}
+      +(none.length? `<div class="warn soon" style="cursor:pointer" data-nav="quals">🏊 No ERDI swim test on file for ${none.length===ds.length?'anyone yet':none.map(esc).join(', ')} – <u>record it</u></div>` : ''); })()}
   ${ev.length? `<h2>Needs attention</h2><div class="card soonlist" style="padding:4px 14px">${ev.map(e=>`<div class="tl"><div class="tlt"><span class="badge b-${e.d.st}">${e.d.st==='over'?'Overdue':'Soon'}</span></div><div>${evLink(e)}${e.kind==='gear'?' <span class="muted">('+esc(e.sub)+')</span>':''} – ${e.what} due ${nice(e.d.next)} <span class="muted">(${daysTxt(e.d.days)})</span></div></div>`).join('')}</div>`
     : nxt? `<div class="card">✅ Everything is current. Next due: <b>${esc(nxt.label)}</b> ${nxt.what} – ${nice(nxt.d.next)} <span class="muted">(${daysTxt(nxt.d.days)})</span></div>` : ''}
   <h2>Gear</h2>
@@ -3149,7 +3188,7 @@ VIEWS.home = () => { const n=counts(), ev=dueEvents().filter(e=>e.d.st!=='ok').s
   <button class="card navcard" data-nav="due"><h3>📅 Due list</h3><p>Cylinder visual and hydro dates, and gear service, for the next 12 months.</p></button>
   <button class="card navcard" data-nav="log"><h3>📋 Activity log</h3><p>Every fill, inspection and status change, with who logged it.</p></button>
   <div class="card"><b>Coming next</b><p class="muted" style="margin:4px 0 0;font-size:13.5px">Storage spots, weekly issued-gear checks and quarterly inventory, a scene survey form, dive-table alerts, and uploading dives from personal dive computers.</p></div>`; };
-BIND.home = () => { bindCodeJoin(); $$('[data-join]').forEach(b=>b.onclick=()=>joinBoard(b.dataset.join)); $$('[data-openb]').forEach(b=>b.onclick=()=>go('packet', b.dataset.openb)); $$('[data-f]').forEach(b=>b.onclick=()=>{ S.cf=b.dataset.f; go('cyls'); }); $$('[data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav)); bindCyl(); bindGear(); bindDive(); };
+BIND.home = () => { bindCodeJoin(); $$('[data-join]').forEach(b=>b.onclick=()=>joinBoard(b.dataset.join)); $$('[data-openb]').forEach(b=>b.onclick=()=>go('packet', b.dataset.openb)); $$('[data-f]').forEach(b=>b.onclick=()=>{ S.cf=b.dataset.f; go('cyls'); }); $$('[data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav)); $$('[data-mydiver]').forEach(b=>b.onclick=()=>go('diver', b.dataset.mydiver)); bindCyl(); bindGear(); bindDive(); };
 
 VIEWS.cyls = () => { const q=S.q.trim().toLowerCase();
   const F={All:()=>true, C80:c=>c.type!=='Pony', Pony:c=>c.type==='Pony', Due:c=>['soon','over'].includes(cylState(c).st), Out:c=>c.status==='Out of Service'||c.status==='Condemned', Pend:c=>c.status==='Pending'};
@@ -4721,7 +4760,7 @@ function render(){
     <button class="btn primary block" id="soIn" style="font-size:17px;padding:14px">Sign in</button></div>`;
     $('#soIn').onclick=()=>signIn(()=>render()); return; }
   if(r==='admin'&&!S.me) S.route='home';
-  v.innerHTML=(VIEWS[r]||VIEWS.home)(); (BIND[r]||(()=>{}))(); try{ BARSIG=''; drawDiveBar(); }catch(e){}
+  applyBrand(); v.innerHTML=(VIEWS[r]||VIEWS.home)(); (BIND[r]||(()=>{}))(); try{ BARSIG=''; drawDiveBar(); }catch(e){}
   $$('a[data-cyl]').forEach(a=>a.addEventListener('click',e=>e.preventDefault()));
 }
 

@@ -47,6 +47,26 @@ async def main():
         await pg.evaluate("go('divers')"); await pg.wait_for_timeout(200)
         assert await pg.locator('[data-diver]').count() == all_n
         assert 'Team stock' in await pg.inner_text('#view')
+        # sign in as a Berkeley EMS diver: their patch on the home button and Overview, filter set to their agency
+        await pg.evaluate("signOut()"); await pg.wait_for_timeout(200)
+        await pg.click('#soIn'); await pg.wait_for_timeout(200)
+        await pg.screenshot(path=SHOTS + '/ag_signin.png')
+        await pg.click('[data-sag="Berkeley EMS"]'); await pg.wait_for_timeout(200)
+        await pg.click(f'[data-sn="{bem}"]'); await pg.wait_for_timeout(300)
+        assert await pg.evaluate("S.me.name") == bem
+        assert await pg.evaluate("agf()") == 'Berkeley EMS'
+        assert await pg.evaluate("document.querySelector('#homeBtn img').getAttribute('src')===AGENCY_PATCH['Berkeley EMS']")
+        await pg.evaluate("go('home')"); await pg.wait_for_timeout(300)
+        t = await pg.inner_text('#view')
+        await pg.screenshot(path=SHOTS + '/ag_home.png', full_page=True); assert 'items issued' in t.lower() and 'berkeley county ems' in t.lower(), t[:300]
+        assert 'Chris Savage' not in t, 'Overview needs-attention list shows only their agency'
+        await pg.screenshot(path=SHOTS + '/ag_home.png', full_page=True)
+        await pg.click('[data-mydiver]'); await pg.wait_for_timeout(200)
+        assert 'DEMO-AG-1' in await pg.inner_text('#view')
+        # Summerville sign-in: Dive Team patch back, filter All
+        await pg.evaluate("signOut()"); await pg.click('#soIn'); await pg.click('[data-sag="Summerville"]'); await pg.click('#siManual'); await pg.fill('#siName','Chris Savage'); await pg.click('#siGo'); await pg.wait_for_timeout(300)
+        assert await pg.evaluate("document.querySelector('#homeBtn img').getAttribute('src')===PATCH")
+        assert await pg.evaluate("agf()") == ''
         await b.close()
     print('errors:', errors)
 asyncio.run(main())
