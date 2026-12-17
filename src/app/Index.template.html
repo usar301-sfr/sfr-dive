@@ -261,8 +261,26 @@ const CREW_SEED = __CREW__;
 const PATCH = 'data:image/webp;base64,__PATCH__';
 /* other agencies' patches, by the agency written after the name: "Name (Berkeley EMS)", "Name (BCSO)" (Chief OK'd 12/17/2026) */
 const AGENCY_PATCH = {'Berkeley EMS':'data:image/webp;base64,__PATCH_BCEMS__'}; AGENCY_PATCH.BCEMS=AGENCY_PATCH['Berkeley EMS']; AGENCY_PATCH.BCSO='data:image/webp;base64,__PATCH_BCSO__'; /* Berkeley County Sheriff's Office star – Chief 12/17/2026 */
-const AGENCY_FULL = {'Berkeley EMS':'Berkeley County EMS', BCEMS:'Berkeley County EMS', BCSO:"Berkeley County Sheriff's Office"};
+const AGENCY_FULL = {'Berkeley EMS':'Berkeley County EMS', BCEMS:'Berkeley County EMS', BCSO:"Berkeley County Sheriff's Office", 'Berkeley Aux':'Berkeley County Aux'};
+/* one way to write every diver: "First Last" for Summerville, "First Last (Agency)" for everyone else (Chief 12/17/2026: "I like them in ()").
+   Ways people type an agency -> the short name the app uses. '' = Summerville (home team, no brackets: gear, certs and sign-in match the plain name). */
+const AGENCY_ALIAS = {'':['summerville','summerville fire','summerville fire & rescue','summerville fire and rescue','summerville fire rescue','summerville fire-rescue','sfr','sfd'],
+  'Berkeley EMS':['berkeley ems','berkeley county ems','bcems','berkeley co ems','berkeley county emergency medical services'],
+  'BCSO':['bcso','berkeley sheriff','berkeley county sheriff','berkeley county sheriffs office',"berkeley county sheriff's office",'berkeley so','berkeley county so'],
+  'Berkeley Aux':['berkeley aux','berkeley county aux','berkeley auxiliary','berkeley county auxiliary'],
+  'DCSO':['dcso','dorchester sheriff','dorchester county sheriff',"dorchester county sheriff's office",'dorchester county sheriffs office'],
+  'SCDNR':['scdnr','dnr','sc dnr','sc dept. of natural resources','sc department of natural resources']};
+function agencyKey(a){ const t=String(a||'').toLowerCase().replace(/[.’']/g,m=>m==='.'?'.':"'").replace(/\s+/g,' ').trim(); if(!t) return null;
+  for(const [k,l] of Object.entries(AGENCY_ALIAS)) if(l.includes(t)||l.includes(t.replace(/'/g,''))||l.includes(t.replace(/\./g,''))) return k; return null; }
+function capName(n){ return /[A-Z]/.test(n)? n : n.replace(/(^|[\s\-'])([a-z])/g,(m,a,b)=>a+b.toUpperCase()); }
+/* clean a typed diver name; pick = agency chosen in the picker (wins over anything typed) */
+function cleanDiverName(raw, pick){ let n=String(raw||'').replace(/[\u00a0\s]+/g,' ').trim(), a='';
+  const m=/^(.*?)\s*[(\[]\s*([^()\[\]]+?)\s*[)\]]\s*$/.exec(n); if(m){ n=m[1]; a=m[2]; }
+  else { const low=n.toLowerCase(); let best=''; Object.values(AGENCY_ALIAS).flat().forEach(al=>{ if(low.endsWith(' '+al) && al.length>best.length) best=al; }); if(best){ a=n.slice(n.length-best.length); n=n.slice(0,n.length-best.length).trim(); } }
+  n=capName(n.replace(/[,\-–]+$/,'').trim()); if(pick!=null && pick!=='?') a=pick;
+  const k=agencyKey(a); const ag= k!=null? k : a.trim(); return n? (ag? n+' ('+ag+')' : n) : ''; }
 function agencyPatch(n){ const a=splitAgency(n).agency; return AGENCY_PATCH[a]||''; }
+function rosterName(n, px){ return splitAgency(n).agency? patchIn(n,px)+esc(n) : `<img src="${PATCH}" alt="" style="height:${px}px;width:auto;vertical-align:-0.25em;margin-right:5px">${esc(n)} (Summerville)`; }
 function patchIn(n, px){ const i=patchImg(n, px||18); return i? i.replace('vertical-align:middle','vertical-align:-0.25em;margin-right:5px') : ''; }
 function patchImg(n, px){ const a=splitAgency(n).agency, src=AGENCY_PATCH[a]; return src? `<img src="${src}" alt="${esc(a)} patch" title="${esc(AGENCY_FULL[a]||a)}" style="height:${px}px;width:auto;flex:none;vertical-align:middle">` : ''; }
 const LIVE_URL = 'https://usar301-sfr.github.io/sfr-dive/';
@@ -959,7 +977,7 @@ function bindGear(){ $$('[data-gear]').forEach(b=>b.onclick=e=>{ e.preventDefaul
 VIEWS.divers = () => { const stock=liveGear(gearOf(STOCK)), free=ponies().filter(c=>!c.diver);
   return `<h1>Divers &amp; issued gear</h1><p class="sub">Each diver's pony cylinder and gear – team-issued and personal. The 80s are a shared pool, not assigned.</p>
    ${S.divers.map(n=>{ const g=liveGear(gearOf(n)), p=ponyOf(n), w=gearWorst(g), t=g.filter(x=>x.owner==='Team').length;
-     return `<button class="cyl ${w==='ok'?'':w}" data-diver="${esc(n)}"><div class="mid"><div class="row" style="justify-content:space-between"><div class="nm">${patchIn(n,30)}${esc(n)}</div>${w!=='ok'?`<span class="badge b-${w}">${w==='over'?'Service overdue':w==='soon'?'Service due soon':'Item out of service'}</span>`:''}</div>
+     return `<button class="cyl ${w==='ok'?'':w}" data-diver="${esc(n)}"><div class="mid"><div class="row" style="justify-content:space-between"><div class="nm">${rosterName(n,30)}</div>${w!=='ok'?`<span class="badge b-${w}">${w==='over'?'Service overdue':w==='soon'?'Service due soon':'Item out of service'}</span>`:''}</div>
        <div class="meta">${g.length} item${g.length===1?'':'s'} · ${t} team · ${g.length-t} personal</div>
        <div class="dues">${p.length? p.map(c=>`<span class="due">🫧 ${esc(c.label)}</span>`).join('') : '<span class="due soon">No pony assigned</span>'}</div></div></button>`; }).join('')}
    <button class="cyl" data-diver="${STOCK}" style="border-left-color:#8c9bd6"><div class="mid"><div class="nm">Team stock</div><div class="meta">${stock.length} team item${stock.length===1?'':'s'} not issued to anyone${free.length?' · unassigned ponies: '+free.map(c=>esc(c.label)).join(', '):''}</div></div></button>
@@ -1720,7 +1738,7 @@ function fieldHtml([k,label,type], it){ const v=esc(it[k]??'');
   const t={tel:'tel',date:'date',time:'time',num:'text',ssn:'text'}[type]||'text', im={tel:'tel',num:'decimal',ssn:'numeric'}[type];
   return `<label class="f">${esc(label)}</label><input class="in" data-f="${k}" type="${t}" value="${v}" ${type==='time'?'step="1"':''} ${im?`inputmode="${im}"`:''} ${type==='ssn'?'autocomplete="off" placeholder="###-##-####"':''}>`; }
 /* people: the Dive Team roster, plus divers from other agencies (mutual aid) stored as "Name (AGENCY)" */
-const AGENCIES=[['SFR','Summerville Fire & Rescue'],['Berkeley EMS','Berkeley County EMS'],['BCSO',"Berkeley County Sheriff's Office"],['DCSO',"Dorchester County Sheriff's Office"],['SCDNR','SC Dept. of Natural Resources']];
+const AGENCIES=[['SFR','Summerville Fire & Rescue'],['Berkeley EMS','Berkeley County EMS'],['BCSO',"Berkeley County Sheriff's Office"],['Berkeley Aux','Berkeley County Aux'],['DCSO',"Dorchester County Sheriff's Office"],['SCDNR','SC Dept. of Natural Resources']];
 function splitAgency(s){ const m=/^(.*?)\s*\(([^()]+)\)\s*$/.exec(String(s||'')); return m? {name:m[1], agency:m[2]} : {name:String(s||''), agency:''}; }
 const agencyName = a => (AGENCIES.find(x=>x[0]===a)||[a,a])[1];
 function guestList(){ const out=new Set(); try{ JSON.parse(sget(GUEST_KEY)||'[]').forEach(x=>out.add(fixName(x))); }catch(e){}
@@ -2329,14 +2347,22 @@ function gearUse(g){ const tag=Object.keys(EQUIP_TO_CAT).find(k=>EQUIP_TO_CAT[k]
 /* admin: team roster */
 function diverAdmin(){
   openSheet(`<h3>Dive Team roster</h3><p class="sub">Divers who get an issued-gear page.</p>
-    ${S.divers.map(d=>`<div class="tl" style="align-items:center"><div style="flex:1"><b>${esc(d)}</b></div><button class="btn" data-ren="${esc(d)}" style="padding:8px 12px">Rename</button><button class="btn" data-rm="${esc(d)}" style="padding:8px 12px">Remove</button></div>`).join('')}
+    ${S.divers.map(d=>`<div class="tl" style="align-items:center"><div style="flex:1"><b>${rosterName(d,20)}</b></div><button class="btn" data-ren="${esc(d)}" style="padding:8px 12px">Rename</button><button class="btn" data-rm="${esc(d)}" style="padding:8px 12px">Remove</button></div>`).join('')}
     <p class="muted" style="font-size:12.5px">Rename fixes the spelling everywhere: roster, ponies, gear and the team dive log.</p>
-    <label class="f">Add a diver</label><div class="row"><input class="in" id="dvName" placeholder="First and last name" list="dvList"><button class="btn dark" id="dvAdd">Add</button></div>
+    <label class="f">Add a diver</label><input class="in" id="dvName" placeholder="First and last name" list="dvList" autocapitalize="words">
+    <label class="f">Agency</label><select class="in" id="dvAg"><option value="">Summerville Fire &amp; Rescue</option>${AGENCIES.filter(a=>a[0]!=='SFR').map(a=>`<option value="${esc(a[0])}">${esc(a[1])} (${esc(a[0])})</option>`).join('')}<option value="?">Other agency…</option></select>
+    <input class="in" id="dvAgO" placeholder="Agency, e.g. Charleston County Rescue" style="margin-top:6px" hidden>
+    <p class="muted" id="dvPrev" style="font-size:13px;margin:6px 0"></p><button class="btn dark block" id="dvAdd">＋ Add to the roster</button>
     <datalist id="dvList">${S.crew.map(c=>`<option>${esc(c.name)}</option>`).join('')}</datalist>`, ()=>{
     const save=async x=>{ try{ take(await api.saveDiver({name:S.adm.n,pin:S.adm.pin}, x)); toast('Roster saved'); diverAdmin(); render(); }catch(err){ toast(err.message); } };
-    $('#dvAdd').onclick=async()=>{ const nm=$('#dvName').value.trim(); await save({name:nm}); if(S.divers.includes(nm)) toast(nm+' added – tap them on Divers & issued gear to issue gear'); }; $('#dvName').onkeydown=e=>{ if(e.key==='Enter') $('#dvAdd').click(); }; $$('[data-rm]').forEach(b=>b.onclick=()=>{ if(!b.dataset.sure){ b.dataset.sure='1'; b.textContent='Sure?'; return; } save({name:b.dataset.rm, remove:true}); });
+    const pickAg=()=>{ const v=$('#dvAg').value; return v==='?'? ($('#dvAgO').value.trim()||'?') : v; };
+    const typed=()=>cleanDiverName($('#dvName').value, pickAg()==='?'? null : pickAg());
+    const prev=()=>{ const t=typed(); $('#dvAgO').hidden=$('#dvAg').value!=='?'; $('#dvPrev').innerHTML= t? 'Will be saved as <b>'+rosterName(t,16)+'</b>' : ''; };
+    $('#dvName').oninput=()=>{ const g=splitAgency(cleanDiverName($('#dvName').value)).agency; if(g && [...$('#dvAg').options].some(o=>o.value===g)) $('#dvAg').value=g; prev(); };
+    $('#dvAg').onchange=prev; $('#dvAgO').oninput=prev;
+    $('#dvAdd').onclick=async()=>{ const nm=typed(); if(!nm){ toast('Enter a name'); return; } if(S.divers.includes(nm)){ toast(nm+' is already on the roster'); return; } await save({name:nm}); if(S.divers.includes(nm)) toast(nm+' added – tap them on Divers & issued gear to issue gear'); }; $('#dvName').onkeydown=e=>{ if(e.key==='Enter') $('#dvAdd').click(); }; $$('[data-rm]').forEach(b=>b.onclick=()=>{ if(!b.dataset.sure){ b.dataset.sure='1'; b.textContent='Sure?'; return; } save({name:b.dataset.rm, remove:true}); });
     $$('[data-ren]').forEach(b=>b.onclick=()=>{ const n=b.dataset.ren; openSheet(`<h3>Rename</h3><p class="sub">Fixes ${esc(n)} everywhere: roster, ponies, gear and the team dive log.</p><input class="in" id="rnTo" value="${esc(n)}"><button class="btn primary block" id="rnGo" style="margin-top:10px">Save the new name</button>`, ()=>{
-      const i=$('#rnTo'); i.focus(); i.select(); $('#rnGo').onclick=()=>{ const to=i.value.trim(); if(!to||to===n){ diverAdmin(); return; } save({name:n, rename:to}); }; }); }); });
+      const i=$('#rnTo'); i.focus(); i.select(); $('#rnGo').onclick=()=>{ const to=cleanDiverName(i.value); if(!to||to===n){ diverAdmin(); return; } save({name:n, rename:to}); }; }); }); });
 }
 
 function render(){
