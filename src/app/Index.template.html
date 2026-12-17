@@ -259,6 +259,11 @@ const SOG = __SOG__;   // SOG 300.17 Dive Operations (text from the department's
 const DIVERS_SEED = __DIVERS__;
 const CREW_SEED = __CREW__;
 const PATCH = 'data:image/webp;base64,__PATCH__';
+/* other agencies' patches, by the agency written after the name: "Name (Berkeley EMS)" (Berkeley County EMS patch – Chief OK'd 12/17/2026) */
+const AGENCY_PATCH = {'Berkeley EMS':'data:image/webp;base64,__PATCH_BCEMS__'}; AGENCY_PATCH.BCEMS=AGENCY_PATCH['Berkeley EMS'];
+const AGENCY_FULL = {'Berkeley EMS':'Berkeley County EMS', BCEMS:'Berkeley County EMS'};
+function agencyPatch(n){ const a=splitAgency(n).agency; return AGENCY_PATCH[a]||''; }
+function patchImg(n, px){ const a=splitAgency(n).agency, src=AGENCY_PATCH[a]; return src? `<img src="${src}" alt="${esc(a)} patch" title="${esc(AGENCY_FULL[a]||a)}" style="height:${px}px;width:auto;flex:none;vertical-align:middle">` : ''; }
 const LIVE_URL = 'https://usar301-sfr.github.io/sfr-dive/';
 const SANDBOX_URL = LIVE_URL + 'sandbox/';
 /* ---------- storage helpers ---------- */
@@ -953,7 +958,7 @@ function bindGear(){ $$('[data-gear]').forEach(b=>b.onclick=e=>{ e.preventDefaul
 VIEWS.divers = () => { const stock=liveGear(gearOf(STOCK)), free=ponies().filter(c=>!c.diver);
   return `<h1>Divers &amp; issued gear</h1><p class="sub">Each diver's pony cylinder and gear – team-issued and personal. The 80s are a shared pool, not assigned.</p>
    ${S.divers.map(n=>{ const g=liveGear(gearOf(n)), p=ponyOf(n), w=gearWorst(g), t=g.filter(x=>x.owner==='Team').length;
-     return `<button class="cyl ${w==='ok'?'':w}" data-diver="${esc(n)}"><div class="mid"><div class="row" style="justify-content:space-between"><div class="nm">${esc(n)}</div>${w!=='ok'?`<span class="badge b-${w}">${w==='over'?'Service overdue':w==='soon'?'Service due soon':'Item out of service'}</span>`:''}</div>
+     return `<button class="cyl ${w==='ok'?'':w}" data-diver="${esc(n)}">${agencyPatch(n)?`<div style="display:flex;align-items:center;padding-right:10px">${patchImg(n,46)}</div>`:''}<div class="mid"><div class="row" style="justify-content:space-between"><div class="nm">${esc(n)}</div>${w!=='ok'?`<span class="badge b-${w}">${w==='over'?'Service overdue':w==='soon'?'Service due soon':'Item out of service'}</span>`:''}</div>
        <div class="meta">${g.length} item${g.length===1?'':'s'} · ${t} team · ${g.length-t} personal</div>
        <div class="dues">${p.length? p.map(c=>`<span class="due">🫧 ${esc(c.label)}</span>`).join('') : '<span class="due soon">No pony assigned</span>'}</div></div></button>`; }).join('')}
    <button class="cyl" data-diver="${STOCK}" style="border-left-color:#8c9bd6"><div class="mid"><div class="nm">Team stock</div><div class="meta">${stock.length} team item${stock.length===1?'':'s'} not issued to anyone${free.length?' · unassigned ponies: '+free.map(c=>esc(c.label)).join(', '):''}</div></div></button>
@@ -1035,7 +1040,7 @@ VIEWS.diver = () => { const n=S.sel, stock=n===STOCK; if(!stock && S.divers.inde
   list.forEach(g=>{ (groups[g.cat]=groups[g.cat]||[]).push(g); });
   const order=GEAR_CATS.map(c=>c[0]); const cats=Object.keys(groups).sort((a,b)=>(order.indexOf(a)+1||99)-(order.indexOf(b)+1||99));
   const p=stock? [] : ponyOf(n);
-  return `<h1>${stock?'Team stock':esc(n)}</h1><p class="sub">${stock?'Team gear not issued to anyone. Issue an item by editing it and picking a diver.':'Team-issued and personal gear. Tap an item to log service, turn it in, or edit it.'}</p>
+  return `<h1 ${!stock&&agencyPatch(n)?'style="display:flex;align-items:center;gap:12px"':''}>${stock?'Team stock':patchImg(n,56)+'<span>'+esc(n)+'</span>'}</h1><p class="sub">${stock?'Team gear not issued to anyone. Issue an item by editing it and picking a diver.':'Team-issued and personal gear. Tap an item to log service, turn it in, or edit it.'}</p>
    ${stock?'':`<div class="card row" style="justify-content:space-between"><div><div class="muted" style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.5px">Pony cylinder</div>
      ${p.length? p.map(c=>{ const s=cylState(c); return `<a href="#" data-cyl="${esc(c.id)}"><b style="font-size:17px">${esc(c.label)}</b></a> <span class="badge b-${s.st}">${esc(stLabel(c,s))}</span>`; }).join(' ') : '<b>None assigned</b>'}</div>
      <button class="btn" id="dPony">${p.length?'Change':'Assign'}</button></div>`}
@@ -1124,7 +1129,7 @@ VIEWS.issue = () => { const n=S.sel; const list=liveGear(gearOf(n)), team=list.f
   const tbl=gs=>`<div class="tblwrap"><table class="osha"><tr><th>Category</th><th>Item</th><th>Make / model</th><th>Size</th><th>Serial</th><th>Issued</th><th>Next service</th><th>Status</th></tr>
     ${gs.map(g=>{ const d=gearDue(g); return `<tr><td>${esc(g.cat)}</td><td><b>${esc(g.item)}</b></td><td>${esc([g.make,g.model].filter(Boolean).join(' '))}</td><td>${esc(g.size)}</td><td>${esc(g.serial)}</td><td>${esc(g.issued)}</td><td class="${['over','soon'].includes(d.st)?d.st:''}">${d.next?fm(d.next):''}</td><td>${esc(g.status)}</td></tr>`; }).join('')||'<tr><td colspan="8">None</td></tr>'}</table></div>`;
   return `<div class="noprint"><h1>Issue sheet</h1><p class="sub">${esc(n)}'s gear on one page, with a signature line for team-issued gear. Print or save as PDF.</p><button class="btn primary block" id="isGo">🖨 Print / save as PDF</button></div>
-   <div class="card"><div class="osha-h"><img src="${PATCH}" alt=""><div><b>Summerville Fire &amp; Rescue – Dive Team</b><b style="font-size:16px">ISSUED EQUIPMENT RECORD – ${esc(n.toUpperCase())}</b><div class="muted" style="font-size:12px">Printed ${today().toLocaleDateString('en-US')}</div></div></div>
+   <div class="card"><div class="osha-h"><img src="${PATCH}" alt="">${agencyPatch(n)?`<img src="${agencyPatch(n)}" alt="">`:''}<div><b>Summerville Fire &amp; Rescue – Dive Team${AGENCY_FULL[splitAgency(n).agency]?' · '+esc(AGENCY_FULL[splitAgency(n).agency]):''}</b><b style="font-size:16px">ISSUED EQUIPMENT RECORD – ${esc(n.toUpperCase())}</b><div class="muted" style="font-size:12px">Printed ${today().toLocaleDateString('en-US')}</div></div></div>
    <p style="margin:6px 0"><b>Pony cylinder:</b> ${p.length? p.map(c=>esc(c.label)+' (S/N '+esc(c.serial)+')').join(', ') : 'None assigned'}</p>
    <h2 style="margin-top:12px">Team-issued equipment</h2>${tbl(team)}
    <h2>Personal equipment used on the team</h2>${tbl(per)}
@@ -1714,7 +1719,7 @@ function fieldHtml([k,label,type], it){ const v=esc(it[k]??'');
   const t={tel:'tel',date:'date',time:'time',num:'text',ssn:'text'}[type]||'text', im={tel:'tel',num:'decimal',ssn:'numeric'}[type];
   return `<label class="f">${esc(label)}</label><input class="in" data-f="${k}" type="${t}" value="${v}" ${type==='time'?'step="1"':''} ${im?`inputmode="${im}"`:''} ${type==='ssn'?'autocomplete="off" placeholder="###-##-####"':''}>`; }
 /* people: the Dive Team roster, plus divers from other agencies (mutual aid) stored as "Name (AGENCY)" */
-const AGENCIES=[['SFR','Summerville Fire & Rescue'],['BCSO',"Berkeley County Sheriff's Office"],['DCSO',"Dorchester County Sheriff's Office"],['SCDNR','SC Dept. of Natural Resources']];
+const AGENCIES=[['SFR','Summerville Fire & Rescue'],['Berkeley EMS','Berkeley County EMS'],['BCSO',"Berkeley County Sheriff's Office"],['DCSO',"Dorchester County Sheriff's Office"],['SCDNR','SC Dept. of Natural Resources']];
 function splitAgency(s){ const m=/^(.*?)\s*\(([^()]+)\)\s*$/.exec(String(s||'')); return m? {name:m[1], agency:m[2]} : {name:String(s||''), agency:''}; }
 const agencyName = a => (AGENCIES.find(x=>x[0]===a)||[a,a])[1];
 function guestList(){ const out=new Set(); try{ JSON.parse(sget(GUEST_KEY)||'[]').forEach(x=>out.add(fixName(x))); }catch(e){}

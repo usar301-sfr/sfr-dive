@@ -10,7 +10,7 @@ os.makedirs('github/sandbox', exist_ok=True)
 rd = lambda f: open(f).read().strip()
 t = open('Index.template.html').read()
 t = (t.replace('/*__QRLIB__*/', open('qrcode.js').read())
-      .replace('__PATCH__', rd('patch_b64.txt')).replace('__FAVICON__', rd('favicon_b64.txt'))
+      .replace('__PATCH_BCEMS__', rd('patch_bcems_b64.txt')).replace('__PATCH__', rd('patch_b64.txt')).replace('__FAVICON__', rd('favicon_b64.txt'))
       .replace('__SEED__', rd('seed.json')).replace('__GEAR__', rd('gear_seed.json')).replace('__DIVES__', rd('dives_seed.json')).replace('__SOG__', rd('sog.json')).replace('__DIVERS__', rd('divers.json')).replace('__CREW__', rd('crew.json')).replace('__LOCATIONS__', rd('locations_seed.json')))
 assert '__' + 'SEED__' not in t and '__PATCH' + '__' not in t
 open('Index.html', 'w').write(t.replace('__GH_HEAD__', ''))
