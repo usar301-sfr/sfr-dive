@@ -53,7 +53,7 @@ const ctx = { console, Date, JSON, Math, String, Number, Object, Array, RegExp, 
   UrlFetchApp: { fetch: (url, opt) => { fetchLog.push({ url, ua: opt && opt.headers && opt.headers['User-Agent'] }); const j = fetchRoutes(url);
     return { getResponseCode: () => (j ? 200 : 404), getContentText: () => JSON.stringify(j || {}) }; } } };
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync('Code.gs', 'utf8') + '\nthis.__t={setup,getData,logEntry,adminLogin,saveCyl,deleteCyl,api_,readCyls_,gearEntry,deleteGear,saveDiver,saveDive,deleteDive,lookupConditions,savePhoto,getPhoto,deletePhoto,boardSync,listBoards,deleteBoard,boardDiff,boardOf,findBoard,saveQuals,deleteQual,formsSync,setTeamPin,sendFeedback,myFeedback,listFeedback,updateFeedback};', ctx);
+vm.runInContext(fs.readFileSync('Code.gs', 'utf8') + '\nthis.__t={setup,getData,logEntry,adminLogin,saveCyl,deleteCyl,api_,readCyls_,gearEntry,deleteGear,saveDiver,saveDive,deleteDive,lookupConditions,savePhoto,getPhoto,deletePhoto,boardSync,listBoards,deleteBoard,boardDiff,boardOf,findBoard,saveQuals,deleteQual,editQual,formsSync,setTeamPin,sendFeedback,myFeedback,listFeedback,updateFeedback};', ctx);
 const G = ctx.__t, cyl = () => ss.getSheetByName('Cylinders');
 const err = (f, re) => { try { f(); } catch (e) { assert.match(e.message, re); return; } assert.fail('expected error ' + re); };
 
@@ -330,6 +330,17 @@ assert.ok(JSON.parse(G.api_('getData', []).t).result.cyls.length === 2);
   const row = ss.getSheetByName('Quals').data[1]; assert.strictEqual(row[8], 'Pass · 11:20'); assert.strictEqual(row[2], 'Swim test');
   err(() => G.deleteQual({ name: 'Chris Savage', pin: 'nope' }, 'Q-0002'), /PIN|admin/i);
   d = J(G.deleteQual(A, 'Q-0002')); assert.deepStrictEqual(d.quals.map(q => q.id), ['Q-0001', 'Q-0003']);
+  // fix a wrong date in place (v16): owner or admin; same ID; future dates still refused
+  const fix = { id: 'Q-0001', kind: 'SWIM', diver: 'Kevin Pool', date: '2025-10-15', evaluator: 'Chris Savage', events: all };
+  err(() => G.editQual({ name: 'Kevin Pool', qual: fix }), /Only Chris Savage or an admin/);
+  err(() => G.editQual({ name: 'Chris Savage', qual: Object.assign({}, fix, { date: '2099-01-01' }) }), /future/);
+  err(() => G.editQual({ name: 'Chris Savage', qual: Object.assign({}, fix, { id: 'Q-0999' }) }), /not found/);
+  d = J(G.editQual({ name: 'Chris Savage', qual: fix }));
+  assert.deepStrictEqual(d.quals.map(q => q.id), ['Q-0001', 'Q-0003']); assert.strictEqual(d.quals[0].date, '2025-10-15'); assert.ok(/^Chris Savage \(edited by Chris Savage /.test(d.quals[0].by));
+  d = J(G.editQual({ name: 'Kevin Pool', auth: A, qual: Object.assign({}, fix, { date: '2025-10-16' }) }));   // admin PIN lets anyone's record be fixed
+  assert.strictEqual(d.quals[0].date, '2025-10-16'); assert.ok(/^Chris Savage \(edited by Kevin Pool /.test(d.quals[0].by), d.quals[0].by);
+  d = J(G.editQual({ name: 'Chris Savage', qual: { id: 'Q-0003', kind: 'CERT', diver: 'Kevin Pool', agency: 'ERDI', level: 'ERD Supervisor', date: '2025-07-01' } }));
+  assert.strictEqual(d.quals[1].level, 'ERD Supervisor'); assert.strictEqual(d.quals[1].date, '2025-07-01');
 }
 { // owning agency on gear (Gear R) and cylinders (Cylinders W) – v13
   const J = x => JSON.parse(JSON.stringify(x));

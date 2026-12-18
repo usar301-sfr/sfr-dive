@@ -42,7 +42,7 @@ const LOG_HEADERS = ['Timestamp', 'Action', 'Item ID', 'Item', 'Serial', 'Result
 const CREW_HEADERS = ['Shift', 'Unit', 'Position', 'Name'];
 const ADMIN_HEADERS = ['Name', 'PIN'];
 const SEED_ADMINS = ['Chris Savage'];
-const API_VERSION = 15;   // 15: Help & suggestions (Feedback tab) · 14: shared witness/victim forms behind the team PIN (Forms + Settings tabs) · 8: shared dive boards · 9: 4-digit board codes · 10: rename a diver · 11: ERDI certs + swim tests (Quals tab) · 12: cert agency, facility, instructor · 13: owning agency on cylinders (W) and gear (R)
+const API_VERSION = 16;   // 16: edit a swim test / certification (editQual) · 15: Help & suggestions (Feedback tab) · 14: shared witness/victim forms behind the team PIN (Forms + Settings tabs) · 8: shared dive boards · 9: 4-digit board codes · 10: rename a diver · 11: ERDI certs + swim tests (Quals tab) · 12: cert agency, facility, instructor · 13: owning agency on cylinders (W) and gear (R)
 const QUALS = 'Quals';
 const QUAL_HEADERS = ['ID', 'Diver', 'Type', 'Certification', 'Cert #', 'Date', 'Expires', 'Result', '500 m swim', '15-min tread', '800 m MSF swim', '100 m tow', 'Evaluator', 'Notes', 'Logged By', 'Logged At', 'Agency', 'Facility', 'Instructor'];   // Agency/Facility/Instructor added v12 (last, so older tabs keep their columns)
 const BOARDS = 'Boards';
@@ -161,6 +161,7 @@ const API_FNS = {
   saveDiver: (auth, x) => saveDiver(auth, x),
   saveQuals: (entry) => saveQuals(entry),
   deleteQual: (auth, id) => deleteQual(auth, id),
+  editQual: (entry) => editQual(entry),
   saveDive: (entry) => saveDive(entry),
   deleteDive: (auth, id) => deleteDive(auth, id),
   lookupConditions: (lat, lng, whenIso) => lookupConditions(lat, lng, whenIso),
@@ -467,6 +468,26 @@ function saveQuals(entry) {
       ev(q, 's500'), ev(q, 'tread'), ev(q, 'msf800'), ev(q, 'tow100'), clean_(q.evaluator, 80), clean_(q.notes, 500), who, now,
       clean_(q.agency, 40), clean_(q.facility, 120), clean_(q.instructor, 120)]);
     sh.getRange(sh.getLastRow() + 1, 1, rows.length, QUAL_HEADERS.length).setValues(rows);
+  });
+  return getData();
+}
+/** entry = {name, auth?, qual:{id, …}} – fix a saved swim test or certification in place (same ID). Admin, or whoever entered it. */
+function editQual(entry) {
+  const who = clean_(entry && entry.name, 60); if (!who) throw new Error('Sign in first');
+  const q0 = (entry && entry.qual) || {}, id = String(q0.id || '');
+  const tz = Session.getScriptTimeZone ? Session.getScriptTimeZone() : 'America/New_York';
+  const q = cleanQual(q0, Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd'));
+  let admin = false; if (entry.auth && entry.auth.pin) { auth_(entry.auth); admin = true; }
+  withLock_(() => {
+    const sh = qualSheet_(), r = findRow_(sh, id); if (r < 0) throw new Error('Record not found – it may have been deleted');
+    const row = sh.getRange(r, 1, 1, QUAL_HEADERS.length).getValues()[0], by = String(row[14] || '');
+    const owner = by.replace(/ \(edited.*$/, '').split(' – ')[0].trim().toLowerCase();
+    if (!admin && owner !== who.toLowerCase()) throw new Error('Only ' + (by.split(' (')[0] || 'the person who entered it') + ' or an admin can change this record');
+    const ev = (k) => q.kind === 'SWIM' ? (q.events[k].pass ? 'Pass' : 'Fail') + (q.events[k].time ? ' · ' + q.events[k].time : '') : '';
+    const stamp = Utilities.formatDate(new Date(), tz, 'M/d/yyyy');
+    sh.getRange(r, 1, 1, QUAL_HEADERS.length).setValues([[id, clean_(q.diver, 80), q.kind === 'SWIM' ? 'Swim test' : 'Certification', clean_(q.level, 80), clean_(q.number, 40), q.date, q.expires, q.result,
+      ev('s500'), ev('tread'), ev('msf800'), ev('tow100'), clean_(q.evaluator, 80), clean_(q.notes, 500), by.replace(/ \(edited.*$/, '') + ' (edited by ' + who + ' ' + stamp + ')', row[15],
+      clean_(q.agency, 40), clean_(q.facility, 120), clean_(q.instructor, 120)]]);
   });
   return getData();
 }

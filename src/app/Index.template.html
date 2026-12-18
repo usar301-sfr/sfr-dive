@@ -470,6 +470,11 @@ const demo = {
   async saveQuals(e){ if(!e||!e.name) throw new Error('Sign in first'); const d=this.load(); d.quals=d.quals||[]; const clean=(e.quals||[]).map(q=>cleanQual(q, todayIso())); if(!clean.length) throw new Error('Nothing to save');
     let n=0; d.quals.forEach(q=>{ const m=/^Q-(\d+)$/.exec(q.id); if(m) n=Math.max(n,+m[1]); }); const at=new Date().toISOString();
     clean.forEach(q=>d.quals.push(Object.assign(q, {id:'Q-'+String(++n).padStart(4,'0'), by:e.name, at}))); this.save(d); return this.getData(); },
+  async editQual(e){ if(!e||!e.name) throw new Error('Sign in first'); const d=this.load(); d.quals=d.quals||[]; const q0=(e&&e.qual)||{}, q=cleanQual(q0, todayIso());
+    let admin=false; if(e.auth&&e.auth.pin){ this.auth(e.auth); admin=true; }
+    const i=d.quals.findIndex(x=>x.id===q0.id); if(i<0) throw new Error('Record not found – it may have been deleted'); const old=d.quals[i], by=String(old.by||'').replace(/ \(edited.*$/,'');
+    if(!admin && by.toLowerCase()!==String(e.name).toLowerCase()) throw new Error('Only '+(by||'the person who entered it')+' or an admin can change this record');
+    d.quals[i]=Object.assign(q,{id:old.id, by:by+' (edited by '+e.name+' '+new Date().toLocaleDateString('en-US')+')', at:old.at}); this.save(d); return this.getData(); },
   async deleteQual(a,id){ this.auth(a); const d=this.load(); d.quals=(d.quals||[]).filter(q=>q.id!==id); this.save(d); return this.getData(); }
 };
 /*<SHARED>*/
@@ -695,6 +700,7 @@ const api = {
   saveDiver: (a,x) => LIVE? gas('saveDiver', a, x) : demo.saveDiver(a,x),
   saveQuals: e => LIVE? gas('saveQuals', e) : demo.saveQuals(e),
   deleteQual: (a,id) => LIVE? gas('deleteQual', a, id) : demo.deleteQual(a,id),
+  editQual: e => LIVE? gas('editQual', e) : demo.editQual(e),
   saveDive: e => LIVE? gas('saveDive', e) : demo.saveDive(e),
   deleteDive: (a,id) => LIVE? gas('deleteDive', a, id) : demo.deleteDive(a,id),
   savePhoto: e => LIVE? gas('savePhoto', e) : demo.savePhoto(e),
@@ -1165,10 +1171,19 @@ VIEWS.quals = () => { const people=qualPeople().filter(inAgf).sort((a,b)=>(S.div
        <div style="flex:1"><b>${patchIn(n,20)}${esc(n)}</b><div class="muted" style="font-size:12.5px">${c? esc(c.level)+(certsOf(n).length>1?' · +'+(certsOf(n).length-1)+' more':'') : 'No certifications on file'}</div></div>${swimBadge(d)}</button>`; }).join('')||'<div class="empty">No divers yet.</div>'}</div>
    <p class="muted" style="font-size:12.5px">Berkeley County and other agencies’ divers can be added too – pick “Someone else – other agency” when you record a swim test or certification.</p>`; };
 BIND.quals = () => { bindAgf(); $('#qMine')&&($('#qMine').onclick=()=>qualSheet(S.me.name)); $('#qSwim').onclick=()=>swimTestSheet(); $('#qCert').onclick=()=>certSheet(''); $$('[data-q]').forEach(b=>b.onclick=()=>qualSheet(b.dataset.q)); };
+/* fix a saved swim test or certification: admin, or whoever entered it */
+const qualOwner = q => String(q.by||'').replace(/ \(edited.*$/,'').split(' – ')[0].trim();
+const canEditQual = q => !!S.me && (isAdmin() || qualOwner(q).toLowerCase()===S.me.name.toLowerCase());
+const qualBtns = q => (canEditQual(q)||isAdmin())? `<div class="btns" style="margin-top:6px">${canEditQual(q)?`<button class="btn" data-qedit="${esc(q.id)}" style="padding:6px 10px">✏️ Fix this record</button>`:''}${isAdmin()?`<button class="btn" data-qdel="${esc(q.id)}" style="padding:6px 10px">Delete (admin – for mistakes)</button>`:''}</div>` : '';
+async function saveQualEdit(q){ const auth=isAdmin()? {name:S.adm.n, pin:S.adm.pin} : null;
+  if(LIVE && (S.apiV||0) < 16){   // older Code.gs: an admin can still fix it by saving the corrected copy and deleting the wrong one
+    if(!auth) throw new Error('Fixing a record needs the latest Code.gs – ask the Chief, or ask an admin to fix it');
+    const d=await api.saveQuals({name:S.me.name, unit:S.me.unit, quals:[Object.assign({},q,{id:''})]}); take(d); return take(await api.deleteQual(auth, q.id)); }
+  return take(await api.editQual({name:S.me.name, auth, qual:q})); }
 function certCard(q){ const ag=certAgency(q);
   return `<div class="card" style="padding:10px 12px;border-left:5px solid ${ag==='ERDI'?'var(--red)':ag==='SDI'||ag==='TDI'?'var(--blue)':'var(--line)'}"><div class="row" style="justify-content:space-between;gap:8px"><div>${ag?`<span class="badge ${ag==='ERDI'?'b-over':'b-pend'}">${esc(ag)}</span> `:''}<b style="font-size:16px">${esc(q.level)}</b></div><span class="muted" style="font-size:12.5px;white-space:nowrap">${niceDay(q.date)}</span></div>
     <div class="muted" style="font-size:13px;margin-top:4px">${[q.number?'Cert / member # '+esc(q.number):'', q.facility?'Facility: '+esc(q.facility):'', q.instructor?'Instructor: '+esc(q.instructor):'', q.expires?'Expires '+niceDay(q.expires):'', q.notes?esc(q.notes):''].filter(Boolean).join('<br>')}<br><span style="font-size:12px">Entered by ${esc(q.by||'')}</span></div>
-    ${isAdmin()?`<button class="btn" data-qdel="${esc(q.id)}" style="margin-top:6px;padding:6px 10px">Delete (admin – for mistakes)</button>`:''}</div>`; }
+    ${qualBtns(q)}</div>`; }
 function qualSheet(n){ const certs=certsOf(n), swims=qualsOf(n).filter(q=>q.kind==='SWIM').sort((a,b)=>b.date.localeCompare(a.date)), d=swimState(n);
   const evTxt=q=>SWIM_EVENTS.map(([k,l])=>`${q.events[k]&&q.events[k].pass?'✅':'❌'} ${esc(l.split(' (')[0].split(' –')[0])}${q.events[k]&&q.events[k].time?' '+esc(q.events[k].time):''}`).join('<br>');
   openSheet(`<h3>${esc(n)}</h3><p class="sub">${swimBadge(d)}${d.last?' · swim test last passed '+niceDay(d.last.date):''}</p>
@@ -1176,28 +1191,47 @@ function qualSheet(n){ const certs=certsOf(n), swims=qualsOf(n).filter(q=>q.kind
     <h2>🏅 Certifications · ${certs.length}</h2>${certs.map(certCard).join('')||'<div class="card empty">No certifications on file yet.</div>'}
     <h2>🏊 Swim tests · ${swims.length}</h2>${swims.map(q=>`<div class="card" style="padding:10px 12px"><div class="row" style="justify-content:space-between"><b>${q.result==='Pass'?'<span style="color:var(--ok)">Pass</span>':'<span style="color:var(--over)">Not passed</span>'}</b><span class="muted" style="font-size:12.5px">${niceDay(q.date)}</span></div>
       <div class="muted" style="font-size:13px;margin-top:4px">${evTxt(q)}<br>Evaluator: ${esc(q.evaluator)}${q.notes?'<br>'+esc(q.notes):''}<br>Entered by ${esc(q.by||'')}</div>
-      ${isAdmin()?`<button class="btn" data-qdel="${esc(q.id)}" style="margin-top:6px;padding:6px 10px">Delete (admin – for mistakes)</button>`:''}</div>`).join('')||'<div class="card empty">No swim tests on file yet.</div>'}`, ()=>{
+      ${qualBtns(q)}</div>`).join('')||'<div class="card empty">No swim tests on file yet.</div>'}
+    ${S.me&&!isAdmin()&&qualsOf(n).some(q=>!canEditQual(q))?'<p class="muted" style="font-size:12.5px">Records can be fixed by the person who entered them or by an admin.</p>':''}`, ()=>{
     $('#qsSwim').onclick=()=>swimTestSheet([n]); $('#qsCert').onclick=()=>certSheet(n);
+    $$('[data-qedit]').forEach(b=>b.onclick=()=>{ const q=S.quals.find(x=>x.id===b.dataset.qedit); if(!q) return; q.kind==='SWIM'? swimEditSheet(q) : certSheet(q.diver, q); });
     $$('[data-qdel]').forEach(b=>b.onclick=async()=>{ if(!b.dataset.sure){ b.dataset.sure='1'; b.textContent='Tap again to delete'; return; } try{ take(await api.deleteQual({name:S.adm.n,pin:S.adm.pin}, b.dataset.qdel)); toast('Deleted'); render(); qualSheet(n); }catch(e){ toast(e.message); } }); }); }
-function certSheet(n){ if(!S.me){ signIn(()=>certSheet(n)); return; }
+function certSheet(n, ed){ if(!S.me){ signIn(()=>certSheet(n, ed)); return; } const E=ed||{}, edAg=ed? (CERT_AGENCIES.includes(certAgency(ed))? certAgency(ed) : 'Other') : 'ERDI';
   const sugg=ag=>(CERT_SUGGEST[ag]||[]).map(x=>`<option value="${esc(x)}">`).join('');
-  openSheet(`<h3>Add a certification</h3><p class="sub">Copy it from the card – ERDI, SDI, TDI or any other agency.</p>${personSelect('diver','Diver',n)}
-    <label class="f">Agency</label><div class="seg" id="cAg" style="flex-wrap:wrap">${CERT_AGENCIES.map((a,i)=>`<button type="button" class="chip ${i===0?'on':''}" data-ag="${a}">${a}</button>`).join('')}</div>
-    <input class="in" id="cAgX" placeholder="Agency name" style="margin-top:6px;display:none">
-    <label class="f">Rating (as it reads on the card)</label><input class="in" id="cLvl" list="cSug" placeholder="e.g. ERD Supervisor" autocomplete="off"><datalist id="cSug">${sugg('ERDI')}</datalist>
-    <div class="row"><div style="flex:1"><label class="f">Cert / member #</label><input class="in" id="cNum"></div><div style="flex:1"><label class="f">Date</label><input class="in" id="cDate" type="date" value="${todayIso()}"></div></div>
-    <label class="f">Facility</label><input class="in" id="cFac" placeholder="e.g. Summerville Fire-Rescue">
-    <label class="f">Instructor</label><input class="in" id="cInst" placeholder="Name and member #">
-    <label class="f">Expires (if it does)</label><input class="in" id="cExp" type="date">
-    <label class="f">Notes</label><input class="in" id="cNotes"><div style="height:12px"></div>
-    <button class="btn primary block" id="cGo">Save</button><button class="btn block" id="cMore" style="margin-top:8px">Save and add another for this diver</button>`, ()=>{
-    const sh=$('#sheet'); let ag='ERDI'; bindPicks(sh);
+  openSheet(`<h3>${ed?'✏️ Fix this certification':'Add a certification'}</h3><p class="sub">${ed?'Change anything that’s wrong and save. It keeps its place in the records.':'Copy it from the card – ERDI, SDI, TDI or any other agency.'}</p>${personSelect('diver','Diver',n)}
+    <label class="f">Agency</label><div class="seg" id="cAg" style="flex-wrap:wrap">${CERT_AGENCIES.map(a=>`<button type="button" class="chip ${a===edAg?'on':''}" data-ag="${a}">${a}</button>`).join('')}</div>
+    <input class="in" id="cAgX" placeholder="Agency name" value="${edAg==='Other'?esc(E.agency||''):''}" style="margin-top:6px;display:${edAg==='Other'?'block':'none'}">
+    <label class="f">Rating (as it reads on the card)</label><input class="in" id="cLvl" list="cSug" placeholder="e.g. ERD Supervisor" autocomplete="off" value="${esc(E.level||'')}"><datalist id="cSug">${sugg(edAg)}</datalist>
+    <div class="row"><div style="flex:1"><label class="f">Cert / member #</label><input class="in" id="cNum" value="${esc(E.number||'')}"></div><div style="flex:1"><label class="f">Date</label><input class="in" id="cDate" type="date" max="${todayIso()}" value="${esc(E.date||todayIso())}"></div></div>
+    <label class="f">Facility</label><input class="in" id="cFac" placeholder="e.g. Summerville Fire-Rescue" value="${esc(E.facility||'')}">
+    <label class="f">Instructor</label><input class="in" id="cInst" placeholder="Name and member #" value="${esc(E.instructor||'')}">
+    <label class="f">Expires (if it does)</label><input class="in" id="cExp" type="date" value="${esc(E.expires||'')}">
+    <label class="f">Notes</label><input class="in" id="cNotes" value="${esc(E.notes||'')}"><div style="height:12px"></div>
+    <button class="btn primary block" id="cGo">${ed?'Save the fix':'Save'}</button>${ed?'':'<button class="btn block" id="cMore" style="margin-top:8px">Save and add another for this diver</button>'}`, ()=>{
+    const sh=$('#sheet'); let ag=edAg; bindPicks(sh);
     $$('[data-ag]').forEach(b=>b.onclick=()=>{ ag=b.dataset.ag; $$('[data-ag]').forEach(x=>x.classList.toggle('on', x===b)); $('#cAgX').style.display=ag==='Other'?'block':'none'; $('#cSug').innerHTML=sugg(ag); $('#cLvl').focus(); });
     const save=async more=>{ if(pickNeedsAgency(sh,'diver')){ toast('Pick their agency (under the name)'); return; } const diver=pickVal(sh,'diver');
       const q={kind:'CERT', diver, agency: ag==='Other'? $('#cAgX').value.trim() : ag, level:$('#cLvl').value, number:$('#cNum').value, date:$('#cDate').value, expires:$('#cExp').value, facility:$('#cFac').value, instructor:$('#cInst').value, notes:$('#cNotes').value};
-      try{ cleanQual(q, todayIso()); $('#cGo').disabled=$('#cMore').disabled=true; take(await api.saveQuals({name:S.me.name, unit:S.me.unit, quals:[q]})); toast('Saved – '+q.level); render(); more? certSheet(diver) : qualSheet(diver); }
-      catch(e){ toast(e.message); $('#cGo').disabled=$('#cMore').disabled=false; } };
-    $('#cGo').onclick=()=>save(false); $('#cMore').onclick=()=>save(true); }); }
+      const dis=v=>{ $('#cGo').disabled=v; if($('#cMore')) $('#cMore').disabled=v; };
+      try{ cleanQual(q, todayIso()); dis(true);
+        if(ed){ q.id=ed.id; await saveQualEdit(q); toast('Fixed – '+q.level); render(); qualSheet(diver); return; }
+        take(await api.saveQuals({name:S.me.name, unit:S.me.unit, quals:[q]})); toast('Saved – '+q.level); render(); more? certSheet(diver) : qualSheet(diver); }
+      catch(e){ toast(e.message); dis(false); } };
+    $('#cGo').onclick=()=>save(false); $('#cMore')&&($('#cMore').onclick=()=>save(true)); }); }
+/* fix one saved swim test: date, evaluator, events, times, notes */
+function swimEditSheet(q){ if(!S.me){ signIn(()=>swimEditSheet(q)); return; }
+  openSheet(`<h3>✏️ Fix this swim test</h3><p class="sub">${esc(q.diver)} – change anything that’s wrong (the date, the evaluator, an event) and save. The swim status updates from the corrected date.</p>
+    <div class="row"><div style="flex:1"><label class="f">Date of the swim test</label><input class="in" id="seDate" type="date" max="${todayIso()}" value="${esc(q.date)}"></div><div style="flex:1">${personSelect('evaluator','Evaluator', q.evaluator||'')}</div></div>
+    <div class="card" style="padding:10px 12px"><div class="row" style="justify-content:space-between"><b>${esc(q.diver)}</b><button class="btn" id="seAll" style="padding:5px 10px;font-size:13px">All passed</button></div>
+      ${SWIM_EVENTS.map(([k,l])=>{ const e=(q.events||{})[k]||{}; return `<label class="row" style="padding:6px 0;border-top:1px solid var(--line);gap:8px"><input type="checkbox" data-ev="${k}" ${e.pass?'checked':''} style="width:22px;height:22px;flex:none"><span style="flex:1;font-size:13.5px">${esc(l)}</span><input class="in" data-tm="${k}" placeholder="time" value="${esc(e.time||'')}" style="width:78px;padding:6px 8px"></label>`; }).join('')}
+      <input class="in" id="seNotes" placeholder="Notes (required if an event wasn’t met)" value="${esc(q.notes||'')}" style="margin-top:6px"></div>
+    <button class="btn primary block" id="seGo" style="padding:14px">Save the fix</button>`, ()=>{
+    const sh=$('#sheet'); bindPicks(sh);
+    $('#seAll').onclick=()=>sh.querySelectorAll('[data-ev]').forEach(c=>c.checked=true);
+    $('#seGo').onclick=async()=>{ const events={}; SWIM_EVENTS.forEach(([k])=>{ events[k]={pass:sh.querySelector(`[data-ev="${k}"]`).checked, time:sh.querySelector(`[data-tm="${k}"]`).value}; });
+      const nq={id:q.id, kind:'SWIM', diver:q.diver, date:$('#seDate').value, evaluator:pickVal(sh,'evaluator'), events, notes:$('#seNotes').value};
+      const b=$('#seGo'); try{ cleanQual(nq, todayIso()); b.disabled=true; b.textContent='Saving…'; await saveQualEdit(nq); toast('Swim test fixed – '+niceDay(nq.date)); render(); qualSheet(q.diver); }
+      catch(e){ toast(e.message); b.disabled=false; b.textContent='Save the fix'; } }; }); }
 /* the annual swim test: run for the whole group, tick each event per diver */
 function swimTestSheet(only){ if(!S.me){ signIn(()=>swimTestSheet(only)); return; } const st={people: only? only.slice() : S.divers.slice()};
   const draw=()=>{ openSheet(`<h3>🏊 ERDI swim test</h3><p class="sub">Tick each event the diver met. All four = Pass. Leave a diver blank to skip them.</p>
