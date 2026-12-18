@@ -11,7 +11,9 @@ const CYL = 'Cylinders';
 const LOG = 'Log';
 const CREW = 'Crew';
 const ADMINS = 'Admins';
-const FORMS = 'Forms', SETTINGS = 'Settings';
+const FORMS = 'Forms', SETTINGS = 'Settings', FEEDBACK = 'Feedback';
+const FB_HEADERS = ['ID', 'Date', 'Name', 'Agency', 'Type', 'Screen', 'Message', 'Device', 'App build', 'Practice copy', 'Status', 'Reply', 'Updated By', 'Updated'];
+const FB_TYPES = ['Problem', 'Suggestion', 'Question'], FB_STATUS = ['New', 'Seen', 'Planned', 'Fixed', "Won't fix"];
 const FORM_HEADERS = ['Board ID', 'Form ID', 'Kind', 'Updated', 'Updated By', 'Data – shared incident forms, deleted with the board (14 days)'];
 const GEAR = 'Gear';
 const DIVERS = 'Divers';
@@ -40,7 +42,7 @@ const LOG_HEADERS = ['Timestamp', 'Action', 'Item ID', 'Item', 'Serial', 'Result
 const CREW_HEADERS = ['Shift', 'Unit', 'Position', 'Name'];
 const ADMIN_HEADERS = ['Name', 'PIN'];
 const SEED_ADMINS = ['Chris Savage'];
-const API_VERSION = 14;   // 14: shared witness/victim forms behind the team PIN (Forms + Settings tabs) · 8: shared dive boards · 9: 4-digit board codes · 10: rename a diver · 11: ERDI certs + swim tests (Quals tab) · 12: cert agency, facility, instructor · 13: owning agency on cylinders (W) and gear (R)
+const API_VERSION = 15;   // 15: Help & suggestions (Feedback tab) · 14: shared witness/victim forms behind the team PIN (Forms + Settings tabs) · 8: shared dive boards · 9: 4-digit board codes · 10: rename a diver · 11: ERDI certs + swim tests (Quals tab) · 12: cert agency, facility, instructor · 13: owning agency on cylinders (W) and gear (R)
 const QUALS = 'Quals';
 const QUAL_HEADERS = ['ID', 'Diver', 'Type', 'Certification', 'Cert #', 'Date', 'Expires', 'Result', '500 m swim', '15-min tread', '800 m MSF swim', '100 m tow', 'Evaluator', 'Notes', 'Logged By', 'Logged At', 'Agency', 'Facility', 'Instructor'];   // Agency/Facility/Instructor added v12 (last, so older tabs keep their columns)
 const BOARDS = 'Boards';
@@ -170,7 +172,11 @@ const API_FNS = {
   deleteBoard: (id, who) => deleteBoard(id, who),
   findBoard: (code) => findBoard(code),
   formsSync: (id, forms, pin, who) => formsSync(id, forms, pin, who),
-  setTeamPin: (auth, pin) => setTeamPin(auth, pin)
+  setTeamPin: (auth, pin) => setTeamPin(auth, pin),
+  sendFeedback: (fb) => sendFeedback(fb),
+  myFeedback: (name) => myFeedback(name),
+  listFeedback: (auth) => listFeedback(auth),
+  updateFeedback: (auth, id, status, reply) => updateFeedback(auth, id, status, reply)
 };
 function api_(fn, args) {
   let out;
@@ -307,7 +313,7 @@ function readAdmins_() {
 /** Everything the page needs in one call. */
 function getData() {
   return { cyls: readCyls_(), gear: readGear_(), divers: readDivers_(), dives: readDives_(), photos: readPhotos_(), quals: readQuals_(), log: readLog_(500), crew: readCrew_(), admins: readAdmins_().map(a => a.name), teamPinSet: !!teamPin_(),
-    serverTime: new Date().toISOString(), apiVersion: API_VERSION };
+    serverTime: new Date().toISOString(), apiVersion: API_VERSION, feedbackNew: feedbackNew_() };
 }
 
 /* ---------- writing ---------- */
@@ -773,6 +779,52 @@ function deleteBoard(id, who) {
   });
 }
 
+
+/* ---------- Help & suggestions (Chief 12/17/2026: three agencies on one app need one place to report problems and suggest fixes) ----------
+   Anyone signed in can send; they can see their own and the reply. Admins see them all, set a status and reply. Nothing is emailed. */
+function fbSheet_() {
+  const ss = SpreadsheetApp.getActive(); let sh = ss.getSheetByName(FEEDBACK);
+  if (!sh) { sh = ss.insertSheet(FEEDBACK); sh.getRange(1, 1, 1, FB_HEADERS.length).setValues([FB_HEADERS]).setFontWeight('bold').setBackground('#21409a').setFontColor('#ffffff'); sh.setFrozenRows(1); sh.getRange('A:N').setNumberFormat('@'); }
+  return sh;
+}
+function readFb_() {
+  const sh = SpreadsheetApp.getActive().getSheetByName(FEEDBACK); if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, FB_HEADERS.length).getDisplayValues().filter(r => String(r[0]).trim()).map(r => ({
+    id: r[0], date: r[1], name: r[2], agency: r[3], type: r[4], screen: r[5], message: r[6], device: r[7], build: r[8], practice: r[9],
+    status: r[10] || 'New', reply: r[11], updatedBy: r[12], updated: r[13] })).reverse();
+}
+function feedbackNew_() { try { return readFb_().filter(f => f.status === 'New').length; } catch (e) { return 0; } }
+function sendFeedback(fb) {
+  fb = fb || {}; const name = clean_(fb.name, 80).trim(), msg = String(fb.message || '').trim();
+  if (!name) throw new Error('Sign in first');
+  if (msg.length < 3) throw new Error('Say what happened or what you’d like changed');
+  const type = FB_TYPES.indexOf(fb.type) >= 0 ? fb.type : 'Suggestion';
+  let id;
+  withLock_(() => {
+    const sh = fbSheet_(), n = sh.getLastRow() - 1;
+    const ids = n > 0 ? sh.getRange(2, 1, n, 1).getDisplayValues().map(r => Number(String(r[0]).replace(/\D/g, '')) || 0) : [];
+    id = 'F-' + String((ids.length ? Math.max.apply(null, ids) : 0) + 1).padStart(4, '0');
+    sh.getRange(sh.getLastRow() + 1, 1, 1, FB_HEADERS.length).setValues([[id, new Date().toISOString(), name, clean_(fb.agency, 60), type,
+      clean_(fb.screen, 80), clean_(msg, 2000), clean_(fb.device, 160), clean_(fb.build, 20), fb.practice ? 'Yes' : '', 'New', '', '', '']]);
+  });
+  return { ok: true, id: id };
+}
+/** The signed-in person's own reports, with the status and any reply. */
+function myFeedback(name) {
+  const n = String(name || '').trim().toLowerCase(); if (!n) return [];
+  return readFb_().filter(f => f.name.toLowerCase() === n).slice(0, 50).map(f => ({ id: f.id, date: f.date, type: f.type, screen: f.screen, message: f.message, status: f.status, reply: f.reply, updated: f.updated }));
+}
+function listFeedback(a) { auth_(a); return readFb_(); }
+function updateFeedback(a, id, status, reply) {
+  const who = auth_(a);
+  if (FB_STATUS.indexOf(status) < 0) throw new Error('Pick a status');
+  withLock_(() => {
+    const sh = fbSheet_(), r = findRow_(sh, id);
+    if (r < 0) throw new Error('That report was not found');
+    sh.getRange(r, 11, 1, 4).setValues([[status, clean_(reply, 1000), who, new Date().toISOString()]]);
+  });
+  return readFb_();
+}
 /* ---------- witness & victim forms shared on an incident board (Chief 12/17/2026) ----------
    Everyone on the board can open them after entering the TEAM PIN (Settings tab, set by an admin). The PIN is checked here on
    every call; 5 wrong tries lock that name for 15 minutes. Rows are removed when the board ends or after BOARD_DAYS (14) days.

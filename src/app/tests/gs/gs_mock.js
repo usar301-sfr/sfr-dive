@@ -53,7 +53,7 @@ const ctx = { console, Date, JSON, Math, String, Number, Object, Array, RegExp, 
   UrlFetchApp: { fetch: (url, opt) => { fetchLog.push({ url, ua: opt && opt.headers && opt.headers['User-Agent'] }); const j = fetchRoutes(url);
     return { getResponseCode: () => (j ? 200 : 404), getContentText: () => JSON.stringify(j || {}) }; } } };
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync('Code.gs', 'utf8') + '\nthis.__t={setup,getData,logEntry,adminLogin,saveCyl,deleteCyl,api_,readCyls_,gearEntry,deleteGear,saveDiver,saveDive,deleteDive,lookupConditions,savePhoto,getPhoto,deletePhoto,boardSync,listBoards,deleteBoard,boardDiff,boardOf,findBoard,saveQuals,deleteQual,formsSync,setTeamPin};', ctx);
+vm.runInContext(fs.readFileSync('Code.gs', 'utf8') + '\nthis.__t={setup,getData,logEntry,adminLogin,saveCyl,deleteCyl,api_,readCyls_,gearEntry,deleteGear,saveDiver,saveDive,deleteDive,lookupConditions,savePhoto,getPhoto,deletePhoto,boardSync,listBoards,deleteBoard,boardDiff,boardOf,findBoard,saveQuals,deleteQual,formsSync,setTeamPin,sendFeedback,myFeedback,listFeedback,updateFeedback};', ctx);
 const G = ctx.__t, cyl = () => ss.getSheetByName('Cylinders');
 const err = (f, re) => { try { f(); } catch (e) { assert.match(e.message, re); return; } assert.fail('expected error ' + re); };
 
@@ -383,5 +383,24 @@ assert.ok(JSON.parse(G.api_('getData', []).t).result.cyls.length === 2);
   G.deleteBoard(inc.id, 'Chris Savage'); G.deleteBoard('ptrain01', 'Chris Savage');
   assert.strictEqual(ss.getSheetByName('Forms').getLastRow(), 1); assert.ok(!JSON.stringify(ss.getSheetByName('Forms').data).includes('000-00-1111'));
   assert.strictEqual(ss.getSheetByName('Settings').data[1][0], 'Team PIN');
+}
+{ // Help & suggestions – v15
+  const J = x => JSON.parse(JSON.stringify(x));
+  let r = J(G.sendFeedback({ name: 'Matt Gruber (Berkeley EMS)', agency: 'Berkeley EMS', type: 'Problem', screen: 'Dive board', message: 'Time Out button hard to hit with gloves', device: 'iPhone', build: '123' }));
+  assert.ok(/^F-\d{4}$/.test(r.id));
+  const r2 = J(G.sendFeedback({ name: 'Chris Savage', type: 'Bogus', message: '=SUM(A1)' }));
+  assert.ok(r2.id > r.id);
+  assert.throws(() => G.sendFeedback({ name: 'X', message: '' }), /Say what happened/);
+  assert.throws(() => G.sendFeedback({ message: 'hi there' }), /Sign in/);
+  let mine = J(G.myFeedback('matt gruber (berkeley ems)')); assert.strictEqual(mine.length, 1); assert.strictEqual(mine[0].status, 'New');
+  assert.strictEqual(J(G.getData()).feedbackNew, 2);
+  assert.throws(() => G.listFeedback({ name: 'Chris Savage', pin: 'nope' }));
+  let all = J(G.listFeedback(A)); assert.strictEqual(all.length, 2); assert.strictEqual(all[1].type, 'Problem');
+  assert.strictEqual(all.find(f => f.id === r2.id).type, 'Suggestion', 'unknown type becomes Suggestion');
+  assert.ok(all.find(f => f.id === r2.id).message.startsWith("'"), 'formula-looking text is defused');
+  all = J(G.updateFeedback(A, r.id, 'Planned', 'Bigger button coming'));
+  mine = J(G.myFeedback('Matt Gruber (Berkeley EMS)')); assert.strictEqual(mine[0].status, 'Planned'); assert.strictEqual(mine[0].reply, 'Bigger button coming');
+  assert.throws(() => G.updateFeedback(A, r.id, 'Maybe', ''), /Pick a status/);
+  assert.strictEqual(J(G.getData()).feedbackNew, 1);
 }
 console.log('Code.gs mock: all checks passed');
