@@ -23,6 +23,8 @@ const GEAR_AG_COL = GCOL + 2;      // R: owning agency (blank = Summerville) –
 const DIVER_HEADERS = ['Name', 'Notes'];
 const PHOTOS = 'Photos';
 const PHOTO_HEADERS = ['Photo ID', 'Dive ID', 'Caption', 'File Name', 'Thumbnail ID', 'Added By', 'Added At', 'Drive Link'];
+const CARD_FOLDER = 'Certification cards';   // subfolder of PHOTO_FOLDER for cert card photos
+const SCAN_PER_DAY = 60;                       // 📷 scans per person per day
 const PHOTO_FOLDER = 'SFR Dive Team Photos';   // private to the Dive Team Google account; the app shows photos through this script
 const DIVES = 'Dives';
 // one row per person per dive (same questions as the SFR Dive Log Google Form); the dive's own fields repeat on each of its rows
@@ -42,7 +44,7 @@ const LOG_HEADERS = ['Timestamp', 'Action', 'Item ID', 'Item', 'Serial', 'Result
 const CREW_HEADERS = ['Shift', 'Unit', 'Position', 'Name'];
 const ADMIN_HEADERS = ['Name', 'PIN'];
 const SEED_ADMINS = ['Chris Savage'];
-const API_VERSION = 16;   // 16: edit a swim test / certification (editQual) · 15: Help & suggestions (Feedback tab) · 14: shared witness/victim forms behind the team PIN (Forms + Settings tabs) · 8: shared dive boards · 9: 4-digit board codes · 10: rename a diver · 11: ERDI certs + swim tests (Quals tab) · 12: cert agency, facility, instructor · 13: owning agency on cylinders (W) and gear (R)
+const API_VERSION = 17;   // 17: 📷 scan a cert card / gear label (scanText, Google Drive text reading) + card photos on cert records · 16: edit a swim test / certification (editQual) · 15: Help & suggestions (Feedback tab) · 14: shared witness/victim forms behind the team PIN (Forms + Settings tabs) · 8: shared dive boards · 9: 4-digit board codes · 10: rename a diver · 11: ERDI certs + swim tests (Quals tab) · 12: cert agency, facility, instructor · 13: owning agency on cylinders (W) and gear (R)
 const QUALS = 'Quals';
 const QUAL_HEADERS = ['ID', 'Diver', 'Type', 'Certification', 'Cert #', 'Date', 'Expires', 'Result', '500 m swim', '15-min tread', '800 m MSF swim', '100 m tow', 'Evaluator', 'Notes', 'Logged By', 'Logged At', 'Agency', 'Facility', 'Instructor'];   // Agency/Facility/Instructor added v12 (last, so older tabs keep their columns)
 const BOARDS = 'Boards';
@@ -167,6 +169,7 @@ const API_FNS = {
   lookupConditions: (lat, lng, whenIso) => lookupConditions(lat, lng, whenIso),
   savePhoto: (entry) => savePhoto(entry),
   getPhoto: (id) => getPhoto(id),
+  scanText: (entry) => scanText(entry),
   deletePhoto: (auth, id) => deletePhoto(auth, id),
   boardSync: (id, ops, rev, who) => boardSync(id, ops, rev, who),
   listBoards: () => listBoards(),
@@ -493,7 +496,7 @@ function editQual(entry) {
 }
 function deleteQual(a, id) {
   auth_(a);
-  withLock_(() => { const sh = qualSheet_(), r = findRow_(sh, String(id)); if (r < 0) throw new Error('Record not found'); sh.deleteRow(r); });
+  withLock_(() => { const sh = qualSheet_(), r = findRow_(sh, String(id)); if (r < 0) throw new Error('Record not found'); sh.deleteRow(r); dropQualPhotos_(String(id)); });
   return getData();
 }
 
@@ -590,6 +593,7 @@ function jpeg_(b64, name, maxBytes) {
 /** entry = {dive, name, unit, caption, fileName, data: JPEG data URL (about 1600 px), thumb: JPEG data URL (about 320 px)} */
 function savePhoto(entry) {
   if (!entry || !String(entry.name || '').trim()) throw new Error('Sign in first');
+  if (entry.qual) return saveQualPhoto_(entry);
   const d = readDives_().find(x => x.id === String(entry.dive));
   if (!d) throw new Error('Dive not found');
   if (readPhotos_().filter(p => p.dive === d.id).length >= 40) throw new Error('This dive already has 40 photos');
@@ -604,6 +608,58 @@ function savePhoto(entry) {
     appendLog_([{ ts: now.toISOString(), action: 'PHOTO', id: d.id, cyl: diveLabel(d), serial: '', result: '', date: '', by: '', name: name, unit: unit, notes: caption || file }]);
   });
   return getData();
+}
+/** Photo of a certification card, kept with that Quals record (Photos tab, "Dive ID" column = the Q- ID). Anyone signed in. */
+function saveQualPhoto_(entry) {
+  const q = readQuals_().find(x => x.id === String(entry.qual)); if (!q) throw new Error('Record not found');
+  if (readPhotos_().filter(p => p.dive === q.id).length >= 6) throw new Error('This record already has 6 photos');
+  const name = clean_(entry.name, 60), unit = clean_(entry.unit, 40), caption = clean_(entry.caption, 200) || ('Card – ' + q.diver + ' – ' + (q.level || 'swim test'));
+  const file = (q.id + ' ' + q.diver).replace(/[^\w .()-]/g, '_').slice(0, 70) + '.jpg';
+  const full = jpeg_(entry.data, file, 4e6), thumb = jpeg_(entry.thumb, 'thumb_' + file, 2e5);
+  withLock_(() => {
+    const root = photoRoot_(), it = root.getFoldersByName(CARD_FOLDER), folder = it.hasNext() ? it.next() : root.createFolder(CARD_FOLDER);
+    const f = folder.createFile(full), t = folder.createFile(thumb), now = new Date(); f.setDescription(caption);
+    const sh = SpreadsheetApp.getActive().getSheetByName(PHOTOS);
+    sh.getRange(sh.getLastRow() + 1, 1, 1, PHOTO_HEADERS.length).setValues([[f.getId(), q.id, caption, file, t.getId(), name + (unit ? ' – ' + unit : ''), now, f.getUrl()]]);
+  });
+  return getData();
+}
+function dropQualPhotos_(qid) {
+  const sh = SpreadsheetApp.getActive().getSheetByName(PHOTOS); if (!sh) return;
+  readPhotos_().filter(p => p.dive === qid).forEach(p => { [p.id, p.thumb].forEach(fid => { try { DriveApp.getFileById(fid).setTrashed(true); } catch (e) {} }); const r = findRow_(sh, p.id); if (r > 0) sh.deleteRow(r); });
+}
+/** 📷 Scan: reads the words in a photo (cert card, gear label) with Google Drive's built-in text reading in the Dive Team account.
+ *  The photo is turned into a temporary Google Doc, its text read, and the Doc deleted right away – nothing is kept and nothing goes outside Google.
+ *  entry = {name, data: JPEG data URL}. Returns {text}. The phone picks the fields out of the text and the person checks them before saving. */
+function scanText(entry) {
+  const who = clean_(entry && entry.name, 60); if (!who) throw new Error('Sign in first');
+  const cache = CacheService.getScriptCache(), key = 'scan_' + who.toLowerCase() + '_' + new Date().toISOString().slice(0, 10), n = Number(cache.get(key) || 0);
+  if (n >= SCAN_PER_DAY) throw new Error('That’s ' + SCAN_PER_DAY + ' scans today – type the rest in, or try again tomorrow');
+  cache.put(key, String(n + 1), 21600);
+  const blob = jpeg_(entry.data, 'scan.jpg', 4e6);
+  let id = '', text = '';
+  try {
+    if (typeof Drive !== 'undefined' && Drive.Files && Drive.Files.create) {   // Drive API service added in the editor (Services ＋ ▸ Drive API, v3)
+      id = Drive.Files.create({ name: 'SFR scan (temporary)', mimeType: 'application/vnd.google-apps.document' }, blob, { ocrLanguage: 'en', fields: 'id' }).id;
+    } else {
+      const bd = 'sfrscan' + Date.now(), meta = JSON.stringify({ name: 'SFR scan (temporary)', mimeType: 'application/vnd.google-apps.document' });
+      const head = '--' + bd + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + meta + '\r\n--' + bd + '\r\nContent-Type: image/jpeg\r\n\r\n';
+      const body = Utilities.newBlob(head).getBytes().concat(blob.getBytes(), Utilities.newBlob('\r\n--' + bd + '--').getBytes());
+      const r = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&ocrLanguage=en&fields=id', {
+        method: 'post', contentType: 'multipart/related; boundary=' + bd, payload: body, muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } });
+      if (r.getResponseCode() !== 200) throw new Error('Drive said ' + r.getResponseCode() + ': ' + String(r.getContentText()).slice(0, 160));
+      id = JSON.parse(r.getContentText()).id;
+    }
+    text = DocumentApp.openById(id).getBody().getText();
+  } catch (e) {
+    throw new Error('Couldn’t read that photo (' + String(e.message || e).slice(0, 160) + '). If this keeps happening, in Apps Script add Services ＋ ▸ Drive API, then deploy a new version.');
+  } finally {
+    if (id) {   // delete for good (not just the trash); fall back to the trash
+      let gone = false; try { gone = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + id, { method: 'delete', muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } }).getResponseCode() === 204; } catch (e) {}
+      if (!gone) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) {} }
+    }
+  }
+  return { text: String(text || '').slice(0, 8000) };
 }
 /** Only files listed on the Photos tab are served – never any other file in the account's Drive. */
 function getPhoto(id) {

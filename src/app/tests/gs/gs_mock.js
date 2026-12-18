@@ -33,6 +33,7 @@ const drive = { files: {}, folders: {}, n: 0 }, props = {};
 function mkFolder(name, parent) { const id = 'fo' + (++drive.n); const f = { id, name, parent, trashed: false,
   getId: () => id, getName: () => f.name, isTrashed: () => f.trashed,
   getFolders: () => { const l = Object.values(drive.folders).filter(x => x.parent === id); let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; },
+  getFoldersByName: (n) => { const l = Object.values(drive.folders).filter(x => x.parent === id && x.name === n); let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; },
   createFolder: (n) => mkFolder(n, id),
   createFile: (blob) => { const fid = 'fi' + (++drive.n); const file = { id: fid, blob, parent: id, trashed: false, desc: '', getId: () => fid, getUrl: () => 'https://drive.google.com/file/d/' + fid,
     setDescription: (d) => { file.desc = d; }, setTrashed: (t) => { file.trashed = t; }, getBlob: () => file.blob }; drive.files[fid] = file; return file; } };
@@ -48,12 +49,14 @@ const ctx = { console, Date, JSON, Math, String, Number, Object, Array, RegExp, 
     createFolder: (n) => mkFolder(n, null), getFileById: (id) => { if (!drive.files[id]) throw new Error('no file'); return drive.files[id]; } },
   PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
   Session: { getScriptTimeZone: () => 'America/New_York' },
+  ScriptApp: { getOAuthToken: () => 'tok' },
+  DocumentApp: { openById: (id) => { if (id !== 'ocr1') throw new Error('no doc'); return { getBody: () => ({ getText: () => 'ERD II Diver Technician\nCert #: 555' }) }; } },
   Utilities: { formatDate: (d, tz, f) => new Date(d.getTime() - 5 * 3600e3).toISOString().slice(0, 10), base64Decode: (s) => Array.from(Buffer.from(s, 'base64')), base64Encode: (b) => Buffer.from(b).toString('base64'),
     newBlob: (bytes, mime, name) => ({ bytes, mime, name, getBytes: () => bytes }) },
   UrlFetchApp: { fetch: (url, opt) => { fetchLog.push({ url, ua: opt && opt.headers && opt.headers['User-Agent'] }); const j = fetchRoutes(url);
     return { getResponseCode: () => (j ? 200 : 404), getContentText: () => JSON.stringify(j || {}) }; } } };
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync('Code.gs', 'utf8') + '\nthis.__t={setup,getData,logEntry,adminLogin,saveCyl,deleteCyl,api_,readCyls_,gearEntry,deleteGear,saveDiver,saveDive,deleteDive,lookupConditions,savePhoto,getPhoto,deletePhoto,boardSync,listBoards,deleteBoard,boardDiff,boardOf,findBoard,saveQuals,deleteQual,editQual,formsSync,setTeamPin,sendFeedback,myFeedback,listFeedback,updateFeedback};', ctx);
+vm.runInContext(fs.readFileSync('Code.gs', 'utf8') + '\nthis.__t={setup,getData,logEntry,adminLogin,saveCyl,deleteCyl,api_,readCyls_,gearEntry,deleteGear,saveDiver,saveDive,deleteDive,lookupConditions,savePhoto,getPhoto,deletePhoto,boardSync,listBoards,deleteBoard,boardDiff,boardOf,findBoard,saveQuals,deleteQual,editQual,scanText,formsSync,setTeamPin,sendFeedback,myFeedback,listFeedback,updateFeedback};', ctx);
 const G = ctx.__t, cyl = () => ss.getSheetByName('Cylinders');
 const err = (f, re) => { try { f(); } catch (e) { assert.match(e.message, re); return; } assert.fail('expected error ' + re); };
 
@@ -341,6 +344,23 @@ assert.ok(JSON.parse(G.api_('getData', []).t).result.cyls.length === 2);
   assert.strictEqual(d.quals[0].date, '2025-10-16'); assert.ok(/^Chris Savage \(edited by Kevin Pool /.test(d.quals[0].by), d.quals[0].by);
   d = J(G.editQual({ name: 'Chris Savage', qual: { id: 'Q-0003', kind: 'CERT', diver: 'Kevin Pool', agency: 'ERDI', level: 'ERD Supervisor', date: '2025-07-01' } }));
   assert.strictEqual(d.quals[1].level, 'ERD Supervisor'); assert.strictEqual(d.quals[1].date, '2025-07-01');
+}
+{ // 📷 scan (v17): Drive text reading, temp doc removed, daily limit; card photo kept with a Quals record
+  const J = x => JSON.parse(JSON.stringify(x)), img = 'data:image/jpeg;base64,' + Buffer.from('fakejpeg').toString('base64');
+  const prev = fetchRoutes; fetchRoutes = (url) => /upload\/drive\/v3\/files/.test(url) ? { id: 'ocr1' } : prev(url);
+  err(() => G.scanText({ name: '', data: img }), /Sign in/);
+  const r = J(G.scanText({ name: 'Kevin Pool', data: img })); assert.strictEqual(r.text, 'ERD II Diver Technician\nCert #: 555');
+  assert.ok(fetchLog.some(f => /upload\/drive\/v3\/files\?uploadType=multipart&ocrLanguage=en/.test(f.url)));
+  assert.ok(fetchLog.some(f => /drive\/v3\/files\/ocr1$/.test(f.url)), 'temp doc deleted');
+  err(() => G.scanText({ name: 'Kevin Pool', data: 'data:image/png;base64,xx!!' }), /too large|JPEG/);
+  for (let i = 0; i < 70; i++) { try { G.scanText({ name: 'Ryan Howlett', data: img }); } catch (e) { assert.match(e.message, /scans today/); break; } if (i === 69) assert.fail('no daily limit'); }
+  fetchRoutes = prev;
+  let d = J(G.saveQuals({ name: 'Chris Savage', quals: [{ kind: 'CERT', diver: 'Ryan Howlett', agency: 'ERDI', level: 'ERD 1 Diver Technician', date: '2025-01-05' }] }));
+  const qid = d.quals.find(q => q.diver === 'Ryan Howlett').id;
+  d = J(G.savePhoto({ qual: qid, name: 'Chris Savage', data: img, thumb: img }));
+  const ph = d.photos.filter(p => p.dive === qid); assert.strictEqual(ph.length, 1); assert.ok(J(G.getPhoto(ph[0].thumb)).data);
+  err(() => G.savePhoto({ qual: 'Q-9999', name: 'Chris Savage', data: img, thumb: img }), /not found/);
+  d = J(G.deleteQual(A, qid)); assert.strictEqual(d.photos.filter(p => p.dive === qid).length, 0, 'card photos go with the record');
 }
 { // owning agency on gear (Gear R) and cylinders (Cylinders W) – v13
   const J = x => JSON.parse(JSON.stringify(x));

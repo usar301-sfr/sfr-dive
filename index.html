@@ -267,7 +267,7 @@ table.osha td.over{background:#fbe3e1;font-weight:700}table.osha td.soon{backgro
 <div class="toast" id="toast"></div>
 
 <script src="config.js"></script>
-<script>window.SFRDIVE_BUILD="1797562610";
+<script>window.SFRDIVE_BUILD="1797637984";
 (function(){ // auto-update: if a newer version is on GitHub, load it (skips while a pop-up is open)
   function chk(){ try{ if(location.protocol!=='https:'||document.querySelector('#sheet.open')) return; var u=location.pathname;
     fetch(u+'?nc='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(t){ var m=t.match(/SFRDIVE_BUILD="(\d+)"/);
@@ -2757,7 +2757,11 @@ const demo = {
     if(e.dive.id){ const k=d.dives.findIndex(x=>x.id===e.dive.id); if(k<0) throw new Error('Dive not found'); v.id=e.dive.id; v.loggedBy=d.dives[k].loggedBy; v.updated=now; v.updatedBy=who; d.dives[k]=v; d.log.unshift(diveLogRow(v,'DIVEEDIT',e.name,e.unit,now)); }
     else { v.id=nextDiveId(d.dives.map(x=>x.id)); v.loggedBy=who; v.updated=now; v.updatedBy=who; d.dives.unshift(v); d.log.unshift(diveLogRow(v,'DIVE',e.name,e.unit,now)); }
     this.save(d); return this.getData(); },
-  async savePhoto(e){ const d=this.load(); if(!e.name) throw new Error('Sign in first'); if(!(d.dives||[]).some(x=>x.id===e.dive)) throw new Error('Dive not found');
+  async scanText(e){ if(!e||!e.name) throw new Error('Sign in first'); await new Promise(r=>setTimeout(r,500)); return {text: e.kind==='gear'? DEMO_SCAN.gear : DEMO_SCAN.cert, demo:true}; },
+  async savePhoto(e){ const d=this.load(); if(!e.name) throw new Error('Sign in first');
+    if(e.qual){ if(!(d.quals||[]).some(q=>q.id===e.qual)) throw new Error('Record not found'); d.photos=d.photos||[]; const id='demo-'+Date.now()+'-'+Math.random().toString(36).slice(2,6);
+      mem['ph_'+id]=e.data; mem['ph_'+id+'_t']=e.thumb; d.photos.push({id, thumb:id+'_t', dive:e.qual, caption:String(e.caption||'Card').slice(0,200), file:'card.jpg', by:e.name, at:new Date().toISOString()}); this.save(d); return this.getData(); }
+    if(!(d.dives||[]).some(x=>x.id===e.dive)) throw new Error('Dive not found');
     d.photos=d.photos||[]; const id='demo-'+Date.now()+'-'+Math.random().toString(36).slice(2,6), now=new Date().toISOString();
     mem['ph_'+id]=e.data; mem['ph_'+id+'_t']=e.thumb; d.photos.push({id, thumb:id+'_t', dive:e.dive, caption:String(e.caption||'').trim().slice(0,200), file:e.fileName||'photo.jpg', by:e.name, at:now});
     const dv=d.dives.find(x=>x.id===e.dive); d.log.unshift({ts:now, action:'PHOTO', id:dv.id, cyl:diveLabel(dv), serial:'', result:'', date:'', by:'', name:e.name, unit:e.unit||'', notes:e.caption||e.fileName||'Photo'});
@@ -3012,6 +3016,7 @@ const api = {
   deleteDive: (a,id) => LIVE? gas('deleteDive', a, id) : demo.deleteDive(a,id),
   savePhoto: e => LIVE? gas('savePhoto', e) : demo.savePhoto(e),
   getPhoto: id => LIVE? gas('getPhoto', id) : demo.getPhoto(id),
+  scanText: e => LIVE? gas('scanText', e) : demo.scanText(e),
   deletePhoto: (a,id) => LIVE? gas('deletePhoto', a, id) : demo.deletePhoto(a,id),
   boardSync: (id,ops,rev,who) => LIVE? gas('boardSync', id, ops, rev, who) : demoBoards.sync(id,ops,rev,who),
   listBoards: () => LIVE? gas('listBoards') : demoBoards.list(),
@@ -3478,6 +3483,66 @@ VIEWS.quals = () => { const people=qualPeople().filter(inAgf).sort((a,b)=>(S.div
        <div style="flex:1"><b>${patchIn(n,20)}${esc(n)}</b><div class="muted" style="font-size:12.5px">${c? esc(c.level)+(certsOf(n).length>1?' · +'+(certsOf(n).length-1)+' more':'') : 'No certifications on file'}</div></div>${swimBadge(d)}</button>`; }).join('')||'<div class="empty">No divers yet.</div>'}</div>
    <p class="muted" style="font-size:12.5px">Berkeley County and other agencies’ divers can be added too – pick “Someone else – other agency” when you record a swim test or certification.</p>`; };
 BIND.quals = () => { bindAgf(); $('#qMine')&&($('#qMine').onclick=()=>qualSheet(S.me.name)); $('#qSwim').onclick=()=>swimTestSheet(); $('#qCert').onclick=()=>certSheet(''); $$('[data-q]').forEach(b=>b.onclick=()=>qualSheet(b.dataset.q)); };
+/* ---------- 📷 Scan: Google Drive reads the words in the photo (in the Dive Team account), the phone picks out the fields, the person checks them ---------- */
+const DEMO_SCAN = { cert: 'International Training\nEmergency Response Diving International\nERD II Diver Technician\nKEVIN POOL\nCert #: DEMO-12345\nCert Date: 06/10/2025\nInstructor: Sample Instructor #9\nFacility: Summerville Fire-Rescue',
+  gear: 'HOG\nD3 SECOND STAGE\nMODEL: D3\nS/N: DEMO-24050394\nMADE IN TAIWAN' };
+const MONTHS = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+function scanDates(t){ const out=[], add=(y,m,d,i)=>{ y=+y; if(y<100) y+=y>60?1900:2000; m=+m; d=+d; if(m<1||m>12||d<1||d>31||y<1950||y>2100) return; out.push({iso:y+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0'), i}); };
+  let m; const R1=/\b(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4}|\d{2})\b/g; while((m=R1.exec(t))) add(m[3],m[1],m[2],m.index);
+  const R2=/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/g; while((m=R2.exec(t))) add(m[1],m[2],m[3],m.index);
+  const R3=/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})\b/gi; while((m=R3.exec(t))) add(m[3],MONTHS.indexOf(m[1].toLowerCase())+1,m[2],m.index);
+  const R4=/\b(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?\s+(\d{4})\b/gi; while((m=R4.exec(t))) add(m[3],MONTHS.indexOf(m[2].toLowerCase())+1,m[1],m.index);
+  return out.sort((a,b)=>a.i-b.i); }
+/* value next to a label: "Instructor: Jane Doe" or the label alone on one line and the value on the next */
+function scanLabel(lines, re){ for(let i=0;i<lines.length;i++){ const m=re.exec(lines[i]); if(!m) continue; const rest=lines[i].slice(m.index+m[0].length).replace(/^[\s:#.\-–]+/,'').trim();
+    if(rest) return rest; if(lines[i+1]) return lines[i+1].trim(); } return ''; }
+const scanNorm = s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+function scanCert(text){ const t=String(text||''), lines=t.split(/\r?\n/).map(x=>x.trim()).filter(Boolean), up=t.toUpperCase(), r={};
+  const all=[].concat(...Object.keys(CERT_SUGGEST).map(a=>CERT_SUGGEST[a].map(l=>[a,l]))), flat=scanNorm(t);
+  const hit=all.filter(([,l])=>flat.includes(scanNorm(l))).sort((a,b)=>b[1].length-a[1].length)[0];
+  let m;
+  if(hit){ r.agency=hit[0]; r.level=hit[1]; }
+  else if((m=/\bERD\s+(II|2|I|1)\b/i.exec(t))){ r.agency='ERDI'; r.level=/^(II|2)$/i.test(m[1])?'ERD II Diver Technician':'ERD 1 Diver Technician'; }
+  else if((m=/\bERD\s+(Supervisor|Instructor)\b/i.exec(t))){ r.agency='ERDI'; r.level='ERD '+m[1][0].toUpperCase()+m[1].slice(1).toLowerCase(); }
+  else { const l=lines.find(x=>/(diver|technician|supervisor|divemaster|instructor|rescue|nitrox|open water)/i.test(x) && !/:/.test(x) && !/^(instructor|international|scuba diving|technical diving|emergency response)/i.test(x) && x.length<60); if(l) r.level=l; }
+  if(!r.agency){ r.agency= /EMERGENCY RESPONSE DIVING|\bERDI\b/.test(up)?'ERDI' : /TECHNICAL DIVING INTERNATIONAL|\bTDI\b/.test(up)?'TDI' : /SCUBA DIVING INTERNATIONAL|\bSDI\b/.test(up)?'SDI' : /\bPADI\b|PROFESSIONAL ASSOCIATION OF DIVING/.test(up)?'PADI' : /\bNAUI\b/.test(up)?'NAUI' : /\bSSI\b|SCUBA SCHOOLS INTERNATIONAL/.test(up)?'SSI' : /DIVERS ALERT NETWORK|\bDAN\b/.test(up)?'DAN' : ''; if(!r.agency) delete r.agency; }
+  const num=scanLabel(lines, /\b(cert(ification)?|member|diver|student|card)\s*(#|no\b\.?|number|id\b)/i) || ((m=/#\s*([A-Z0-9][A-Z0-9\-]{3,})/i.exec(t))&&m[1]);
+  if(num){ const n=(/[A-Z0-9][A-Z0-9\-]{2,}/i.exec(num)||[''])[0]; if(n && !/^\d{1,2}[\/.\-]\d/.test(n)) r.number=n; }
+  const dl=(re)=>{ const v=scanLabel(lines, re); const d=v&&scanDates(v)[0]; return d&&d.iso; };
+  r.expires=dl(/\bexp(ires|iration|\.|\b)/i); r.date=dl(/\b(cert(ification)?\s*date|issue[ds]?(\s*date)?|date\s*(certified|issued)|date)\b/i);
+  const ds=scanDates(t).map(d=>d.iso).filter(d=>d!==r.expires);
+  if(!r.date && ds.length) r.date=ds.filter(d=>d<=todayIso())[0]||'';
+  if(!r.expires){ const fut=ds.filter(d=>d>(r.date||'')&&d>todayIso()); if(fut.length && /\bexp/i.test(t)) r.expires=fut[0]; }
+  const ins=scanLabel(lines, /\binstructor\b(\s*(name|#))?/i); if(ins && !/^(trainer|rating)/i.test(ins)) r.instructor=ins.slice(0,120);
+  const fac=scanLabel(lines, /\b(facility|dive (center|shop)|training (center|facility)|store|retailer|issued by)\b/i); if(fac) r.facility=fac.slice(0,120);
+  const names=S.divers.concat(guestList()); const nm=names.find(n=>{ const b=n.replace(/\s*\(.*\)$/,'').toUpperCase(), p=b.split(' '); return up.includes(b) || (p.length>1 && up.includes(p[p.length-1]+', '+p[0])); }); if(nm) r.diver=nm;
+  Object.keys(r).forEach(k=>{ if(!r[k]) delete r[k]; }); return r; }
+const GEAR_BRANDS = ['HOG','Zeagle','OTS','Ocean Technology Systems','Interspiro','Kirby Morgan','Sherwood','Aqua Lung','Aqualung','Scubapro','Apeks','Atomic','Mares','Oceanic','Hollis','Halcyon','Dive Rite','DUI','Diving Unlimited','Akona','Cressi','Tusa','Shearwater','Suunto','Garmin','Catalina','Luxfer','Faber','XS Scuba','Edge','Poseidon','Hog','Fourth Element','Bare','Whites','Santi','Waterproof','Seac','Genesis','Huish','Dacor','Tilos','Henderson','Deep Six','Big Blue','Light Monkey','Hydros'];
+const BRAND_NAME = {'Ocean Technology Systems':'OTS','Aqualung':'Aqua Lung','Diving Unlimited':'DUI','Hog':'HOG'};
+function scanGear(text){ const t=String(text||''), lines=t.split(/\r?\n/).map(x=>x.trim()).filter(Boolean), up=t.toUpperCase(), r={}; let m;
+  const b=GEAR_BRANDS.filter(x=>new RegExp('(^|[^A-Z])'+x.toUpperCase().replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'([^A-Z]|$)').test(up)).sort((a,c)=>c.length-a.length)[0]; if(b) r.make=BRAND_NAME[b]||b;
+  const sn=scanLabel(lines, /\b(s\s*\/\s*n|serial(\s*(no\b\.?|number|#))?|ser\.?\s*no\.?|sn)\b/i); if(sn){ const v=(/[A-Z0-9][A-Z0-9\-\/]{3,}/i.exec(sn)||[''])[0]; if(v) r.serial=v.toUpperCase(); }
+  const mo=scanLabel(lines, /\b(model|mod\.|mdl|p\s*\/\s*n|part\s*(no|#|number))\b/i); if(mo) r.model=mo.replace(/\s*(s\s*\/\s*n|serial)\b.*$/i,'').slice(0,60);
+  const sz=scanLabel(lines, /\bsize\b/i) || ((m=/\b(XXS|XS|XXL|XXXL|XL-T|L-T|M-T|XL|ML|SM|S|M|L)\b(?=\s*$|\s*\/)/m.exec(up))&&m[1]); if(sz) r.size=String(sz).split(/\s/)[0].slice(0,12);
+  const cats=[[/full[\s-]*face|\bFFM\b|GUARDIAN|\bAGA\b|MASK/i,'Full-face mask'],[/\bPONY\b/i,'Pony regulator'],[/REGULATOR|2ND STAGE|SECOND STAGE|1ST STAGE|FIRST STAGE|\bOCTO/i,'Regulator'],[/\bBCD?\b|\bWING\b|HARNESS|BACKPLATE|BUOYANCY/i,'BCD / harness'],[/UNDERGARMENT|UNDERSUIT/i,'Drysuit undergarment'],[/DRY\s*SUIT|DRYSUIT/i,'Drysuit'],[/WET\s*SUIT|WETSUIT|NEOPRENE/i,'Wetsuit']];
+  const c=cats.find(([re])=>re.test(t)); if(c && GEAR_CATS.some(x=>x[0]===c[1])) r.cat=c[1];
+  if(r.make||r.model) r.item=[r.make, r.model].filter(Boolean).join(' ');
+  return r; }
+/* take or pick one photo, read it on the server; returns {text, photo} (photo = shrunk copy to keep) or null */
+function pickOne(){ return new Promise(res=>{ const i=document.createElement('input'); i.type='file'; i.accept='image/*'; i.onchange=()=>res(i.files[0]||null); i.click(); }); }
+async function scanPhoto(kind, btn){ const f=await pickOne(); if(!f) return null; const lbl=btn&&btn.textContent;
+  try{ if(btn){ btn.disabled=true; btn.textContent='Reading the photo…'; }
+    const data=await shrink(f, 2000, 0.85), photo=kind==='cert'? await prepImage(f) : null;
+    const r=await api.scanText({name:S.me.name, kind, data}); if(r&&r.demo) toast('Practice copy: example card – the live app reads your photo');
+    return {text:r.text||'', photo}; }
+  catch(e){ toast(e.message.indexOf('Unknown function')>=0||/not a function|scanText/.test(e.message)? 'Scanning needs the latest Code.gs – ask the Chief' : e.message); return null; }
+  finally{ if(btn){ btn.disabled=false; btn.textContent=lbl; } } }
+function scanSummary(r, names, text){ const got=Object.keys(r).filter(k=>names[k]);
+  return `<div class="card" style="padding:8px 12px;margin:8px 0;border-left:5px solid ${got.length?'var(--ok)':'var(--warn)'}"><b>${got.length? 'Filled in '+got.length+' from the photo – check them before saving' : 'Couldn’t pick out the details – type them in (the words it read are below)'}</b>
+    ${got.length?`<div class="muted" style="font-size:12.5px">${got.map(k=>names[k]).join(' · ')}</div>`:''}
+    <details style="margin-top:4px"><summary class="muted" style="font-size:12.5px;cursor:pointer">What the photo said</summary><pre style="white-space:pre-wrap;font-size:12px;margin:6px 0 0">${esc(text||'(no words found – try a clearer, closer photo)')}</pre></details></div>`; }
+const markScanned = el => { if(el){ el.style.outline='2px solid var(--ok)'; el.style.outlineOffset='1px'; } };
+
 /* fix a saved swim test or certification: admin, or whoever entered it */
 const qualOwner = q => String(q.by||'').replace(/ \(edited.*$/,'').split(' – ')[0].trim();
 const canEditQual = q => !!S.me && (isAdmin() || qualOwner(q).toLowerCase()===S.me.name.toLowerCase());
@@ -3490,6 +3555,7 @@ async function saveQualEdit(q){ const auth=isAdmin()? {name:S.adm.n, pin:S.adm.p
 function certCard(q){ const ag=certAgency(q);
   return `<div class="card" style="padding:10px 12px;border-left:5px solid ${ag==='ERDI'?'var(--red)':ag==='SDI'||ag==='TDI'?'var(--blue)':'var(--line)'}"><div class="row" style="justify-content:space-between;gap:8px"><div>${ag?`<span class="badge ${ag==='ERDI'?'b-over':'b-pend'}">${esc(ag)}</span> `:''}<b style="font-size:16px">${esc(q.level)}</b></div><span class="muted" style="font-size:12.5px;white-space:nowrap">${niceDay(q.date)}</span></div>
     <div class="muted" style="font-size:13px;margin-top:4px">${[q.number?'Cert / member # '+esc(q.number):'', q.facility?'Facility: '+esc(q.facility):'', q.instructor?'Instructor: '+esc(q.instructor):'', q.expires?'Expires '+niceDay(q.expires):'', q.notes?esc(q.notes):''].filter(Boolean).join('<br>')}<br><span style="font-size:12px">Entered by ${esc(q.by||'')}</span></div>
+    ${photosOf(q.id).length?`<div class="phgrid" data-qph="${esc(q.id)}" style="margin-top:6px">${photosOf(q.id).map(p=>`<button class="ph" data-ph="${esc(p.id)}" data-th="${esc(p.thumb)}"><span class="muted">…</span></button>`).join('')}</div>`:''}
     ${qualBtns(q)}</div>`; }
 function qualSheet(n){ const certs=certsOf(n), swims=qualsOf(n).filter(q=>q.kind==='SWIM').sort((a,b)=>b.date.localeCompare(a.date)), d=swimState(n);
   const evTxt=q=>SWIM_EVENTS.map(([k,l])=>`${q.events[k]&&q.events[k].pass?'✅':'❌'} ${esc(l.split(' (')[0].split(' –')[0])}${q.events[k]&&q.events[k].time?' '+esc(q.events[k].time):''}`).join('<br>');
@@ -3500,12 +3566,15 @@ function qualSheet(n){ const certs=certsOf(n), swims=qualsOf(n).filter(q=>q.kind
       <div class="muted" style="font-size:13px;margin-top:4px">${evTxt(q)}<br>Evaluator: ${esc(q.evaluator)}${q.notes?'<br>'+esc(q.notes):''}<br>Entered by ${esc(q.by||'')}</div>
       ${qualBtns(q)}</div>`).join('')||'<div class="card empty">No swim tests on file yet.</div>'}
     ${S.me&&!isAdmin()&&qualsOf(n).some(q=>!canEditQual(q))?'<p class="muted" style="font-size:12.5px">Records can be fixed by the person who entered them or by an admin.</p>':''}`, ()=>{
-    $('#qsSwim').onclick=()=>swimTestSheet([n]); $('#qsCert').onclick=()=>certSheet(n);
+    $('#qsSwim').onclick=()=>swimTestSheet([n]); $('#qsCert').onclick=()=>certSheet(n); $$('[data-qph]').forEach(loadThumbs);
     $$('[data-qedit]').forEach(b=>b.onclick=()=>{ const q=S.quals.find(x=>x.id===b.dataset.qedit); if(!q) return; q.kind==='SWIM'? swimEditSheet(q) : certSheet(q.diver, q); });
     $$('[data-qdel]').forEach(b=>b.onclick=async()=>{ if(!b.dataset.sure){ b.dataset.sure='1'; b.textContent='Tap again to delete'; return; } try{ take(await api.deleteQual({name:S.adm.n,pin:S.adm.pin}, b.dataset.qdel)); toast('Deleted'); render(); qualSheet(n); }catch(e){ toast(e.message); } }); }); }
 function certSheet(n, ed){ if(!S.me){ signIn(()=>certSheet(n, ed)); return; } const E=ed||{}, edAg=ed? (CERT_AGENCIES.includes(certAgency(ed))? certAgency(ed) : 'Other') : 'ERDI';
   const sugg=ag=>(CERT_SUGGEST[ag]||[]).map(x=>`<option value="${esc(x)}">`).join('');
-  openSheet(`<h3>${ed?'✏️ Fix this certification':'Add a certification'}</h3><p class="sub">${ed?'Change anything that’s wrong and save. It keeps its place in the records.':'Copy it from the card – ERDI, SDI, TDI or any other agency.'}</p>${personSelect('diver','Diver',n)}
+  openSheet(`<h3>${ed?'✏️ Fix this certification':'Add a certification'}</h3><p class="sub">${ed?'Change anything that’s wrong and save. It keeps its place in the records.':'Scan the card, or copy it in – ERDI, SDI, TDI or any other agency.'}</p>
+    <div class="card" style="padding:10px 12px"><button class="btn dark block" id="cScan">📷 Scan the card</button><div class="muted" style="font-size:12.5px;margin-top:6px">Take a photo of the card or pick a screenshot of the digital card (ERDI / SDI app). The app fills in what it can read.</div>
+      <label class="row" style="gap:8px;margin-top:6px;font-size:13.5px"><input type="checkbox" id="cKeep" checked style="width:20px;height:20px"> Keep the card photo with this record</label><div id="cScanOut"></div></div>
+    ${personSelect('diver','Diver',n)}
     <label class="f">Agency</label><div class="seg" id="cAg" style="flex-wrap:wrap">${CERT_AGENCIES.map(a=>`<button type="button" class="chip ${a===edAg?'on':''}" data-ag="${a}">${a}</button>`).join('')}</div>
     <input class="in" id="cAgX" placeholder="Agency name" value="${edAg==='Other'?esc(E.agency||''):''}" style="margin-top:6px;display:${edAg==='Other'?'block':'none'}">
     <label class="f">Rating (as it reads on the card)</label><input class="in" id="cLvl" list="cSug" placeholder="e.g. ERD Supervisor" autocomplete="off" value="${esc(E.level||'')}"><datalist id="cSug">${sugg(edAg)}</datalist>
@@ -3515,14 +3584,23 @@ function certSheet(n, ed){ if(!S.me){ signIn(()=>certSheet(n, ed)); return; } co
     <label class="f">Expires (if it does)</label><input class="in" id="cExp" type="date" value="${esc(E.expires||'')}">
     <label class="f">Notes</label><input class="in" id="cNotes" value="${esc(E.notes||'')}"><div style="height:12px"></div>
     <button class="btn primary block" id="cGo">${ed?'Save the fix':'Save'}</button>${ed?'':'<button class="btn block" id="cMore" style="margin-top:8px">Save and add another for this diver</button>'}`, ()=>{
-    const sh=$('#sheet'); let ag=edAg; bindPicks(sh);
+    const sh=$('#sheet'); let ag=edAg, card=null; bindPicks(sh);
+    const setAg=a=>{ const k=CERT_AGENCIES.includes(a)? a : 'Other'; ag=k; $$('[data-ag]').forEach(x=>x.classList.toggle('on', x.dataset.ag===k)); $('#cAgX').style.display=k==='Other'?'block':'none'; if(k==='Other') $('#cAgX').value=a; $('#cSug').innerHTML=sugg(k); };
+    $('#cScan').onclick=async()=>{ const s=await scanPhoto('cert', $('#cScan')); if(!s) return; card=s.photo; const r=scanCert(s.text);
+      if(r.agency){ setAg(r.agency); markScanned($('#cAg')); }
+      [['level','#cLvl'],['number','#cNum'],['date','#cDate'],['expires','#cExp'],['facility','#cFac'],['instructor','#cInst']].forEach(([k,sel])=>{ if(r[k]){ $(sel).value=r[k]; markScanned($(sel)); } });
+      if(r.diver){ const d=sh.querySelector('[data-f="diver"]'); if([...d.options].some(o=>o.value===r.diver)){ d.value=r.diver; d.onchange&&d.onchange(); markScanned(d); } }
+      $('#cScanOut').innerHTML=scanSummary(r, {agency:'agency', level:'rating', number:'cert #', date:'date', expires:'expires', facility:'facility', instructor:'instructor', diver:'diver'}, s.text); };
     $$('[data-ag]').forEach(b=>b.onclick=()=>{ ag=b.dataset.ag; $$('[data-ag]').forEach(x=>x.classList.toggle('on', x===b)); $('#cAgX').style.display=ag==='Other'?'block':'none'; $('#cSug').innerHTML=sugg(ag); $('#cLvl').focus(); });
     const save=async more=>{ if(pickNeedsAgency(sh,'diver')){ toast('Pick their agency (under the name)'); return; } const diver=pickVal(sh,'diver');
       const q={kind:'CERT', diver, agency: ag==='Other'? $('#cAgX').value.trim() : ag, level:$('#cLvl').value, number:$('#cNum').value, date:$('#cDate').value, expires:$('#cExp').value, facility:$('#cFac').value, instructor:$('#cInst').value, notes:$('#cNotes').value};
       const dis=v=>{ $('#cGo').disabled=v; if($('#cMore')) $('#cMore').disabled=v; };
       try{ cleanQual(q, todayIso()); dis(true);
-        if(ed){ q.id=ed.id; await saveQualEdit(q); toast('Fixed – '+q.level); render(); qualSheet(diver); return; }
-        take(await api.saveQuals({name:S.me.name, unit:S.me.unit, quals:[q]})); toast('Saved – '+q.level); render(); more? certSheet(diver) : qualSheet(diver); }
+        const keep=card&&$('#cKeep').checked, before=new Set(S.quals.map(x=>x.id));
+        if(ed){ q.id=ed.id; await saveQualEdit(q); } else take(await api.saveQuals({name:S.me.name, unit:S.me.unit, quals:[q]}));
+        const rec= ed? S.quals.find(x=>x.diver===q.diver&&x.level===q.level&&x.date===q.date&&(x.id===ed.id||!before.has(x.id))) : S.quals.find(x=>!before.has(x.id));
+        if(keep && rec){ try{ toast('Saving the card photo…'); take(await api.savePhoto({qual:rec.id, name:S.me.name, unit:S.me.unit||'', caption:'Card – '+q.diver+' – '+q.level, fileName:card.fileName, data:card.data, thumb:card.thumb})); }catch(e){ toast('Saved – but the card photo didn’t upload: '+e.message); } }
+        toast((ed?'Fixed – ':'Saved – ')+q.level); render(); more&&!ed? certSheet(diver) : qualSheet(diver); }
       catch(e){ toast(e.message); dis(false); } };
     $('#cGo').onclick=()=>save(false); $('#cMore')&&($('#cMore').onclick=()=>save(true)); }); }
 /* fix one saved swim test: date, evaluator, events, times, notes */
@@ -3633,6 +3711,7 @@ function gearForm(g, diver){
   const ag0= n? (x.diver? agencyOf(x.diver) : (agf()||myAgency())) : gearAg(x);
   const fld=(f,ph,extra)=>`<label class="f">${GEAR_NAMES[f]}</label><input class="in" data-g="${f}" value="${esc(x[f]??'')}" placeholder="${esc(ph||'')}" ${extra||''}>`;
   openSheet(`<h3>${n?'Add gear':'Edit '+esc(g.item)}</h3>
+    <button class="btn dark block" id="gScan" style="margin:4px 0 2px">📷 Scan the label or serial plate</button><div id="gScanOut"></div>
     <label class="f">Owner</label><div class="seg"><button class="chip ${st.owner==='Team'?'on':''}" data-own="Team">Team issued</button><button class="chip ${st.owner==='Personal'?'on':''}" data-own="Personal">Personal</button></div>
     <label class="f">Diver</label><select class="in" data-g="diver"><option value="">Team stock (not issued)</option>${S.divers.map(d=>`<option ${x.diver===d?'selected':''}>${esc(d)}</option>`).join('')}</select>
     ${agPickHtml('gAg', ag0)}${agNote()}
@@ -3646,6 +3725,10 @@ function gearForm(g, diver){
     const agVal=agPickBind('gAg'); $('#gAg').addEventListener('change', ()=>{ st.agTouched=true; });
     $('[data-g="diver"]').addEventListener('change', e=>{ if(st.agTouched||!e.target.value) return; const a=agencyOf(e.target.value); if([...$('#gAg').options].some(o=>o.value===a)) $('#gAg').value=a; });
     const cat=$('[data-g="cat"]'), ev=$('[data-g="every"]');
+    $('#gScan').onclick=async()=>{ const s=await scanPhoto('gear', $('#gScan')); if(!s) return; const r=scanGear(s.text);
+      ['make','model','serial','size','item'].forEach(k=>{ const el=$(`[data-g="${k}"]`); if(r[k] && (k!=='item'||!el.value)){ el.value=r[k]; markScanned(el); } });
+      if(r.cat && !cat.value){ cat.value=r.cat; cat.onchange(); markScanned(cat); }
+      $('#gScanOut').innerHTML=scanSummary(r, {make:'make', model:'model', serial:'serial', size:'size', cat:'category', item:'item'}, s.text); };
     cat.onchange=()=>{ if(n || !ev.value){ const d=catDefault(cat.value); ev.value=d||''; } };
     $('#gfSave').onclick=async()=>{ const o={owner:st.owner, ag:agVal()}; if($('#gAg').value==='?'&&!o.ag){ toast('Type the agency'); return; } $$('[data-g]').forEach(i=>o[i.dataset.g]=i.value);
       const e=n? {action:'GADD', gear:o} : {action:'GEDIT', id:g.id, gear:o};
@@ -3952,7 +4035,13 @@ async function uploadPhotos(diveId, list){ for(let i=0;i<list.length;i++){ const
 async function photoData(id){ if(photoCache[id]) return photoCache[id]; const r=await api.getPhoto(id); return photoCache[id]='data:'+(r.mime||'image/jpeg')+';base64,'+r.data; }
 function loadThumbs(box){ if(!box) return; box.querySelectorAll('[data-th]').forEach(async b=>{ b.onclick=()=>photoView(b.dataset.ph);
   try{ b.innerHTML=`<img src="${await photoData(b.dataset.th)}" alt="">`; }catch(e){ b.innerHTML='<span class="muted" style="font-size:11px;padding:4px;text-align:center">📷 tap to open</span>'; } }); }
-function photoView(id){ const p=S.photos.find(x=>x.id===id); if(!p) return; const d=diveById(p.dive);
+function photoView(id){ const p=S.photos.find(x=>x.id===id); if(!p) return; const d=diveById(p.dive), q=/^Q-/.test(p.dive)&&S.quals.find(x=>x.id===p.dive);
+  if(q){ openSheet(`<h3>${esc(p.caption||'Card')}</h3><p class="sub">added by ${esc(p.by)}${p.at?' '+new Date(p.at).toLocaleDateString('en-US'):''}</p><img class="phfull" id="pvImg" alt="">
+      <div class="btns" style="margin-top:10px"><button class="btn" id="pvBack">← Back to ${esc(q.diver)}</button>${isAdmin()?'<button class="btn danger" id="pvDel">Delete photo</button>':'<span></span>'}</div>`, async()=>{
+      $('#pvBack').onclick=()=>qualSheet(q.diver);
+      $('#pvDel')&&($('#pvDel').onclick=async()=>{ const b=$('#pvDel'); if(!b.dataset.sure){ b.dataset.sure='1'; b.textContent='Tap again to delete'; return; }
+        try{ take(await api.deletePhoto({name:S.adm.n,pin:S.adm.pin}, p.id)); toast('Photo deleted'); render(); qualSheet(q.diver); }catch(err){ toast(err.message); } });
+      try{ $('#pvImg').src=await photoData(p.id); }catch(err){ toast(err.message); } }); return; }
   openSheet(`<h3>${esc(p.caption||'Photo')}</h3><p class="sub">${d?esc(diveLabel(d))+' · '+niceDay(d.date)+' · ':''}added by ${esc(p.by)}${p.at?' '+new Date(p.at).toLocaleDateString('en-US'):''}</p>
     <img class="phfull" id="pvImg" alt="${esc(p.caption||p.file)}"><div class="btns" style="margin-top:10px"><button class="btn" id="pvBack">← Back to dive</button>${isAdmin()?'<button class="btn danger" id="pvDel">Delete photo</button>':'<span></span>'}</div>`, async()=>{
     $('#pvBack').onclick=()=>d&&diveSheet(d);
@@ -4603,6 +4692,7 @@ function feedbackSheet(screen, type){ const st={type:type||'Problem'}, me=S.me, 
 const HELP_TOPICS = [
   ['📱 Put the app on your home screen', 'Open the app link in Safari (iPhone) or Chrome (Android), tap Share ▸ <b>Add to Home Screen</b>. It updates itself – you never reinstall.'],
   ['👤 Signing in', 'Tap your <b>agency</b>, then your name. Dive Team divers of each agency are listed. Not listed? Tap “Not on a list? Type your name and agency”. Sign out and back in from the menu if you picked the wrong name.'],
+  ['📷 Scan a cert card or gear label', 'On <b>Add a certification</b> tap <b>📷 Scan the card</b> (a photo of the card or a screenshot of the ERDI / SDI app card). On <b>Add gear</b> tap <b>📷 Scan the label or serial plate</b>. The app fills in what it can read and outlines it in green – <b>check it before you save</b>. Clear, close, flat photos read best. The card photo is kept with the record (untick the box if you don’t want that).'],
   ['🏷 Your agency’s numbers', 'Screens start on your agency. Use the <b>Agency</b> buttons (All · Summerville · Berkeley EMS · BCSO …) at the top of gear, dive log, time reports, certifications and the due list.'],
   ['🤿 Dive boards', 'Dive board &amp; forms ▸ start a Training or Incident board. Others join with the <b>4-digit code</b> or 📲 Invite. Time In unlocks after the pre-dive check and PSI in; Time Out asks for PSI out. Boards keep working with no signal and catch up when it’s back.'],
   ['🖨 Print or save a report', 'Tap <b>Print / save as PDF</b>, then 📤 in the PDF screen and choose <b>Print</b>, Save to Files, Mail or AirDrop. QR cylinder labels print from Safari.'],

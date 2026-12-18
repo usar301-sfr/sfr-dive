@@ -1,0 +1,72 @@
+# 📷 Scan (12/18/2026): card / label text → form fields, then the person checks and saves; card photo kept with the record.
+# Run from src/app after build.py. Prints "errors: []" when clean.
+import asyncio, os, json
+from playwright.async_api import async_playwright
+SHOTS = os.environ.get('SHOTS', '/tmp/sfrdive_shots'); os.makedirs(SHOTS, exist_ok=True)
+IMG = '/tmp/test_photo.jpg'
+CARDS = [  # (text as Drive might read it, expected fields)
+  ("International Training\nEmergency Response Diving International\nERD II Diver Technician\nKEVIN POOL\nCert #: 123456\nCert Date: 06/10/2025\nInstructor: Jane Doe #4411\nFacility: Summerville Fire-Rescue",
+   {'agency': 'ERDI', 'level': 'ERD II Diver Technician', 'number': '123456', 'date': '2025-06-10', 'instructor': 'Jane Doe #4411', 'facility': 'Summerville Fire-Rescue', 'diver': 'Kevin Pool'}),
+  ("SDI\nScuba Diving International\nRYAN HOWLETT\nRescue Diver\nCertification Number\n778899\nIssued\nMar 3, 2024\nDive Center: Charleston Scuba",
+   {'agency': 'SDI', 'level': 'Rescue Diver', 'number': '778899', 'date': '2024-03-03', 'facility': 'Charleston Scuba', 'diver': 'Ryan Howlett'}),
+  ("PADI\nOPEN WATER DIVER\nHanley, David\nDiver No. 0705AB1234\nDate 12 Aug 2019",
+   {'agency': 'PADI', 'level': 'OPEN WATER DIVER', 'number': '0705AB1234', 'date': '2019-08-12', 'diver': 'David Hanley'}),
+  ("DAN\nDivers Alert Network\nMember ID: 3344556\nExpires: 05/31/2030\nChad Lobo",
+   {'agency': 'DAN', 'number': '3344556', 'expires': '2030-05-31', 'diver': 'Chad Lobo'}),
+  ("ERDI\nERD I\nDiver Technician\nJames Maloney\n# A-55120\n2/14/25",
+   {'agency': 'ERDI', 'level': 'ERD 1 Diver Technician', 'number': 'A-55120', 'date': '2025-02-14', 'diver': 'James Maloney'}),
+]
+LABELS = [
+  ("HOG\nD3 SECOND STAGE\nMODEL: D3\nS/N: T24050394\nMADE IN TAIWAN", {'make': 'HOG', 'model': 'D3', 'serial': 'T24050394', 'cat': 'Regulator'}),
+  ("ZEAGLE\nRanger LTD\nSIZE: XL\nSerial No. ZR-88213\nBUOYANCY COMPENSATOR", {'make': 'Zeagle', 'serial': 'ZR-88213', 'size': 'XL', 'cat': 'BCD / harness'}),
+  ("OCEAN TECHNOLOGY SYSTEMS\nGUARDIAN FULL FACE MASK\nP/N 100-1234\nSN 22-0456", {'make': 'OTS', 'model': '100-1234', 'serial': '22-0456', 'cat': 'Full-face mask'}),
+]
+async def main():
+    errors = []
+    if not os.path.exists(IMG):
+        from PIL import Image; Image.new('RGB', (1200, 800), (200, 210, 230)).save(IMG)
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path='/usr/bin/google-chrome')
+        pg = await b.new_page(viewport={'width': 390, 'height': 844})
+        pg.on('pageerror', lambda e: errors.append(str(e)))
+        await pg.goto('file://' + os.path.abspath('Index.html')); await pg.wait_for_timeout(600)
+        try:
+            for text, want in CARDS:
+                got = await pg.evaluate('t=>scanCert(t)', text)
+                for k, v in want.items():
+                    if got.get(k) != v: errors.append(f'cert {k}: got {got.get(k)!r} want {v!r} in {text[:30]!r}')
+            for text, want in LABELS:
+                got = await pg.evaluate('t=>scanGear(t)', text)
+                for k, v in want.items():
+                    if got.get(k) != v: errors.append(f'gear {k}: got {got.get(k)!r} want {v!r} in {text[:30]!r}')
+            assert (await pg.evaluate("scanCert('ERDI Public Safety Diver Level 2')")).get('level') != 'ERD 1 Diver Technician'
+            # UI: scan a card in the practice copy, check, save – photo kept with the record
+            await pg.evaluate("signedIn({name:'Chris Savage', unit:'Special Operations', shift:''})"); await pg.wait_for_timeout(300)
+            await pg.evaluate("certSheet('')"); await pg.wait_for_timeout(200)
+            async with pg.expect_file_chooser() as fc: await pg.click('#cScan')
+            await (await fc.value).set_files(IMG); await pg.wait_for_timeout(1500)
+            assert await pg.input_value('#cLvl') == 'ERD II Diver Technician'
+            assert await pg.input_value('#cNum') == 'DEMO-12345' and await pg.input_value('#cDate') == '2025-06-10'
+            assert await pg.evaluate("document.querySelector('#sheet [data-f=diver]').value") == 'Kevin Pool'
+            assert 'Filled in' in await pg.inner_text('#cScanOut')
+            await pg.screenshot(path=SHOTS + '/scan_cert.png', full_page=False)
+            n0 = await pg.evaluate("S.quals.length")
+            await pg.click('#cGo'); await pg.wait_for_timeout(1200)
+            q = await pg.evaluate("S.quals[S.quals.length-1]")
+            assert await pg.evaluate("S.quals.length") == n0 + 1 and q['number'] == 'DEMO-12345', q
+            assert await pg.evaluate(f"photosOf('{q['id']}').length") == 1
+            await pg.wait_for_timeout(500); await pg.screenshot(path=SHOTS + '/scan_saved.png', full_page=True)
+            assert await pg.locator(f'[data-qph="{q["id"]}"] img').count() == 1
+            # gear label
+            await pg.evaluate("closeSheet()"); await pg.wait_for_timeout(300)
+            await pg.evaluate("gearForm(null,'Kevin Pool')"); await pg.wait_for_timeout(200)
+            async with pg.expect_file_chooser() as fc: await pg.click('#gScan')
+            await (await fc.value).set_files(IMG); await pg.wait_for_timeout(1200)
+            assert await pg.input_value('[data-g="serial"]') == 'DEMO-24050394' and await pg.input_value('[data-g="make"]') == 'HOG'
+            assert await pg.input_value('[data-g="cat"]') == 'Regulator'
+            await pg.screenshot(path=SHOTS + '/scan_gear.png')
+        except AssertionError as e:
+            import traceback; errors.append('assert line ' + str(traceback.extract_tb(e.__traceback__)[-1].lineno) + ' ' + str(e)[:300]); await pg.screenshot(path=SHOTS + '/scan_fail.png')
+        await b.close()
+    print('errors:', errors)
+asyncio.run(main())
