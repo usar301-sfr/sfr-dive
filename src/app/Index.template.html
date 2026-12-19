@@ -1593,14 +1593,15 @@ function scanCert(text){ const t=String(text||''), lines=t.split(/\r?\n/).map(x=
   else if((m=/\bERD\s+(Supervisor|Instructor)\b/i.exec(t))){ r.agency='ERDI'; r.level='ERD '+m[1][0].toUpperCase()+m[1].slice(1).toLowerCase(); }
   else { const l=lines.find(x=>/(diver|technician|supervisor|divemaster|instructor|rescue|nitrox|open water)/i.test(x) && !/:/.test(x) && !/^(instructor|international|scuba diving|technical diving|emergency response)/i.test(x) && x.length<60); if(l) r.level=l; }
   if(!r.agency){ r.agency= /EMERGENCY RESPONSE DIVING|\bERDI\b/.test(up)?'ERDI' : /TECHNICAL DIVING INTERNATIONAL|\bTDI\b/.test(up)?'TDI' : /SCUBA DIVING INTERNATIONAL|\bSDI\b/.test(up)?'SDI' : /\bPADI\b|PROFESSIONAL ASSOCIATION OF DIVING/.test(up)?'PADI' : /\bNAUI\b/.test(up)?'NAUI' : /\bSSI\b|SCUBA SCHOOLS INTERNATIONAL/.test(up)?'SSI' : /DIVERS ALERT NETWORK|\bDAN\b/.test(up)?'DAN' : ''; if(!r.agency) delete r.agency; }
-  const num=scanLabel(lines, /\b(cert(ification)?|member|diver|student|card)\s*(#|no\b\.?|number|id\b)/i) || ((m=/#\s*([A-Z0-9][A-Z0-9\-]{3,})/i.exec(t))&&m[1]);
+  const memLine=lines.find(x=>/^(member|diver|cert(ification)?|card)\s*(#|no\b\.?|number|id\b)?\s*[:#]/i.test(x));   // SDI/TDI app card: "Member: #12345" (not the Inst line)
+  const num=scanLabel(lines, /\b(cert(ification)?|member|diver|student|card)\s*(#|no\b\.?|number|id\b)/i) || (memLine && memLine.replace(/^[^:#]*[:#]\s*#?\s*/,'')) || ((m=/#\s*([A-Z0-9][A-Z0-9\-]{3,})/i.exec(t))&&m[1]);
   if(num){ const n=(/[A-Z0-9][A-Z0-9\-]{2,}/i.exec(num)||[''])[0]; if(n && !/^\d{1,2}[\/.\-]\d/.test(n)) r.number=n; }
   const dl=(re)=>{ const v=scanLabel(lines, re); const d=v&&scanDates(v)[0]; return d&&d.iso; };
   r.expires=dl(/\bexp(ires|iration|\.|\b)/i); r.date=dl(/\b(cert(ification)?\s*date|issue[ds]?(\s*date)?|date\s*(certified|issued)|date)\b/i);
   const ds=scanDates(t).map(d=>d.iso).filter(d=>d!==r.expires);
   if(!r.date && ds.length) r.date=ds.filter(d=>d<=todayIso())[0]||'';
   if(!r.expires){ const fut=ds.filter(d=>d>(r.date||'')&&d>todayIso()); if(fut.length && /\bexp/i.test(t)) r.expires=fut[0]; }
-  const ins=scanLabel(lines, /\binstructor\b(\s*(name|#))?/i); if(ins && !/^(trainer|rating)/i.test(ins)) r.instructor=ins.slice(0,120);
+  const ins=scanLabel(lines, /^inst(r|ructor)?\.?\s*:/i) || scanLabel(lines, /\binstructor\b(\s*(name|#))?/i); if(ins && !/^(trainer|rating)/i.test(ins)) r.instructor=ins.slice(0,120);   // SDI/TDI app card: "Inst: Name Member: #12345"
   const fac=scanLabel(lines, /\b(facility|dive (center|shop)|training (center|facility)|store|retailer|issued by)\b/i); if(fac) r.facility=fac.slice(0,120);
   const names=S.divers.concat(guestList()); const nm=names.find(n=>{ const b=n.replace(/\s*\(.*\)$/,'').toUpperCase(), p=b.split(' '); return up.includes(b) || (p.length>1 && up.includes(p[p.length-1]+', '+p[0])); }); if(nm) r.diver=nm;
   Object.keys(r).forEach(k=>{ if(!r[k]) delete r[k]; }); return r; }
@@ -1616,13 +1617,20 @@ function scanGear(text){ const t=String(text||''), lines=t.split(/\r?\n/).map(x=
   if(r.make||r.model) r.item=[r.make, r.model].filter(Boolean).join(' ');
   return r; }
 /* take or pick one photo, read it on the server; returns {text, photo} (photo = shrunk copy to keep) or null */
-function pickOne(){ return new Promise(res=>{ const i=document.createElement('input'); i.type='file'; i.accept='image/*'; i.onchange=()=>res(i.files[0]||null); i.click(); }); }
+/* iPhone (WebKit, esp. the home-screen app) can drop a file input that isn't in the page before it hands the photo back – the picker closes and
+   nothing happens (Chief 12/19/2026). So the input is put in the page (hidden), kept until the photo arrives, and listens for change, input and cancel. */
+function filePick(multiple){ return new Promise(res=>{ const i=document.createElement('input'); i.type='file'; i.accept='image/*'; if(multiple) i.multiple=true;
+  i.setAttribute('aria-hidden','true'); i.tabIndex=-1; i.style.cssText='position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none';
+  let done=false; const fin=list=>{ if(done) return; done=true; window.__sfrPick=null; setTimeout(()=>i.remove(), 1000); res(list); };
+  i.addEventListener('change', ()=>fin([...(i.files||[])])); i.addEventListener('input', ()=>fin([...(i.files||[])])); i.addEventListener('cancel', ()=>fin([]));
+  document.body.appendChild(i); window.__sfrPick=i; i.click(); }); }
+function pickOne(){ return filePick(false).then(fs=>fs[0]||null); }
 async function scanPhoto(kind, btn){ const f=await pickOne(); if(!f) return null; const lbl=btn&&btn.textContent;
   try{ if(btn){ btn.disabled=true; btn.textContent='Reading the photo…'; }
     const data=await shrink(f, 2000, 0.85), photo=kind==='cert'? await prepImage(f) : null;
     const r=await api.scanText({name:S.me.name, kind, data}); if(r&&r.demo) toast('Practice copy: example card – the live app reads your photo');
     return {text:r.text||'', photo}; }
-  catch(e){ toast(e.message.indexOf('Unknown function')>=0||/not a function|scanText/.test(e.message)? 'Scanning needs the latest Code.gs – ask the Chief' : e.message); return null; }
+  catch(e){ toast(/Unknown (function|request)|not a function|scanText/.test(e.message)? 'Scanning needs the latest Code.gs (v17 or later) – ask the Chief' : e.message); return null; }
   finally{ if(btn){ btn.disabled=false; btn.textContent=lbl; } } }
 function scanSummary(r, names, text){ const got=Object.keys(r).filter(k=>names[k]);
   return `<div class="card" style="padding:8px 12px;margin:8px 0;border-left:5px solid ${got.length?'var(--ok)':'var(--warn)'}"><b>${got.length? 'Filled in '+got.length+' from the photo – check them before saving' : 'Couldn’t pick out the details – type them in (the words it read are below)'}</b>
@@ -2109,7 +2117,7 @@ function diveForm(d){
 /* ---------- photos & diagrams: shrunk on the phone, kept in the Dive Team's private Drive, shown through the Sheet's script ---------- */
 const photosOf = id => S.photos.filter(p=>p.dive===id);
 const photoCache = {};
-function pickImages(cb){ const i=document.createElement('input'); i.type='file'; i.accept='image/*'; i.multiple=true; i.onchange=()=>cb([...i.files]); i.click(); }
+function pickImages(cb){ filePick(true).then(fs=>{ if(fs.length) cb(fs); }); }
 function shrink(file, max, q){ return new Promise((res,rej)=>{ const url=URL.createObjectURL(file), img=new Image();
   img.onload=()=>{ const sc=Math.min(1, max/Math.max(img.naturalWidth, img.naturalHeight)), c=document.createElement('canvas'); c.width=Math.max(1,Math.round(img.naturalWidth*sc)); c.height=Math.max(1,Math.round(img.naturalHeight*sc));
     const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', q)); };
