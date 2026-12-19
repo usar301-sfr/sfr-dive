@@ -44,7 +44,7 @@ const LOG_HEADERS = ['Timestamp', 'Action', 'Item ID', 'Item', 'Serial', 'Result
 const CREW_HEADERS = ['Shift', 'Unit', 'Position', 'Name'];
 const ADMIN_HEADERS = ['Name', 'PIN'];
 const SEED_ADMINS = ['Chris Savage'];
-const API_VERSION = 22;   // 22: divers enter their own medical clearance (status only). 21: 21: skills checks, medical clearance (status only), training days, certification verification, per-agency qualification requirements. 20: 20: no silent overwrites on shared boards (op.was), air checks merge, which phones are on a board and when each last synced (seen)
+const API_VERSION = 23;   // 23: authorize() for the one-time permission prompt; clearer scan permission message. 22: 22: divers enter their own medical clearance (status only). 21: 21: skills checks, medical clearance (status only), training days, certification verification, per-agency qualification requirements. 20: 20: no silent overwrites on shared boards (op.was), air checks merge, which phones are on a board and when each last synced (seen)
 //   // 19: dive board – operational mode (op), supervisor on duty + handoff (sup, supAt, supPend), append-only history (events, timeLog)
 //   // 18: ⏱ time corrections on shared boards (a 'fix' may replace or clear a Time In / Time Out stamp); empty boards left off the list and removed after 2 h
 //    // 17: 📷 scan a cert card / gear label (scanText, Google Drive text reading) + card photos on cert records · 16: edit a swim test / certification (editQual) · 15: Help & suggestions (Feedback tab) · 14: shared witness/victim forms behind the team PIN (Forms + Settings tabs) · 8: shared dive boards · 9: 4-digit board codes · 10: rename a diver · 11: ERDI certs + swim tests (Quals tab) · 12: cert agency, facility, instructor · 13: owning agency on cylinders (W) and gear (R)
@@ -59,6 +59,15 @@ const BOARD_CHUNK = 45000;   // a Sheet cell holds 50,000 characters
 function styleHead_(sh, n) {
   sh.setFrozenRows(1);
   sh.getRange(1, 1, 1, n).setFontWeight('bold').setBackground('#21409a').setFontColor('#ffffff');
+}
+/** Run ONCE from the Apps Script editor (pick "authorize" ▸ Run ▸ approve) so the web app may call Google services from the server:
+    reading card / label photos (Drive text reading), weather and tides (NWS, NOAA). Changes nothing in the Sheet or Drive. */
+function authorize() {
+  const r = UrlFetchApp.fetch('https://api.weather.gov/', { muteHttpExceptions: true, headers: { 'User-Agent': 'SFR Dive Team app' } });
+  DriveApp.getRootFolder().getName();
+  try { DocumentApp.getActiveDocument(); } catch (e) {}   // asks for the Docs permission the scan needs
+  Logger.log('Permissions OK – web requests answered ' + r.getResponseCode() + '. Now deploy a new version.');
+  return 'ok';
 }
 /** Creates the tabs the first time. Safe to run again – it only adds what's missing. */
 function setup() {
@@ -698,7 +707,9 @@ function scanText(entry) {
     }
     text = DocumentApp.openById(id).getBody().getText();
   } catch (e) {
-    throw new Error('Couldn’t read that photo (' + String(e.message || e).slice(0, 160) + '). If this keeps happening, in Apps Script add Services ＋ ▸ Drive API, then deploy a new version.');
+    const m = String(e.message || e);
+    if (/permission|authoriz/i.test(m)) throw new Error('The Apps Script needs a one-time permission: open it, pick authorize in the function list, tap Run and approve, then try again.');
+    throw new Error('Couldn’t read that photo (' + m.slice(0, 160) + '). If this keeps happening, in Apps Script add Services ＋ ▸ Drive API, then deploy a new version.');
   } finally {
     if (id) {   // delete for good (not just the trash); fall back to the trash
       let gone = false; try { gone = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + id, { method: 'delete', muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } }).getResponseCode() === 204; } catch (e) {}

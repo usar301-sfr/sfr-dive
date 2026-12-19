@@ -336,7 +336,7 @@ table.osha td.over{background:#fbe3e1;font-weight:700}table.osha td.soon{backgro
 <div class="toast" id="toast"></div>
 
 <script src="config.js"></script>
-<script>window.SFRDIVE_BUILD="1797696242";
+<script>window.SFRDIVE_BUILD="1797706036";
 (function(){ // auto-update: if a newer version is on GitHub, load it (skips while a pop-up is open)
   function chk(){ try{ if(location.protocol!=='https:'||document.querySelector('#sheet.open')) return; var u=location.pathname;
     fetch(u+'?nc='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(t){ var m=t.match(/SFRDIVE_BUILD="(\d+)"/);
@@ -3937,7 +3937,8 @@ async function scanPhoto(kind, btn){ const f=await pickOne(); if(!f) return null
     const data=await shrink(f, 2000, 0.85), photo=kind==='cert'? await prepImage(f) : null;
     const r=await api.scanText({name:S.me.name, kind, data}); if(r&&r.demo) toast('Practice copy: example card – the live app reads your photo');
     return {text:r.text||'', photo}; }
-  catch(e){ toast(/Unknown (function|request)|not a function|scanText/.test(e.message)? 'Scanning needs the latest Code.gs (v17 or later) – ask the Chief' : e.message); return null; }
+  catch(e){ toast(/Unknown (function|request)|not a function|scanText/.test(e.message)? 'Scanning needs the latest Code.gs (v17 or later) – ask the Chief'
+      : /permission to call|Required permissions|one-time permission/i.test(e.message)? 'Scanning needs a one-time OK in Apps Script: open the script, pick “authorize”, tap Run and approve – then try again (ask the Chief)' : e.message); return null; }
   finally{ if(btn){ btn.disabled=false; btn.textContent=lbl; } } }
 function scanSummary(r, names, text){ const got=Object.keys(r).filter(k=>names[k]);
   return `<div class="card" style="padding:8px 12px;margin:8px 0;border-left:5px solid ${got.length?'var(--ok)':'var(--warn)'}"><b>${got.length? 'Filled in '+got.length+' from the photo – check them before saving' : 'Couldn’t pick out the details – type them in (the words it read are below)'}</b>
