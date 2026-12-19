@@ -297,15 +297,29 @@ assert.ok(JSON.parse(G.api_('getData', []).t).result.cyls.length === 2);
   r = J(G.boardSync(p.id, [{ t: 'set', id: 'f1', k: 'timeIn', v: '10:00:05' }], 2, 'Chad Lobo'));
   assert.strictEqual(r.board.items[0].timeIn, '10:00:00'); assert.strictEqual(r.conflicts[0].kept, '10:00:00');
   // nothing new = fast answer; stale rev gets the board
-  assert.deepStrictEqual(J(G.boardSync(p.id, [], 3, 'x')), { rev: 3, same: true });
+  { const q = J(G.boardSync(p.id, [], 3, 'x')); assert.strictEqual(q.rev, 3); assert.strictEqual(q.same, true); assert.ok(Array.isArray(q.seen)); }
+  // v20: each phone (dev id) is listed as seen, with an age from the server's clock
+  { const a = J(G.boardSync(p.id, [], 3, 'Chad Lobo', 'devA')), b = J(G.boardSync(p.id, [], 3, 'Ryan Howlett', 'devB'));
+    const ids = b.seen.map(x => x.dev); assert.ok(ids.includes('devA') && ids.includes('devB'), JSON.stringify(b.seen));
+    assert.ok(b.seen.every(x => typeof x.age === 'number' && x.age >= 0 && x.age < 5)); assert.strictEqual(b.seen.find(x => x.dev === 'devA').who, 'Chad Lobo'); }
+  // v20: an edit made from an out-of-date copy (was ≠ server value) is refused and reported, not silently overwritten
+  r = J(G.boardSync(p.id, [{ t: 'set', id: 'f1', k: 'maxDepth', v: '20', was: '' }], 3, 'Chad Lobo')); assert.strictEqual(r.board.items[0].maxDepth, '20');
+  r = J(G.boardSync(p.id, [{ t: 'set', id: 'f1', k: 'maxDepth', v: '35', was: '' }], 3, 'Ryan Howlett'));
+  assert.strictEqual(r.board.items[0].maxDepth, '20'); assert.ok(r.conflicts.some(c => c.k === 'maxDepth' && c.kept === '20'), JSON.stringify(r.conflicts));
+  r = J(G.boardSync(p.id, [{ t: 'set', id: 'f1', k: 'maxDepth', v: '35', was: '20' }], r.rev, 'Ryan Howlett')); assert.strictEqual(r.board.items[0].maxDepth, '35');   // up to date → accepted
+  // v20: air checks from two phones are both kept, in time order
+  r = J(G.boardSync(p.id, [{ t: 'set', id: 'f1', k: 'airChecks', v: [{ t: '10:10', psi: '2600' }] }], r.rev, 'Chad Lobo'));
+  r = J(G.boardSync(p.id, [{ t: 'set', id: 'f1', k: 'airChecks', v: [{ t: '10:05', psi: '2800' }] }], r.rev, 'Ryan Howlett'));
+  assert.deepStrictEqual(r.board.items[0].airChecks.map(x => x.t), ['10:05', '10:10']);
+  const rv = r.rev;
   assert.strictEqual(J(G.boardSync(p.id, [], 1, 'x')).board.items[0].timeIn, '10:00:00');
   // can't remove or end while a diver is in the water
-  r = J(G.boardSync(p.id, [{ t: 'del', id: 'f1' }], 3, 'Chris Savage')); assert.strictEqual(r.board.items.length, 1); assert.strictEqual(r.conflicts[0].k, 'del');
+  r = J(G.boardSync(p.id, [{ t: 'del', id: 'f1' }], rv, 'Chris Savage')); assert.strictEqual(r.board.items.length, 1); assert.strictEqual(r.conflicts[0].k, 'del');
   err(() => G.deleteBoard(p.id, 'Chris Savage'), /still in the water/);
   const L = J(G.listBoards()); assert.strictEqual(L.length, 1); assert.strictEqual(L[0].inWater, 1); assert.strictEqual(L[0].mode, 'training');
   // big boards are split across cells and read back whole (cache cleared to force a Sheet read)
   const big = Array.from({ length: 70 }, (_, i) => ({ t: 'add', item: { kind: 'dive', id: 'b' + i, diver: 'Diver ' + i, notes: 'x'.repeat(1500) } }));
-  r = J(G.boardSync(p.id, big, 4, 'Chris Savage')); assert.strictEqual(r.board.items.length, 71);
+  r = J(G.boardSync(p.id, big, r.rev, 'Chris Savage')); assert.strictEqual(r.board.items.length, 71);
   assert.ok(String(ss.getSheetByName('Boards').data[1][9]).startsWith('~'));
   Object.keys(cache).forEach(k => delete cache[k]); assert.strictEqual(J(G.boardSync(p.id, [], 0, 'x')).board.items.length, 71);
   // out of the water → can end it; a phone still on it then hears it's gone

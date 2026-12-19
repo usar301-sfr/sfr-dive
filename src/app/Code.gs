@@ -44,7 +44,8 @@ const LOG_HEADERS = ['Timestamp', 'Action', 'Item ID', 'Item', 'Serial', 'Result
 const CREW_HEADERS = ['Shift', 'Unit', 'Position', 'Name'];
 const ADMIN_HEADERS = ['Name', 'PIN'];
 const SEED_ADMINS = ['Chris Savage'];
-const API_VERSION = 19;   // 19: dive board – operational mode (op), supervisor on duty + handoff (sup, supAt, supPend), append-only history (events, timeLog)
+const API_VERSION = 20;   // 20: no silent overwrites on shared boards (op.was), air checks merge, which phones are on a board and when each last synced (seen)
+//   // 19: dive board – operational mode (op), supervisor on duty + handoff (sup, supAt, supPend), append-only history (events, timeLog)
 //   // 18: ⏱ time corrections on shared boards (a 'fix' may replace or clear a Time In / Time Out stamp); empty boards left off the list and removed after 2 h
 //    // 17: 📷 scan a cert card / gear label (scanText, Google Drive text reading) + card photos on cert records · 16: edit a swim test / certification (editQual) · 15: Help & suggestions (Feedback tab) · 14: shared witness/victim forms behind the team PIN (Forms + Settings tabs) · 8: shared dive boards · 9: 4-digit board codes · 10: rename a diver · 11: ERDI certs + swim tests (Quals tab) · 12: cert agency, facility, instructor · 13: owning agency on cylinders (W) and gear (R)
 const QUALS = 'Quals';
@@ -173,7 +174,7 @@ const API_FNS = {
   getPhoto: (id) => getPhoto(id),
   scanText: (entry) => scanText(entry),
   deletePhoto: (auth, id) => deletePhoto(auth, id),
-  boardSync: (id, ops, rev, who) => boardSync(id, ops, rev, who),
+  boardSync: (id, ops, rev, who, dev) => boardSync(id, ops, rev, who, dev),
   listBoards: () => listBoards(),
   deleteBoard: (id, who) => deleteBoard(id, who),
   findBoard: (code) => findBoard(code),
@@ -806,9 +807,18 @@ function boardWrite_(rec) {
   try { CacheService.getScriptCache().put('brd_' + b.id, JSON.stringify(rec), 21600); } catch (e) {}
 }
 /** Send this phone's changes (ops) and get the board back. No ops + same rev = nothing changed (fast, no lock). */
-function boardSync(id, ops, rev, who) {
+/** Which phones are on a board and when each last reached the server (v20) – kept in the script cache, never in the Sheet. */
+function boardSeen_(id, who, dev) {
+  const c = CacheService.getScriptCache(), k = 'seen_' + id; let m = {}; try { m = JSON.parse(c.get(k) || '{}'); } catch (e) {}
+  const now = Date.now(); if (who) m[clean_(dev, 40) || who] = { who: who, t: now };
+  Object.keys(m).forEach(x => { if (!(now - m[x].t < 2 * 36e5)) delete m[x]; });
+  try { c.put(k, JSON.stringify(m), 21600); } catch (e) {}
+  return Object.keys(m).map(d => ({ dev: d, who: m[d].who, t: m[d].t, age: Math.round((now - m[d].t) / 1000) }));   // age = seconds by the server's own clock
+}
+function boardSync(id, ops, rev, who, dev) {
   id = boardId_(id); ops = Array.isArray(ops) ? ops.slice(0, 400) : []; who = clean_(who, 60);
-  if (!ops.length) { const cur = boardRead_(id); if (!cur) return { gone: true }; if (Number(rev) === cur.rev) return { rev: cur.rev, same: true }; return { rev: cur.rev, board: cur.board }; }
+  const seen = boardSeen_(id, who, dev);
+  if (!ops.length) { const cur = boardRead_(id); if (!cur) return { gone: true }; if (Number(rev) === cur.rev) return { rev: cur.rev, same: true, seen: seen }; return { rev: cur.rev, board: cur.board, seen: seen }; }
   if (!who) throw new Error('Sign in first');
   if (JSON.stringify(ops).length > 300000) throw new Error('Too much at once');
   return withLock_(() => {
@@ -818,7 +828,7 @@ function boardSync(id, ops, rev, who) {
     const conflicts = applyBoardOps(rec.board, ops, who);
     if (!/^\d{4}$/.test(String(rec.board.code || ''))) rec.board.code = newBoardCode_();
     rec.rev += 1; rec.board.id = id; boardWrite_(rec);
-    return { rev: rec.rev, board: rec.board, conflicts: conflicts };
+    return { rev: rec.rev, board: rec.board, conflicts: conflicts, seen: seen };
   });
 }
 /** A random 4-digit code no other live board is using. */
@@ -1222,29 +1232,39 @@ function cleanQual(o, todayStr){ const t=s=>String(s==null?'':s).trim(), q={kind
 const BOARD_HDR = ['mode','title','caseNo','date','location','lat','lng','staff','waterTemp','vis','planMin','warnMin','acMin','cond','by','created','code','lastSup',
   'op','sup','supAt','supPend','events'];   // v19: op = rescue/recovery, sup = dive supervisor on duty, supPend = handoff waiting for acknowledgment, events = board history
 /* history lists that only ever grow (v19): a phone can add entries but never drop or change one – the server keeps the union */
-const LOG_KEYS = ['events','timeLog'];
+const LOG_KEYS = ['events','timeLog','airChecks'];   // airChecks merge too (v20): two phones logging an air check both keep theirs
 function mergeLog(old, add){ const out=(Array.isArray(old)? old : []).slice(), seen={}; out.forEach(e=>{ seen[JSON.stringify(e)]=1; });
-  (Array.isArray(add)? add : []).forEach(e=>{ if(e && typeof e==='object' && !seen[JSON.stringify(e)]){ seen[JSON.stringify(e)]=1; out.push(e); } }); return out.slice(-300); }   // code: 4-digit join code, set by the server only
+  (Array.isArray(add)? add : []).forEach(e=>{ if(e && typeof e==='object' && !seen[JSON.stringify(e)]){ seen[JSON.stringify(e)]=1; out.push(e); } });
+  if(out.length && out.every(e=>e && typeof e.t==='string' && /^\d\d:\d\d/.test(e.t))) out.sort((a,b)=>a.t.localeCompare(b.t));   // air checks in time order
+  return out.slice(-300); }
+/* v20 – no silent overwrites: a change carries the value this phone last saw ("was"). If another phone changed it in the meantime,
+   the server keeps theirs and tells this phone (conflict). Stamps and history lists have their own rules above. */
+const sameV = (a, b) => JSON.stringify(a===undefined? '' : a) === JSON.stringify(b===undefined? '' : b);   // code: 4-digit join code, set by the server only
 const BOARD_PRIVATE = ['bpSys','bpDia','pulse','resp','bgl','vitalsTime'];   // vitals stay on the phone they were taken on
 const BOARD_STAMPS = ['timeIn','timeOut'];                                     // first stamp wins
 const BOARD_DAYS = 14;
 function boardItem(it){ const o={}; Object.keys(it||{}).forEach(k=>{ if(BOARD_PRIVATE.indexOf(k)<0 && k.charAt(0)!=='_') o[k]=it[k]; }); return o; }
 function boardOf(p){ const b={id:p.id, items:(p.items||[]).filter(i=>i.kind==='dive').map(boardItem)}; BOARD_HDR.forEach(k=>{ if(p[k]!==undefined) b[k]=p[k]; }); return b; }
 function boardDiff(from, to){ const ops=[], J=JSON.stringify, f=from||{items:[]};
-  BOARD_HDR.forEach(k=>{ if(to[k]!==undefined && J(f[k])!==J(to[k])) ops.push({t:'hdr', k:k, v:to[k]}); });
+  BOARD_HDR.forEach(k=>{ if(to[k]!==undefined && J(f[k])!==J(to[k])){ const op={t:'hdr', k:k, v:to[k]}; if(LOG_KEYS.indexOf(k)<0 && f[k]!==undefined) op.was=f[k]; ops.push(op); } });
   const old={}; (f.items||[]).forEach(i=>{ old[i.id]=i; });
   (to.items||[]).forEach(i=>{ const o=old[i.id]; if(!o){ ops.push({t:'add', item:i}); return; } delete old[i.id];
     Object.keys(Object.assign({}, o, i)).forEach(k=>{ if(J(o[k])!==J(i[k])){ const op={t:'set', id:i.id, k:k, v:i[k]===undefined? '' : i[k]};
       if(BOARD_STAMPS.indexOf(k)>=0 && o[k]) op.fix=true;   // this phone already had a stamp and changed it on purpose (⏱ adjust time, 12/19/2026)
+      if(BOARD_STAMPS.indexOf(k)<0 && LOG_KEYS.indexOf(k)<0) op.was= o[k]===undefined? '' : o[k];
       ops.push(op); } }); });
   Object.keys(old).forEach(id=>ops.push({t:'del', id:id})); return ops; }
 /** Applies changes to a board in place; returns what was refused (a stamp someone else already made, removing a diver who is in the water). */
 function applyBoardOps(b, ops, who){ const out=[], items=b.items||(b.items=[]), find=id=>items.filter(i=>i.id===id)[0];
   (ops||[]).slice(0,400).forEach(op=>{ if(!op) return;
-    if(op.t==='hdr'){ if(BOARD_HDR.indexOf(op.k)>=0 && op.k!=='code') b[op.k]= LOG_KEYS.indexOf(op.k)>=0? mergeLog(b[op.k], op.v) : op.v; }
+    if(op.t==='hdr'){ if(BOARD_HDR.indexOf(op.k)<0 || op.k==='code') return;
+      if(LOG_KEYS.indexOf(op.k)>=0){ b[op.k]=mergeLog(b[op.k], op.v); return; }
+      if(op.was!==undefined && !sameV(b[op.k], op.was) && !sameV(b[op.k], op.v)){ out.push({k:op.k, hdr:true, kept:b[op.k]}); return; }
+      b[op.k]=op.v; }
     else if(op.t==='add'){ if(op.item && op.item.kind==='dive' && op.item.id && !find(op.item.id) && items.length<80) items.push(boardItem(op.item)); }
     else if(op.t==='set'){ const it=find(op.id), k=String(op.k||''); if(!it || !k || k==='id' || BOARD_PRIVATE.indexOf(k)>=0 || k.charAt(0)==='_') return;
       if(LOG_KEYS.indexOf(k)>=0){ it[k]=mergeLog(it[k], op.v); return; }
+      if(op.was!==undefined && BOARD_STAMPS.indexOf(k)<0 && !sameV(it[k], op.was) && !sameV(it[k], op.v)){ out.push({id:op.id, k:k, kept:it[k], diver:it.diver}); return; }
       if(BOARD_STAMPS.indexOf(k)>=0){
         if(op.fix){ if((k==='timeIn' && !op.v && it.timeOut) || (k==='timeOut' && op.v && !it.timeIn)){ out.push({id:op.id, k:k, kept:it[k], diver:it.diver}); return; } it[k]=op.v; return; }   // corrections: API 18
         if(it[k] && op.v!==it[k]){ out.push({id:op.id, k:k, kept:it[k], diver:it.diver}); return; } if(op.v && !it[k] && who) it[k+'By']=who; }

@@ -44,7 +44,8 @@ const LOG_HEADERS = ['Timestamp', 'Action', 'Item ID', 'Item', 'Serial', 'Result
 const CREW_HEADERS = ['Shift', 'Unit', 'Position', 'Name'];
 const ADMIN_HEADERS = ['Name', 'PIN'];
 const SEED_ADMINS = ['Chris Savage'];
-const API_VERSION = 19;   // 19: dive board – operational mode (op), supervisor on duty + handoff (sup, supAt, supPend), append-only history (events, timeLog)
+const API_VERSION = 20;   // 20: no silent overwrites on shared boards (op.was), air checks merge, which phones are on a board and when each last synced (seen)
+//   // 19: dive board – operational mode (op), supervisor on duty + handoff (sup, supAt, supPend), append-only history (events, timeLog)
 //   // 18: ⏱ time corrections on shared boards (a 'fix' may replace or clear a Time In / Time Out stamp); empty boards left off the list and removed after 2 h
 //    // 17: 📷 scan a cert card / gear label (scanText, Google Drive text reading) + card photos on cert records · 16: edit a swim test / certification (editQual) · 15: Help & suggestions (Feedback tab) · 14: shared witness/victim forms behind the team PIN (Forms + Settings tabs) · 8: shared dive boards · 9: 4-digit board codes · 10: rename a diver · 11: ERDI certs + swim tests (Quals tab) · 12: cert agency, facility, instructor · 13: owning agency on cylinders (W) and gear (R)
 const QUALS = 'Quals';
@@ -173,7 +174,7 @@ const API_FNS = {
   getPhoto: (id) => getPhoto(id),
   scanText: (entry) => scanText(entry),
   deletePhoto: (auth, id) => deletePhoto(auth, id),
-  boardSync: (id, ops, rev, who) => boardSync(id, ops, rev, who),
+  boardSync: (id, ops, rev, who, dev) => boardSync(id, ops, rev, who, dev),
   listBoards: () => listBoards(),
   deleteBoard: (id, who) => deleteBoard(id, who),
   findBoard: (code) => findBoard(code),
@@ -806,9 +807,18 @@ function boardWrite_(rec) {
   try { CacheService.getScriptCache().put('brd_' + b.id, JSON.stringify(rec), 21600); } catch (e) {}
 }
 /** Send this phone's changes (ops) and get the board back. No ops + same rev = nothing changed (fast, no lock). */
-function boardSync(id, ops, rev, who) {
+/** Which phones are on a board and when each last reached the server (v20) – kept in the script cache, never in the Sheet. */
+function boardSeen_(id, who, dev) {
+  const c = CacheService.getScriptCache(), k = 'seen_' + id; let m = {}; try { m = JSON.parse(c.get(k) || '{}'); } catch (e) {}
+  const now = Date.now(); if (who) m[clean_(dev, 40) || who] = { who: who, t: now };
+  Object.keys(m).forEach(x => { if (!(now - m[x].t < 2 * 36e5)) delete m[x]; });
+  try { c.put(k, JSON.stringify(m), 21600); } catch (e) {}
+  return Object.keys(m).map(d => ({ dev: d, who: m[d].who, t: m[d].t, age: Math.round((now - m[d].t) / 1000) }));   // age = seconds by the server's own clock
+}
+function boardSync(id, ops, rev, who, dev) {
   id = boardId_(id); ops = Array.isArray(ops) ? ops.slice(0, 400) : []; who = clean_(who, 60);
-  if (!ops.length) { const cur = boardRead_(id); if (!cur) return { gone: true }; if (Number(rev) === cur.rev) return { rev: cur.rev, same: true }; return { rev: cur.rev, board: cur.board }; }
+  const seen = boardSeen_(id, who, dev);
+  if (!ops.length) { const cur = boardRead_(id); if (!cur) return { gone: true }; if (Number(rev) === cur.rev) return { rev: cur.rev, same: true, seen: seen }; return { rev: cur.rev, board: cur.board, seen: seen }; }
   if (!who) throw new Error('Sign in first');
   if (JSON.stringify(ops).length > 300000) throw new Error('Too much at once');
   return withLock_(() => {
@@ -818,7 +828,7 @@ function boardSync(id, ops, rev, who) {
     const conflicts = applyBoardOps(rec.board, ops, who);
     if (!/^\d{4}$/.test(String(rec.board.code || ''))) rec.board.code = newBoardCode_();
     rec.rev += 1; rec.board.id = id; boardWrite_(rec);
-    return { rev: rec.rev, board: rec.board, conflicts: conflicts };
+    return { rev: rec.rev, board: rec.board, conflicts: conflicts, seen: seen };
   });
 }
 /** A random 4-digit code no other live board is using. */
