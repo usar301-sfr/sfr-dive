@@ -50,7 +50,8 @@ async def main():
             assert await B.evaluate(f"pktById('{pid}').items[0].timeIn") == t_in
             # 3) A sets Time In 5 minutes earlier; B gets the correction (server accepts a fix)
             await A.click('.bcard [data-tedit="timeIn"]'); await A.wait_for_timeout(250)
-            await A.click('#sheet [data-tsh="-5"]'); await A.click('#teGo'); await A.wait_for_timeout(200)
+            assert await A.locator('#tWheel .wcol').count() == 3   # scroll wheel: hours : minutes : seconds
+            await A.evaluate("setWheel(shiftHms(wheelVal(),-5))"); await A.wait_for_timeout(250); await A.click('#teGo'); await A.wait_for_timeout(200)
             assert await A.evaluate(f"pktById('{pid}').items[0].timeIn") == t_in, 'saved without a reason'
             await A.click('#sheet [data-why="Tapped late"]'); await A.screenshot(path='/tmp/sfrdive_shots/70_time_edit.png')
             await A.click('#teGo'); await A.wait_for_timeout(300)
@@ -61,8 +62,13 @@ async def main():
             # 4) Time Out, came out 2 minutes before the tap; bottom time worked out from the corrected times
             await A.click('.bcard [data-stamp="timeOut"]'); await A.wait_for_timeout(250)
             tap = await A.evaluate(f"pktById('{pid}').items[0].timeOut"); assert tap, 'Time Out recorded the moment it was tapped'
-            await A.click('#sheet details summary'); await A.click('#sheet [data-tsh="-2"]'); await A.click('#sheet [data-why="Not tapped – time from watch / dive computer"]'); await A.fill('#toPsi', '1500')
-            await A.screenshot(path='/tmp/sfrdive_shots/71_timeout_earlier.png'); await A.click('#toGo'); await A.wait_for_timeout(300)
+            await A.fill('#toPsi', '1500'); await A.click('#toGo'); await A.wait_for_timeout(300)
+            # came out 2 minutes before the tap: ✏️ Edit by Time Out, scroll the minutes back, give the reason
+            await A.click('.bcard [data-tedit="timeOut"]'); await A.wait_for_timeout(300)
+            await A.evaluate("(()=>{ const c=document.querySelector('#tWheel [data-wc=\"m\"]'); c.scrollTop-=2*WH; })()"); await A.wait_for_timeout(300)
+            if await A.evaluate("wheelVal()") != await A.evaluate(f"shiftHms('{tap}',-2)"): await A.evaluate(f"setWheel(shiftHms('{tap}',-2))"); await A.wait_for_timeout(250)   # minute 00/01 can't scroll back past the hour
+            await A.click('#sheet [data-why="Not tapped – time from watch / dive computer"]')
+            await A.screenshot(path='/tmp/sfrdive_shots/71_timeout_earlier.png'); await A.click('#teGo'); await A.wait_for_timeout(300)
             it = await A.evaluate(f"pktById('{pid}').items[0]")
             assert it['timeOutWas'] == tap and it['timeOut'] == await A.evaluate(f"shiftHms('{tap}',-2)"), it
             assert it['bottom'] == str(round(await A.evaluate(f"spanSec('{it['timeIn']}','{it['timeOut']}')")/60)), it
