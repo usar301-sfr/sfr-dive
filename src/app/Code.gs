@@ -44,7 +44,7 @@ const LOG_HEADERS = ['Timestamp', 'Action', 'Item ID', 'Item', 'Serial', 'Result
 const CREW_HEADERS = ['Shift', 'Unit', 'Position', 'Name'];
 const ADMIN_HEADERS = ['Name', 'PIN'];
 const SEED_ADMINS = ['Chris Savage'];
-const API_VERSION = 23;   // 23: authorize() for the one-time permission prompt; clearer scan permission message. 22: 22: divers enter their own medical clearance (status only). 21: 21: skills checks, medical clearance (status only), training days, certification verification, per-agency qualification requirements. 20: 20: no silent overwrites on shared boards (op.was), air checks merge, which phones are on a board and when each last synced (seen)
+const API_VERSION = 24;   // 24: testScan() + real error text in scan failures. 23: 23: authorize() for the one-time permission prompt; clearer scan permission message. 22: 22: divers enter their own medical clearance (status only). 21: 21: skills checks, medical clearance (status only), training days, certification verification, per-agency qualification requirements. 20: 20: no silent overwrites on shared boards (op.was), air checks merge, which phones are on a board and when each last synced (seen)
 //   // 19: dive board – operational mode (op), supervisor on duty + handoff (sup, supAt, supPend), append-only history (events, timeLog)
 //   // 18: ⏱ time corrections on shared boards (a 'fix' may replace or clear a Time In / Time Out stamp); empty boards left off the list and removed after 2 h
 //    // 17: 📷 scan a cert card / gear label (scanText, Google Drive text reading) + card photos on cert records · 16: edit a swim test / certification (editQual) · 15: Help & suggestions (Feedback tab) · 14: shared witness/victim forms behind the team PIN (Forms + Settings tabs) · 8: shared dive boards · 9: 4-digit board codes · 10: rename a diver · 11: ERDI certs + swim tests (Quals tab) · 12: cert agency, facility, instructor · 13: owning agency on cylinders (W) and gear (R)
@@ -691,25 +691,40 @@ function scanText(entry) {
   const cache = CacheService.getScriptCache(), key = 'scan_' + who.toLowerCase() + '_' + new Date().toISOString().slice(0, 10), n = Number(cache.get(key) || 0);
   if (n >= SCAN_PER_DAY) throw new Error('That’s ' + SCAN_PER_DAY + ' scans today – type the rest in, or try again tomorrow');
   cache.put(key, String(n + 1), 21600);
-  const blob = jpeg_(entry.data, 'scan.jpg', 4e6);
+  return ocrBlob_(jpeg_(entry.data, 'scan.jpg', 4e6));
+}
+/** Run from the editor to check card scanning end to end: reads a tiny test image with Drive's text reader and logs the exact result. */
+function testScan() {
+  const png = Utilities.newBlob(Utilities.base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), 'image/png', 'test.png');
+  try { ocrBlob_(png); Logger.log('Scan OK – Drive text reading works. Deploy a new version if you changed anything.'); return 'ok'; }
+  catch (e) { Logger.log('Scan FAILED: ' + (e.message || e)); throw e; }
+}
+function ocrBlob_(blob) {
   let id = '', text = '';
   try {
     if (typeof Drive !== 'undefined' && Drive.Files && Drive.Files.create) {   // Drive API service added in the editor (Services ＋ ▸ Drive API, v3)
       id = Drive.Files.create({ name: 'SFR scan (temporary)', mimeType: 'application/vnd.google-apps.document' }, blob, { ocrLanguage: 'en', fields: 'id' }).id;
+    } else if (typeof Drive !== 'undefined' && Drive.Files && Drive.Files.insert) {   // Drive API service added as v2
+      id = Drive.Files.insert({ title: 'SFR scan (temporary)', mimeType: (blob.getContentType && blob.getContentType()) || 'image/jpeg' }, blob, { ocr: true, ocrLanguage: 'en' }).id;
     } else {
       const bd = 'sfrscan' + Date.now(), meta = JSON.stringify({ name: 'SFR scan (temporary)', mimeType: 'application/vnd.google-apps.document' });
-      const head = '--' + bd + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + meta + '\r\n--' + bd + '\r\nContent-Type: image/jpeg\r\n\r\n';
+      const head = '--' + bd + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + meta + '\r\n--' + bd + '\r\nContent-Type: ' + ((blob.getContentType && blob.getContentType()) || 'image/jpeg') + '\r\n\r\n';
       const body = Utilities.newBlob(head).getBytes().concat(blob.getBytes(), Utilities.newBlob('\r\n--' + bd + '--').getBytes());
       const r = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&ocrLanguage=en&fields=id', {
         method: 'post', contentType: 'multipart/related; boundary=' + bd, payload: body, muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } });
-      if (r.getResponseCode() !== 200) throw new Error('Drive said ' + r.getResponseCode() + ': ' + String(r.getContentText()).slice(0, 160));
+      if (r.getResponseCode() !== 200) {
+        const t = String(r.getContentText());
+        if (/has not been used|is disabled|accessNotConfigured|SERVICE_DISABLED/i.test(t)) throw new Error('DRIVE_SERVICE_OFF');
+        throw new Error('Drive said ' + r.getResponseCode() + ': ' + t.replace(/\s+/g, ' ').slice(0, 200));
+      }
       id = JSON.parse(r.getContentText()).id;
     }
     text = DocumentApp.openById(id).getBody().getText();
   } catch (e) {
     const m = String(e.message || e);
-    if (/permission|authoriz/i.test(m)) throw new Error('The Apps Script needs a one-time permission: open it, pick authorize in the function list, tap Run and approve, then try again.');
-    throw new Error('Couldn’t read that photo (' + m.slice(0, 160) + '). If this keeps happening, in Apps Script add Services ＋ ▸ Drive API, then deploy a new version.');
+    if (m === 'DRIVE_SERVICE_OFF') throw new Error('Scanning needs the Drive API turned on: in Apps Script click Services ＋ ▸ Drive API ▸ Add, then deploy a new version.');
+    if (/You do not have permission to call|Required permissions/i.test(m)) throw new Error('The Apps Script needs a one-time permission: open it, pick authorize in the function list, tap Run and approve, then try again. (' + m.slice(0, 120) + ')');
+    throw new Error('Couldn’t read that photo (' + m.slice(0, 200) + '). In Apps Script, run testScan to see more; if it mentions the Drive API, click Services ＋ ▸ Drive API ▸ Add, then deploy a new version.');
   } finally {
     if (id) {   // delete for good (not just the trash); fall back to the trash
       let gone = false; try { gone = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + id, { method: 'delete', muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } }).getResponseCode() === 204; } catch (e) {}

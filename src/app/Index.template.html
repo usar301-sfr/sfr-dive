@@ -1631,7 +1631,9 @@ async function scanPhoto(kind, btn){ const f=await pickOne(); if(!f) return null
     const r=await api.scanText({name:S.me.name, kind, data}); if(r&&r.demo) toast('Practice copy: example card – the live app reads your photo');
     return {text:r.text||'', photo}; }
   catch(e){ toast(/Unknown (function|request)|not a function|scanText/.test(e.message)? 'Scanning needs the latest Code.gs (v17 or later) – ask the Chief'
-      : /permission to call|Required permissions|one-time permission/i.test(e.message)? 'Scanning needs a one-time OK in Apps Script: open the script, pick “authorize”, tap Run and approve – then try again (ask the Chief)' : e.message); return null; }
+      : /Drive API turned on|one-time permission/i.test(e.message)? e.message
+      : /permission to call|Required permissions/i.test(e.message)? 'Scanning needs a one-time OK in Apps Script (pick “authorize”, Run, approve). Google said: '+e.message.slice(0,160)
+      : /permission|denied|disabled|Drive said/i.test(e.message)? 'Scanning didn’t work – Google said: '+e.message.slice(0,220)+' · Fix: in Apps Script click Services ＋ ▸ Drive API ▸ Add, then deploy a new version.' : e.message); return null; }
   finally{ if(btn){ btn.disabled=false; btn.textContent=lbl; } } }
 function scanSummary(r, names, text){ const got=Object.keys(r).filter(k=>names[k]);
   return `<div class="card" style="padding:8px 12px;margin:8px 0;border-left:5px solid ${got.length?'var(--ok)':'var(--warn)'}"><b>${got.length? 'Filled in '+got.length+' from the photo – check them before saving' : 'Couldn’t pick out the details – type them in (the words it read are below)'}</b>

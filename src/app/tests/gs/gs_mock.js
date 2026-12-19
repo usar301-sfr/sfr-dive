@@ -55,7 +55,7 @@ const ctx = { console, Date, JSON, Math, String, Number, Object, Array, RegExp, 
   Utilities: { formatDate: (d, tz, f) => new Date(d.getTime() - 5 * 3600e3).toISOString().slice(0, 10), base64Decode: (s) => Array.from(Buffer.from(s, 'base64')), base64Encode: (b) => Buffer.from(b).toString('base64'),
     newBlob: (bytes, mime, name) => ({ bytes, mime, name, getBytes: () => bytes }) },
   UrlFetchApp: { fetch: (url, opt) => { fetchLog.push({ url, ua: opt && opt.headers && opt.headers['User-Agent'] }); const j = fetchRoutes(url);
-    return { getResponseCode: () => (j ? 200 : 404), getContentText: () => JSON.stringify(j || {}) }; } } };
+    return { getResponseCode: () => (j && j.__code) || (j ? 200 : 404), getContentText: () => JSON.stringify(j || {}) }; } } };
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync('Code.gs', 'utf8') + '\nthis.__t={setup,getData,logEntry,adminLogin,saveCyl,deleteCyl,api_,readCyls_,gearEntry,deleteGear,saveDiver,saveDive,deleteDive,lookupConditions,savePhoto,getPhoto,deletePhoto,boardSync,listBoards,deleteBoard,boardDiff,boardOf,findBoard,saveQuals,deleteQual,editQual,verifyQual,setRequirements,scanText,formsSync,setTeamPin,sendFeedback,myFeedback,listFeedback,updateFeedback};', ctx);
 const G = ctx.__t, cyl = () => ss.getSheetByName('Cylinders');
@@ -414,6 +414,9 @@ assert.ok(JSON.parse(G.api_('getData', []).t).result.cyls.length === 2);
   assert.ok(fetchLog.some(f => /drive\/v3\/files\/ocr1$/.test(f.url)), 'temp doc deleted');
   err(() => G.scanText({ name: 'Kevin Pool', data: 'data:image/png;base64,xx!!' }), /too large|JPEG/);
   for (let i = 0; i < 70; i++) { try { G.scanText({ name: 'Ryan Howlett', data: img }); } catch (e) { assert.match(e.message, /scans today/); break; } if (i === 69) assert.fail('no daily limit'); }
+  // v24: Drive API off in the script's Cloud project → a clear "turn on the Drive API" message (not the permission one)
+  fetchRoutes = (url) => /upload\/drive\/v3\/files/.test(url) ? { __code: 403, error: { message: 'Google Drive API has not been used in project 123 before or it is disabled.', status: 'PERMISSION_DENIED' } } : prev(url);
+  err(() => G.scanText({ name: 'Chad Lobo', data: img }), /Drive API turned on.*Services/);
   fetchRoutes = prev;
   let d = J(G.saveQuals({ name: 'Chris Savage', quals: [{ kind: 'CERT', diver: 'Ryan Howlett', agency: 'ERDI', level: 'ERD 1 Diver Technician', date: '2025-01-05' }] }));
   const qid = d.quals.find(q => q.diver === 'Ryan Howlett').id;
