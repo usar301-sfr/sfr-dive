@@ -10,7 +10,7 @@ async def main():
         pg = await b.new_page(viewport={'width': 390, 'height': 844})
         pg.on('pageerror', lambda e: errors.append(str(e)))
         await pg.goto('file://' + os.path.abspath('Index.html')); await pg.wait_for_timeout(600)
-        await pg.evaluate("localStorage.removeItem('sfrdive_agency'); S.agf=undefined; S.me={name:'Chris Savage',unit:'Special Operations'}")
+        await pg.evaluate("localStorage.setItem('sfrdive_scope','all'); S.scope=undefined; S.me={name:'Chris Savage',unit:'Special Operations'}")
         # a Berkeley EMS diver with gear and a training dive, so every screen has something to filter
         bem = await pg.evaluate("S.divers.find(n=>/\\(Berkeley EMS\\)$/.test(n))")
         assert bem, 'practice roster needs a Berkeley EMS diver'
@@ -18,12 +18,12 @@ async def main():
           const d=JSON.parse(JSON.stringify(S.dives[0])); d.id='DV-9001'; d.purpose='Training'; d.people=[Object.assign({}, d.people.find(p=>p.depth)||d.people[0], {diver:n, role:'Primary diver', depth:20, bottom:30})]; S.dives.push(d); })""", bem)
         await pg.evaluate("go('divers')"); await pg.wait_for_timeout(200)
         all_n = await pg.locator('[data-diver]').count()
-        await pg.click('[data-agf="Berkeley EMS"]'); await pg.wait_for_timeout(200)
+        await pg.click('[data-scope="ag:Berkeley EMS"]'); await pg.wait_for_timeout(200)
         names = [n for n in await pg.eval_on_selector_all('[data-diver]', 'els=>els.map(e=>e.dataset.diver)') if n != '__stock']
         assert 'Team stock – Berkeley EMS' in await pg.inner_text('#view')
         assert names and all('(Berkeley EMS)' in n for n in names), names
         assert len(names) < all_n
-        assert await pg.evaluate("localStorage.getItem('sfrdive_agency')") == 'Berkeley EMS'
+        assert await pg.evaluate("localStorage.getItem('sfrdive_scope')") == 'ag:Berkeley EMS'
         await pg.screenshot(path=SHOTS + '/ag_divers.png', full_page=True)
         await pg.click('#dvGearRep'); await pg.wait_for_timeout(200)
         t = await pg.inner_text('#view')
@@ -61,7 +61,7 @@ async def main():
         g = await pg.evaluate(f"gearById('{gid}')"); assert g['diver']=='Kevin Pool' and g['ag']=='Berkeley EMS', g
         await pg.evaluate("go('gearrep')"); await pg.wait_for_timeout(200)
         t = await pg.inner_text('#view'); assert 'on loan from berkeley ems' in t.lower(), t[:800]
-        await pg.click('[data-agf="Summerville"]'); await pg.wait_for_timeout(200)
+        await pg.click('[data-scope="mine"]'); await pg.wait_for_timeout(200)
         assert 'kevin pool' in (await pg.inner_text('#view')).lower()
         # cylinders: a Berkeley EMS cylinder (admin) – Berkeley sees only theirs, Summerville not
         await pg.evaluate("S.adm={n:'Chris Savage',pin:'0000',ok:true}; editCyl(null)"); await pg.wait_for_timeout(200)
@@ -69,16 +69,16 @@ async def main():
         await pg.select_option('#cAg', 'Berkeley EMS'); await pg.click('#eSave'); await pg.wait_for_timeout(300)
         assert await pg.evaluate("cylById('BC-1').ag") == 'Berkeley EMS'
         await pg.evaluate("go('cyls')"); await pg.wait_for_timeout(200)
-        await pg.click('[data-agf="Berkeley EMS"]'); await pg.wait_for_timeout(200)
+        await pg.click('[data-scope="ag:Berkeley EMS"]'); await pg.wait_for_timeout(200)
         ids = await pg.eval_on_selector_all('#clist [data-cyl]', 'els=>els.map(e=>e.dataset.cyl)')
         assert ids == ['BC-1'], ids
         await pg.screenshot(path=SHOTS + '/ag_cyls.png', full_page=True)
-        await pg.click('[data-agf="Summerville"]'); await pg.wait_for_timeout(200)
+        await pg.click('[data-scope="mine"]'); await pg.wait_for_timeout(200)
         ids = await pg.eval_on_selector_all('#clist [data-cyl]', 'els=>els.map(e=>e.dataset.cyl)')
         assert 'BC-1' not in ids and len(ids) > 3, ids
         await pg.evaluate("S.adm={}")
         # back to All
-        await pg.click('[data-agf=""]'); await pg.wait_for_timeout(200)
+        await pg.click('[data-scope="all"]'); await pg.wait_for_timeout(200)
         await pg.evaluate("go('divers')"); await pg.wait_for_timeout(200)
         assert await pg.locator('[data-diver]').count() == all_n
         assert 'Team stock' in await pg.inner_text('#view')
@@ -101,7 +101,7 @@ async def main():
         # Summerville sign-in: Dive Team patch back, filter All
         await pg.evaluate("signOut()"); await pg.click('#soIn'); await pg.click('[data-sag="Summerville"]'); await pg.click('#siManual'); await pg.fill('#siName','Chris Savage'); await pg.click('#siGo'); await pg.wait_for_timeout(300)
         assert await pg.evaluate("document.querySelector('#homeBtn img').getAttribute('src')===PATCH")
-        assert await pg.evaluate("agf()") == ''
+        assert await pg.evaluate("agf()") == 'Summerville' and await pg.evaluate("scope()") == 'mine'   # every agency starts on its own numbers
         # not on any list: type name + agency (other agency typed in)
         await pg.evaluate("signOut()"); await pg.click('#soIn'); await pg.click('#sgAny'); await pg.fill('#anName','pat jones'); await pg.select_option('#anAg','?'); await pg.fill('#anAgO','Charleston County Rescue'); await pg.click('#anGo'); await pg.wait_for_timeout(300)
         assert await pg.evaluate("S.me.name") == 'Pat Jones (Charleston County Rescue)', await pg.evaluate("S.me.name")

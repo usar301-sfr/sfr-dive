@@ -128,7 +128,7 @@ async def main():
             assert 'Shared live' in await A.inner_text('#pkSync')
             # the outside diver is remembered for next time under "Other agencies"
             await A.click('#pkAddDiver'); await A.wait_for_timeout(200)
-            assert await A.locator('#sheet [data-f="diver"] optgroup[label="Other agencies"] option', has_text='Sam Diver (SCDNR)').count() == 1
+            assert await A.locator('#sheet [data-f="diver"] optgroup[label="Mutual aid & other agencies (not on the roster)"] option', has_text='Sam Diver (SCDNR)').count() == 1
             await A.evaluate("closeSheet()")
             await b.close()
     finally:

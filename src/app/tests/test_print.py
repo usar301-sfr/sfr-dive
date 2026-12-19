@@ -17,7 +17,7 @@ async def main():
         pg = await b.new_page(viewport={'width': 390, 'height': 844})
         pg.on('pageerror', lambda e: errors.append(str(e)))
         await pg.goto('file://' + os.path.abspath('Index.html')); await pg.wait_for_timeout(600)
-        await pg.evaluate("localStorage.removeItem('sfrdive_agency'); S.agf=''; S.me={name:'Chris Savage',unit:'Special Operations'}")
+        await pg.evaluate("localStorage.setItem('sfrdive_scope','all'); S.scope=undefined; S.me={name:'Chris Savage',unit:'Special Operations'}")
         await pg.evaluate("window.print=()=>{ window.__printed=true; }; 0")
         for route, sel, btn, must in CASES:
             await pg.evaluate(f"go({route!r}{', '+repr(sel) if sel else ''})"); await pg.wait_for_timeout(300)

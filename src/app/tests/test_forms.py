@@ -295,7 +295,7 @@ async def main():
         # ERDI certifications + annual swim test
         await pg.evaluate("go('home')"); await pg.wait_for_timeout(200)
         assert 'no erdi swim test on file' in (await pg.inner_text('#view')).lower()
-        await pg.evaluate("go('quals')"); await pg.wait_for_timeout(200); await pg.click('#qSwim'); await pg.wait_for_timeout(300)
+        await pg.evaluate("setScope('all'); go('quals')"); await pg.wait_for_timeout(200); await pg.click('#qSwim'); await pg.wait_for_timeout(300)
         k = pg.locator('.swd[data-n="Kevin Pool"]'); await k.locator('[data-all]').click(); await k.locator('[data-tm="s500"]').fill('11:20')
         c = pg.locator('.swd[data-n="Chad Lobo"]'); await c.locator('[data-ev="s500"]').check(); await c.locator('[data-ev="tread"]').check()
         await pg.click('#swGo'); await pg.wait_for_timeout(300)

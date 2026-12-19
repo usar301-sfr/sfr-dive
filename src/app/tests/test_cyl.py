@@ -76,7 +76,7 @@ async def main():
         assert await pg.locator(".lbl img.q[src^='data:image']").count() == 12  # pending cylinders get no label yet
         await pg.screenshot(path=SHOTS + "/10_labels.png", full_page=True)
         # ---- divers & issued gear ----
-        await pg.evaluate("go('divers')"); await pg.wait_for_timeout(200)
+        await pg.evaluate("setScope('all'); go('divers')"); await pg.wait_for_timeout(200)   # whole roster (each agency starts on its own divers)
         assert await pg.locator('[data-diver]').count() == len(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'divers.json')))) + 1   # roster + team stock
         await pg.screenshot(path=SHOTS + '/13_divers.png', full_page=True)
         await pg.click('[data-diver="Ryan Howlett"]'); await pg.wait_for_timeout(200)

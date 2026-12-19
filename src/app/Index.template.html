@@ -48,6 +48,12 @@ h2{font-family:var(--head);font-weight:700;font-size:19px;letter-spacing:.5px;ma
 .qbtn{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:3px;min-height:84px;border:0;border-radius:14px;padding:14px;color:#fff;font:inherit;text-align:left;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.15)}
 .qbtn b{font-family:var(--head);font-size:23px;letter-spacing:.6px;text-transform:uppercase;line-height:1.05}.qbtn small{font-size:13px;font-weight:600;opacity:.92}.qbtn .qi{font-size:26px;line-height:1}
 .qbtn.inc{background:var(--red)}.qbtn.trn{background:var(--blue)}
+.scope{margin:4px 0 10px}.scopeseg .chip{padding:10px 6px;font-size:13.5px;display:flex;align-items:center;justify-content:center}
+.scopenote{font-size:13px;color:var(--muted);margin:6px 2px 0}.scopenote img{height:15px;vertical-align:-0.2em}
+.tiles.dash{grid-template-columns:repeat(3,1fr)}.tile b small{font-size:15px;color:var(--muted)}
+.agtag{display:inline-flex;align-items:center;font-size:11.5px;font-weight:800;letter-spacing:.3px;border:1px solid var(--line);border-radius:6px;padding:1px 6px;background:var(--card);white-space:nowrap}.agtag img{margin-right:3px!important}
+.mabadge{display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;background:#fff1c2;color:#7a5600;border:1px solid #e8c766;border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:middle}
+html[data-theme=dark] .mabadge{background:#3a2e08;color:#f3c46a;border-color:#6b5414}
 .joinc{border:2px solid var(--blue)}.joinc .codein::placeholder{letter-spacing:1px;font-size:18px}.joinc .codein{font-size:24px!important;letter-spacing:8px;text-align:center;font-weight:800}
 /* bottom navigation (always there once signed in); becomes a side rail on wide screens */
 .bnav{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -2px 10px rgba(0,0,0,.08);display:flex;align-items:flex-end;justify-content:space-around;padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
@@ -336,24 +342,45 @@ const SFR_AG = 'Summerville';
 const agencyOf = n => splitAgency(n).agency || SFR_AG;
 const agencyFull = a => a===SFR_AG? 'Summerville Fire & Rescue' : (AGENCY_FULL[a]||a);
 const AGF_KEY = 'sfrdive_agency';
-function agf(){ if(S.agf===undefined) S.agf=sget(AGF_KEY)||''; return S.agf; }
-const inAgf = n => !agf() || agencyOf(n)===agf();
-function agencyList(extra){ const set=new Set(S.divers.map(agencyOf)); (extra||[]).forEach(n=>{ if(n) set.add(agencyOf(n)); }); if(agf()) set.add(agf());
+/* Scope (Chief 12/19/2026, multiagency item 2): what every dashboard, list and report counts.
+   'mine' = the signed-in person's agency · 'all' = every participating agency · 'incident' = the people on the dive board going on this phone · 'ag:X' = one other agency.
+   One setting, saved per phone, used everywhere – so the numbers on different screens always agree. */
+const SCOPE_KEY = 'sfrdive_scope';
+function scope(){ if(S.scope===undefined){ const v=sget(SCOPE_KEY); S.scope= v==='all'||v==='incident'||/^ag:/.test(v||'')? v : 'mine'; } return S.scope; }
+function setScope(v){ S.scope=v; sset(SCOPE_KEY, v); }
+/* the incident in "Current incident": an incident board going on this phone, else a training board */
+function curBoard(){ const a=activeBoards(); return a.find(p=>p.mode!=='training') || a[0] || null; }
+function incidentNames(){ const p=curBoard(), out=new Set(); if(p) (p.items||[]).forEach(i=>{ if(i.kind==='dive') ['diver','tender','safety','supervisor'].forEach(k=>{ if(i[k]) out.add(i[k]); }); }); return out; }
+function agf(){ const sc=scope(); return sc==='mine'? myAgency() : sc.slice(0,3)==='ag:'? sc.slice(3) : ''; }
+const inAgf = n => scope()==='incident'? incidentNames().has(n) : (!agf() || agencyOf(n)===agf());
+/* mutual aid = people working with the team who aren't on the roster (no permanent enrollment): kept on boards, PDFs and the dive log only */
+const isMutual = n => !!n && !S.divers.includes(n);
+const mutualTag = n => isMutual(n)? '<span class="mabadge" title="Mutual aid – not on the roster">Mutual aid</span>' : '';
+function agencyList(extra){ const set=new Set(S.divers.map(agencyOf)); (extra||[]).forEach(n=>{ if(n) set.add(agencyOf(n)); }); if(agf() && scope()!=='incident') set.add(agf());
   return [...set].sort((x,y)=> x===SFR_AG? -1 : y===SFR_AG? 1 : x.localeCompare(y)); }
-function agencyChips(extra){ const list=agencyList(extra); if(list.length<2 && !agf()) return '';
-  const ic=a=>{ const src= a===SFR_AG? PATCH : AGENCY_PATCH[a]; return src? `<img src="${src}" alt="" style="height:16px;width:auto;vertical-align:-0.2em;margin-right:4px">` : ''; };
-  return `<div class="chips noprint" style="margin-top:8px;align-items:center"><span class="muted" style="font-size:12.5px;margin-right:2px">Agency</span><button class="chip ${!agf()?'on':''}" data-agf="">All</button>${list.map(a=>`<button class="chip ${agf()===a?'on':''}" data-agf="${esc(a)}">${ic(a)}${esc(a)}</button>`).join('')}</div>`; }
-function bindAgf(){ $$('[data-agf]').forEach(b=>b.onclick=()=>{ S.agf=b.dataset.agf; sset(AGF_KEY, S.agf); render(); }); }
+const agIcon = (a, px) => { const src= a===SFR_AG? PATCH : AGENCY_PATCH[a]; return src? `<img src="${src}" alt="" style="height:${px||16}px;width:auto;vertical-align:-0.2em;margin-right:4px">` : ''; };
+/* the scope selector: same three choices on every screen, plus any one agency */
+function agencyChips(extra){ const sc=scope(), me=myAgency(), others=agencyList(extra).filter(a=>a!==me), b=curBoard();
+  return `<div class="scope noprint"><div class="seg scopeseg"><button class="chip ${sc==='mine'?'on':''}" data-scope="mine">${agIcon(me,18)}My agency</button><button class="chip ${sc==='all'?'on':''}" data-scope="all">All agencies</button><button class="chip ${sc==='incident'?'on':''}" data-scope="incident">🚨 Current incident</button></div>
+    ${others.length?`<div class="chips" style="margin-top:6px;align-items:center"><span class="muted" style="font-size:12.5px;margin-right:2px">Or one agency:</span>${others.map(a=>`<button class="chip ${sc==='ag:'+a?'on':''}" data-scope="ag:${esc(a)}">${agIcon(a)}${esc(a)}</button>`).join('')}</div>`:''}
+    <div class="scopenote">${scopeLabel(true)}</div></div>`; }
+function scopeLabel(long){ const sc=scope(), b=curBoard();
+  if(sc==='incident') return b? `Showing the ${b.mode==='training'?'training':'incident'} on this phone: <b>${esc(pktName(b))}</b> – ${incidentNames().size} people (mutual aid included)` : '⚠️ No dive board is going on this phone – start or join one to see the current incident.';
+  const a=agf(); return a? `Showing ${agIcon(a,16)}<b>${esc(agencyFull(a))}</b>${sc==='mine'?' (your agency)':''}` : 'Showing <b>all participating agencies</b>'; }
+function bindAgf(){ $$('[data-scope]').forEach(b=>b.onclick=()=>{ setScope(b.dataset.scope); render(); }); }
 /* report header: Dive Team patch, plus the agency's patch and name when filtered */
-function agfHead(title, sub){ const a=agf(), src= a&&a!==SFR_AG? AGENCY_PATCH[a] : '';
-  return `<div class="osha-h"><img src="${PATCH}" alt="">${src?`<img src="${src}" alt="">`:''}<div><b>Summerville Fire &amp; Rescue – Dive Team${a?' · '+esc(agencyFull(a)):''}</b><b style="font-size:16px">${title}</b><div class="muted" style="font-size:12px">${sub}</div></div></div>`; }
+function agfHead(title, sub){ const a=agf(), src= a&&a!==SFR_AG? AGENCY_PATCH[a] : '', inc=scope()==='incident'&&curBoard();
+  return `<div class="osha-h"><img src="${PATCH}" alt="">${src?`<img src="${src}" alt="">`:''}<div><b>Summerville Fire &amp; Rescue – Dive Team${inc?' · '+esc(pktName(inc)):a?' · '+esc(agencyFull(a)):''}</b><b style="font-size:16px">${title}</b><div class="muted" style="font-size:12px">${sub}</div></div></div>`; }
 /* owning agency of gear and cylinders (option 1, Chief 12/17/2026): blank = Summerville */
 const gearAg = g => (g&&g.ag) || SFR_AG;
 const cylAg = c => (c&&c.ag) || SFR_AG;
 const agStore = a => a===SFR_AG? '' : a;
+const agShort = a => a===SFR_AG? 'SFR' : a;
+/* who owns it – on every gear row and cylinder (12/19/2026) */
+const ownerTag = a => `<span class="agtag" title="Owned by ${esc(agencyFull(a))}">${agIcon(a,15)}${esc(agShort(a))}</span>`;
 /* an agency's gear = what it owns plus what's issued to its divers */
 const gearInAg = (g, a) => gearAg(g)===a || (!!g.diver && agencyOf(g.diver)===a);
-const gearInAgf = g => !agf() || gearInAg(g, agf());
+const gearInAgf = g => scope()==='incident'? !!g.diver && incidentNames().has(g.diver) : (!agf() || gearInAg(g, agf()));
 /* cylinders split by agency only once that agency has cylinders of its own; until then everyone works from the team's */
 const cylAgf = () => agf() && S.cyls.some(c=>cylAg(c)===agf())? agf() : '';
 const inCylAgf = c => !cylAgf() || cylAg(c)===cylAgf();
@@ -365,7 +392,7 @@ const oldServer = () => LIVE && (S.apiV||0) < 13;
 const agNote = () => oldServer()? '<p class="muted" style="font-size:12.5px;margin:4px 0 0">⚠️ The agency saves once the Apps Script is updated to the latest Code.gs (v13).</p>' : '';
 const csvCell = v => { v=v==null?'':String(v); return /[",\n]/.test(v)? '"'+v.replace(/"/g,'""')+'"' : v; };
 const csvOf = rows => '\ufeff'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n')+'\r\n';
-const agfFile = base => base+(agf()?' - '+agf():'')+' '+todayIso();
+const agfFile = base => base+(scope()==='incident'?' - incident':agf()?' - '+agf():'')+' '+todayIso();
 const LIVE_URL = 'https://usar301-sfr.github.io/sfr-dive/';
 const SANDBOX_URL = LIVE_URL + 'sandbox/';
 /* ---------- storage helpers ---------- */
@@ -880,7 +907,7 @@ function signIn(after){
   const ic=(a,px)=>{ const src= a===SFR_AG? PATCH : AGENCY_PATCH[a]; return src? `<img src="${src}" alt="" style="height:${px}px;width:auto">` : `<span style="font-size:${Math.round(px*.7)}px">🛡</span>`; };
   openSheet(`<h3>Who's logging?</h3><p class="sub">Tap your agency, then your name. It's remembered on this phone.</p>
     <div class="aggrid">${ags.map(a=>`<button class="agbtn ${a===cur?'on':''}" data-sag="${esc(a)}">${ic(a,46)}<span>${esc(agencyFull(a))}</span></button>`).join('')}</div>
-    <button class="btn block" id="sgAny" style="margin-top:12px">Not on a list? Type your name and agency</button>`, ()=>{
+    <button class="btn block" id="sgAny" style="margin-top:12px">🤝 Mutual aid / not on a list? Type your name and agency</button>`, ()=>{
     $$('[data-sag]').forEach(b=>b.onclick=()=>{ const a=b.dataset.sag; sset('sfrdive_lastag', a); a===SFR_AG? signInCrew(after) : signInAgency(a, after); });
     $('#sgAny').onclick=()=>signInAny(after); }); }
 /* anyone not on a list: name + agency (Chief 12/17/2026) – saved as "Name (Agency)", or the plain name for Summerville */
@@ -900,7 +927,7 @@ function signInAny(after){
       const a=agencyOf(n); sset('sfrdive_lastag', a); signedIn({name:n, unit:$('#anUnit').value.trim()||agencyFull(a), shift:'', agency:a}, after); }; }); }
 function signedIn(me, after){ S.me=me; sset('sfrdive_me', JSON.stringify(S.me));
   if(S.adm.n && S.adm.n!==S.me.name){ S.adm={}; try{ sessionStorage.removeItem('sfrdive_adm'); }catch(e){} }
-  const a=agencyOf(me.name); S.agf= a===SFR_AG? '' : a; sset(AGF_KEY, S.agf);   // own agency's numbers by default; Summerville sees everyone
+  setScope('mine');   // everyone starts on their own agency's numbers – same for every agency (12/19/2026)
   closeSheet(); toast('Signed in as '+me.name); applyBrand(); after&&after(); }
 function signInAgency(a, after){ const ds=S.divers.filter(n=>agencyOf(n)===a).sort((x,y)=>x.localeCompare(y)), full=agencyFull(a);
   openSheet(`<button class="btn" id="saBack" style="padding:6px 12px;margin-bottom:6px">‹ Agencies</button>
@@ -944,8 +971,8 @@ function signOut(){ const n=S.me&&S.me.name; S.me=null; sset('sfrdive_me','null'
 function tank(c){ return `<div class="tank ${/yel/i.test(c.color)?'yel':/bla|blk/i.test(c.color)?'blk':''}" style="${!/yel|bla|blk/i.test(c.color)&&c.color?'background:'+esc(c.color):''}"></div>`; }
 function dueChip(lbl, d){ return `<span class="due ${d.st}">${lbl} ${d.next? nice(d.next) : '—'}</span>`; }
 function cylCard(c){ const s=cylState(c);
-  return `<button class="cyl ${s.st}" data-cyl="${esc(c.id)}">${tank(c)}<div class="mid"><div class="row" style="justify-content:space-between;align-items:flex-start"><div class="nm">${esc(c.label)}</div><span class="badge b-${s.st}">${esc(stLabel(c,s))}</span></div>
-    <div class="meta">${esc(c.cap)} · ${esc(c.mfr)} ${esc(c.model)} · S/N ${esc(c.serial||'—')}${c.loc?' · '+esc(c.loc):''}${c.diver?' · 👤 '+esc(c.diver):''}${c.ag?' · 🏷 '+esc(c.ag):''}</div>
+  return `<button class="cyl ${s.st}" data-cyl="${esc(c.id)}">${tank(c)}<div class="mid"><div class="row" style="justify-content:space-between;align-items:flex-start"><div class="nm">${esc(c.label)}</div><div class="row" style="gap:4px">${ownerTag(cylAg(c))}<span class="badge b-${s.st}">${esc(stLabel(c,s))}</span></div></div>
+    <div class="meta">${esc(c.cap)} · ${esc(c.mfr)} ${esc(c.model)} · S/N ${esc(c.serial||'—')}${c.loc?' · '+esc(c.loc):''}${c.diver?' · 👤 '+esc(c.diver):''}</div>
     <div class="dues">${dueChip('Visual',s.v)}${dueChip('Hydro',s.h)}</div></div></button>`; }
 function bindCyl(){ $$('[data-cyl]').forEach(b=>b.onclick=()=>go('one', b.dataset.cyl)); $$('[data-swim]').forEach(b=>b.onclick=e=>{ e.preventDefault(); qualSheet(b.dataset.swim); }); }
 function counts(){ const n={ok:0,soon:0,over:0,oos:0,unk:0,pend:0,all:0}; S.cyls.filter(inCylAgf).forEach(c=>{ n[cylState(c).st]++; n.all++; }); return n; }
@@ -961,6 +988,21 @@ function dueEvents(){ const ev=[]; S.cyls.filter(c=>c.status==='In Service').for
   qualPeople().forEach(n=>{ const d=swimState(n); if(d.next) ev.push({kind:'swim', id:n, label:n, sub:'ERDI swim test', k:'Swim test', what:'ERDI swim test', d}); });
   return ev.sort((a,b)=>a.d.days-b.d.days); }
 const evLink = e => `<a href="#" data-${e.kind}="${esc(e.id)}"><b>${esc(e.label)}</b></a>`;
+/* due items in the selected scope – the Overview, the Gear screen and the Due list all use this */
+/* cylinders count for the agency that owns them (Summerville's for SFR); all of them for All agencies and on an incident */
+const cylInScope = c => !!c && (scope()==='all' || scope()==='incident' || cylAg(c)===agf());
+const diveInScope = d => scope()==='all' || d.people.some(p=>inAgf(p.diver));
+function scopedDue(){ return dueEvents().filter(e=> e.kind==='cyl'? cylInScope(cylById(e.id)) : e.kind==='gear'? gearInAgf(gearById(e.id)||{}) : inAgf(e.id)); }
+/* every dashboard number for the selected scope, worked out one way (12/19/2026: screens used to count gear and people differently) */
+function scopeStats(){ const yr=String(today().getFullYear()), inc=scope()==='incident';
+  const people=S.divers.filter(inAgf), mutual=inc? [...incidentNames()].filter(isMutual) : [];
+  const gear=liveGear(S.gear).filter(gearInAgf), a=agf(), owned= inc? gear : a? gear.filter(g=>gearAg(g)===a) : gear;
+  const cyls=S.cyls.filter(cylInScope), inSvc=cyls.filter(c=>c.status==='In Service').length, due=scopedDue(), soon=due.filter(e=>e.d.st==='soon').length, over=due.filter(e=>e.d.st==='over').length;
+  const dives=S.dives.filter(d=>d.date.slice(0,4)===yr && diveInScope(d));
+  let min=0; dives.forEach(d=>d.people.forEach(p=>{ if(inWater(p) && inAgf(p.diver)) min+=Number(p.bottom)||0; }));
+  return {people:people.length, mutual:mutual.length, gear:gear.length, owned:owned.length, loaned: a&&!inc? gear.filter(g=>gearAg(g)===a && g.diver && agencyOf(g.diver)!==a).length : 0,
+    borrowed: a&&!inc? gear.filter(g=>gearAg(g)!==a).length : 0, cyls:cyls.length, inSvc, oos:cyls.filter(c=>c.status==='Out of Service'||c.status==='Condemned').length, pend:cyls.filter(c=>c.status==='Pending').length,
+    soon, over, due, dives:dives.length, hours: Math.round(min/6)/10, yr}; }
 /* ---------- ERDI certifications & annual swim test ---------- */
 const qualsOf = n => (S.quals||[]).filter(q=>q.diver===n);
 const lastSwim = n => qualsOf(n).filter(q=>q.kind==='SWIM' && q.result==='Pass').sort((a,b)=>b.date.localeCompare(a.date))[0]||null;
@@ -976,44 +1018,38 @@ const swimBadge = d => d.st==='fail'? `<span class="badge b-over">Last test not 
 
 /* ---------- views ---------- */
 const VIEWS = {}, BIND = {};
-/* Overview card for a diver from another agency: their department's divers, gear and this year's training at a glance */
-function agencyHomeCard(a){ const ds=S.divers.filter(n=>agencyOf(n)===a), yr=String(today().getFullYear()), g=liveGear(S.gear).filter(x=>gearInAg(x,a));
-  const ys=S.dives.filter(d=>d.date.slice(0,4)===yr), st={dv:0,m:0}; ys.forEach(d=>d.people.forEach(p=>{ if(agencyOf(p.diver)===a&&inWater(p)){ st.dv++; st.m+=Number(p.bottom)||0; } }));
-  const me=S.me&&ds.includes(S.me.name)? S.me.name : '', myG= me? liveGear(gearOf(me)).length : 0;
-  return `<div class="card" style="border:2px solid var(--blue)"><div class="row" style="justify-content:space-between;gap:8px;align-items:center"><b>${esc(agencyFull(a))}</b><span class="muted" style="font-size:12.5px">${ds.length} diver${ds.length===1?'':'s'} on the team</span></div>
-    <div class="tiles" style="margin-top:8px;grid-template-columns:repeat(3,1fr)"><button class="tile" data-nav="gearrep"><b>${g.length}</b><span>Items of gear</span></button><button class="tile" data-nav="divestats"><b>${st.dv}</b><span>Dives ${yr}</span></button><button class="tile" data-nav="divestats"><b>${st.m? (Math.round(st.m/6)/10).toFixed(1) : 0}</b><span>Hours in water</span></button></div>
-    <div class="btns" style="margin-top:8px">${me?`<button class="btn primary" data-mydiver="${esc(me)}">👤 My gear${myG?' ('+myG+')':''}</button>`:''}<button class="btn dark" data-nav="gearrep">🖨 Gear report</button><button class="btn" data-nav="divestats">📊 Time report</button></div></div>`; }
-VIEWS.home = () => { const n=counts(), ma0=myAgency(), mineEv=e=> ma0===SFR_AG || e.kind==='cyl' || (e.kind==='gear'? agencyOf((gearById(e.id)||{}).diver||'')===ma0 && !!(gearById(e.id)||{}).diver : agencyOf(e.id)===ma0);
-  const all=dueEvents().filter(mineEv), ev=all.filter(e=>e.d.st!=='ok').slice(0,6), nxt=all[0];
-  const ma=myAgency(), other=ma!==SFR_AG;
-  return `${other?`<div class="hhead"><img src="${myPatch()}" alt="${esc(agencyFull(ma))} patch"><div><b>${esc(agencyFull(ma))}</b><span>with Summerville Fire &amp; Rescue Dive Team</span></div></div>`:''}
-  <div class="quick"><button class="qbtn inc" id="hqInc"><span class="qi">🚨</span><b>Start incident</b><small>Dive board + witness &amp; victim forms</small></button>
+VIEWS.home = () => { const st=scopeStats(), ev=st.due.filter(e=>e.d.st!=='ok').slice(0,8), nxt=st.due[0], ma=myAgency(), me=S.me&&S.divers.includes(S.me.name)? S.me.name : '', myG= me? liveGear(gearOf(me)).length : 0;
+  return `<div class="quick"><button class="qbtn inc" id="hqInc"><span class="qi">🚨</span><b>Start incident</b><small>Dive board + witness &amp; victim forms</small></button>
    <button class="qbtn trn" id="hqTrn"><span class="qi">🏊</span><b>Start training</b><small>Dive board + dive logs</small></button></div>
   <div class="joinc-wrap">${codeJoinHtml().replace('class="card"','class="card joinc"').replace('🔢 Join with a code','🔢 Join a dive board').replace('placeholder="0000"','placeholder="Code" aria-label="4-digit board code"')}</div>
-  ${(()=>{ const mine=new Set(packets().filter(p=>p.shared).map(p=>p.id)), act=SYNC.live.filter(b=>Date.now()-Date.parse(b.updated)<12*36e5);
+  ${(()=>{ const mine=new Set(packets().filter(p=>p.shared).map(p=>p.id)), act=SYNC.live.filter(b=>Date.now()-Date.parse(b.updated)<12*36e5 && b.divers!==0);
     return act.map(b=>`<div class="card row" style="justify-content:space-between;gap:10px;border:2px solid ${b.inWater?'var(--red)':'var(--blue)'}"><div><b>🤿 ${b.mode==='training'?'Training':'Incident'} dive board${b.inWater?` – <span style="color:var(--red)">${b.inWater} in the water</span>`:''}</b><br><span class="muted" style="font-size:13px">${esc(b.name)}${b.location?' · '+esc(b.location):''}</span></div>${mine.has(b.id)?`<button class="btn dark" data-openb="${esc(b.id)}">Open</button>`:`<button class="btn primary" data-join="${esc(b.id)}">Join</button>`}</div>`).join(''); })()}
-  ${other? agencyHomeCard(ma) : ''}
-  <div class="tiles"><button class="tile" data-f="All"><b>${n.all-n.oos-n.pend}</b><span>In service</span></button>
-    <button class="tile ${n.soon?'soon':''}" data-f="Due"><b>${n.soon}</b><span>Due in ${SOON_DAYS} days</span></button>
-    <button class="tile ${n.over?'over':''}" data-f="Due"><b>${n.over}</b><span>Overdue</span></button>
-    <button class="tile ${n.oos?'oos':''}" data-f="Out"><b>${n.oos}</b><span>Out of service</span></button></div>
-  ${n.pend?`<button class="card navcard" data-f="Pend" style="background:#eef0fa"><b>${n.pend} pending cylinder${n.pend>1?'s':''}</b> <span class="muted">– held for future inventory, not on the OSHA forms yet. Tap to review.</span></button>`:''}
+  <h2 style="margin-top:18px">Dashboard</h2>${agencyChips()}
+  <div class="tiles dash"><button class="tile" data-nav="divers"><b>${st.people}${st.mutual?'<small> +'+st.mutual+'</small>':''}</b><span>${scope()==='incident'?'Roster divers':'Divers'}${st.mutual?' + mutual aid':''}</span></button>
+    <button class="tile" data-nav="gearrep"><b>${st.gear}</b><span>Items of gear</span></button>
+    <button class="tile" data-f="All"><b>${st.inSvc}</b><span>Cylinders in service</span></button>
+    <button class="tile ${st.soon?'soon':''}" data-nav="due"><b>${st.soon}</b><span>Due in ${SOON_DAYS} days</span></button>
+    <button class="tile ${st.over?'over':''}" data-nav="due"><b>${st.over}</b><span>Overdue</span></button>
+    <button class="tile" data-nav="divestats"><b>${st.dives}</b><span>Dives ${st.yr} · ${st.hours} h</span></button></div>
+  ${agf()&&scope()!=='incident'&&(st.loaned||st.borrowed)?`<p class="muted" style="font-size:13px;margin:6px 2px 0">${st.owned} owned by ${esc(agf())}${st.loaned?` · ${st.loaned} on loan to other agencies`:''}${st.borrowed?` · ${st.borrowed} borrowed from other agencies`:''}</p>`:''}
+  <div class="btns" style="margin-top:8px">${me?`<button class="btn primary" data-mydiver="${esc(me)}">👤 My gear${myG?' ('+myG+')':''}</button>`:''}<button class="btn dark" data-nav="gearrep">🖨 Gear report</button><button class="btn" data-nav="divestats">📊 Time report</button>${me?'':'<button class="btn" data-nav="quals">🏅 Certs &amp; swim test</button>'}</div>
+  ${st.pend?`<button class="card navcard" data-f="Pend" style="background:#eef0fa"><b>${st.pend} pending cylinder${st.pend>1?'s':''}</b> <span class="muted">– held for future inventory, not on the OSHA forms yet. Tap to review.</span></button>`:''}
   ${isAdmin()&&S.fbNew? `<div class="warn soon" style="cursor:pointer" data-nav="fbadmin">📬 ${S.fbNew} new help report${S.fbNew===1?'':'s'} or suggestion${S.fbNew===1?'':'s'} – tap to read and reply</div>` : ''}
-  ${(()=>{ const ds=other? S.divers.filter(n=>agencyOf(n)===ma) : S.divers, none=ds.filter(n=>swimState(n).st==='none'), fail=qualPeople().filter(n=>!other||agencyOf(n)===ma).filter(n=>swimState(n).st==='fail');
+  ${(()=>{ const ds=S.divers.filter(inAgf), none=ds.filter(n=>swimState(n).st==='none'), fail=qualPeople().filter(inAgf).filter(n=>swimState(n).st==='fail');
     return (fail.length? `<div class="warn over" style="cursor:pointer" data-nav="quals">🏊 Swim test not passed – off active dive status: ${fail.map(esc).join(', ')}</div>` : '')
-      +(none.length? `<div class="warn soon" style="cursor:pointer" data-nav="quals">🏊 No ERDI swim test on file for ${none.length===ds.length?'anyone yet':none.map(esc).join(', ')} – <u>record it</u></div>` : ''); })()}
-  ${ev.length? `<h2>Needs attention</h2><div class="card soonlist" style="padding:4px 14px">${ev.map(e=>`<div class="tl"><div class="tlt"><span class="badge b-${e.d.st}">${e.d.st==='over'?'Overdue':'Soon'}</span></div><div>${evLink(e)}${e.kind==='gear'?' <span class="muted">('+esc(e.sub)+')</span>':''} – ${e.what} due ${nice(e.d.next)} <span class="muted">(${daysTxt(e.d.days)})</span></div></div>`).join('')}</div>`
+      +(none.length? `<div class="warn soon" style="cursor:pointer" data-nav="quals">🏊 No ERDI swim test on file for ${none.length===ds.length&&ds.length>3?'anyone yet ('+ds.length+' divers)':none.map(esc).join(', ')} – <u>record it</u></div>` : ''); })()}
+  ${ev.length? `<h2>Needs attention</h2><div class="card soonlist" style="padding:4px 14px">${ev.map(e=>`<div class="tl"><div class="tlt"><span class="badge b-${e.d.st}">${e.d.st==='over'?'Overdue':'Soon'}</span></div><div>${evLink(e)}${e.kind==='gear'?' <span class="muted">('+esc(e.sub)+')</span>':''} – ${e.what} due ${nice(e.d.next)} <span class="muted">(${daysTxt(e.d.days)})</span></div></div>`).join('')}${st.due.filter(e=>e.d.st!=='ok').length>ev.length?`<div class="tl"><a href="#" data-nav="due">See all ${st.soon+st.over} on the due list →</a></div>`:''}</div>`
     : nxt? `<div class="card">✅ Everything is current. Next due: <b>${esc(nxt.label)}</b> ${nxt.what} – ${nice(nxt.d.next)} <span class="muted">(${daysTxt(nxt.d.days)})</span></div>` : ''}
   <h2>Gear</h2>
-  <button class="card navcard" data-nav="cyls"><h3>🤿 Cylinders</h3><p>${S.cyls.length} cylinders – 80 cu ft and 19 cu ft pony. Log fills, visual inspections and hydro tests.</p></button>
-  <button class="card navcard" data-nav="divers"><h3>👤 Divers &amp; issued gear</h3><p>${S.divers.length} divers – pony cylinders, team-issued and personal gear, sizes and serials.</p></button>
-  <button class="card navcard" data-nav="dives"><h3>🌊 Dive log</h3><p>${S.dives.filter(d=>d.date.slice(0,4)===String(today().getFullYear())).length} dives logged this year – training and calls, depth, bottom time and conditions.</p></button>
+  <button class="card navcard" data-nav="cyls"><h3>🤿 Cylinders</h3><p>${st.cyls} cylinders – 80 cu ft and 19 cu ft pony. Log fills, visual inspections and hydro tests.</p></button>
+  <button class="card navcard" data-nav="divers"><h3>👤 Divers &amp; issued gear</h3><p>${st.people} divers · ${st.gear} items – pony cylinders, team-issued and personal gear, sizes and serials.</p></button>
+  <button class="card navcard" data-nav="dives"><h3>🌊 Dive log</h3><p>${st.dives} dives logged in ${st.yr} – training and calls, depth, bottom time and conditions.</p></button>
   <div class="btns"><button class="card navcard" data-nav="forms" style="margin:0"><h3>📝 On scene</h3><p>Dive board, dive log, witness &amp; victim forms → PDF</p></button>
    <button class="card navcard" data-nav="sog" style="margin:0"><h3>📘 SOG 300.17</h3><p>Dive Operations, line signals, modes</p></button></div>
-  <button class="card navcard" data-nav="due"><h3>📅 Due list</h3><p>Cylinder visual and hydro dates, and gear service, for the next 12 months.</p></button>
+  <button class="card navcard" data-nav="due"><h3>📅 Due list</h3><p>Cylinder visual and hydro dates, gear service and swim tests for the next 12 months.</p></button>
   <button class="card navcard" data-nav="log"><h3>📋 Activity log</h3><p>Every fill, inspection and status change, with who logged it.</p></button>
   <div class="card"><b>Coming next</b><p class="muted" style="margin:4px 0 0;font-size:13.5px">Storage spots, weekly issued-gear checks and quarterly inventory, a scene survey form, dive-table alerts, and uploading dives from personal dive computers.</p></div>`; };
-BIND.home = () => { $('#hqInc').onclick=()=>startBoard('incident'); $('#hqTrn').onclick=()=>startBoard('training'); bindCodeJoin(); $$('[data-join]').forEach(b=>b.onclick=()=>joinBoard(b.dataset.join)); $$('[data-openb]').forEach(b=>b.onclick=()=>go('packet', b.dataset.openb)); $$('[data-f]').forEach(b=>b.onclick=()=>{ S.cf=b.dataset.f; go('cyls'); }); $$('[data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav)); $$('[data-mydiver]').forEach(b=>b.onclick=()=>go('diver', b.dataset.mydiver)); bindCyl(); bindGear(); bindDive(); };
+BIND.home = () => { bindAgf(); $('#hqInc').onclick=()=>startBoard('incident'); $('#hqTrn').onclick=()=>startBoard('training'); bindCodeJoin(); $$('[data-join]').forEach(b=>b.onclick=()=>joinBoard(b.dataset.join)); $$('[data-openb]').forEach(b=>b.onclick=()=>go('packet', b.dataset.openb)); $$('[data-f]').forEach(b=>b.onclick=()=>{ S.cf=b.dataset.f; go('cyls'); }); $$('[data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav)); $$('[data-mydiver]').forEach(b=>b.onclick=()=>go('diver', b.dataset.mydiver)); bindCyl(); bindGear(); bindDive(); };
 
 VIEWS.cyls = () => { const q=S.q.trim().toLowerCase();
   const F={All:()=>true, C80:c=>c.type!=='Pony', Pony:c=>c.type==='Pony', Due:c=>['soon','over'].includes(cylState(c).st), Out:c=>c.status==='Out of Service'||c.status==='Condemned', Pend:c=>c.status==='Pending'};
@@ -1082,7 +1118,7 @@ function logSheet(c, action){
   });
 }
 
-VIEWS.due = () => { const cOk=c=>!agf()||cylAg(c)===agf(); const ev=dueEvents().filter(e=> e.kind==='cyl'? cOk(cylById(e.id)) : e.kind==='gear'? gearInAgf(gearById(e.id)||{}) : inAgf(e.id)), horizon=today().getTime()+366*864e5; const show=ev.filter(e=>endOf(e.d.next).getTime()<=horizon);
+VIEWS.due = () => { const cOk=cylInScope; const ev=scopedDue(), horizon=today().getTime()+366*864e5; const show=ev.filter(e=>endOf(e.d.next).getTime()<=horizon);
   const oos=S.cyls.filter(cOk).filter(c=>c.status!=='In Service'&&c.status!=='Pending'), pend=S.cyls.filter(cOk).filter(c=>c.status==='Pending'); const g={};
   show.forEach(e=>{ const k=e.d.st==='over'?'Overdue':nice(e.d.next); (g[k]=g[k]||[]).push(e); });
   return `<h1>Due list</h1><p class="sub">Cylinder visual inspections, hydro tests and gear service due in the next 12 months. Due dates run to the end of the month shown.</p>${agencyChips()}
@@ -1167,8 +1203,8 @@ const catDefault = cat => (GEAR_CATS.find(c=>c[0]===cat)||[0,0])[1];
 function gearWorst(list){ let w='ok'; list.forEach(g=>{ const s=g.status==='Out of Service'?'oos':gearDue(g).st; if(s==='over') w='over'; else if(s==='soon'&&w!=='over') w='soon'; else if(s==='oos'&&w==='ok') w='oos'; }); return w; }
 function gearRow(g){ const d=gearDue(g), oos=g.status==='Out of Service', ret=g.status==='Retired';
   return `<button class="gitem ${ret?'ret':''}" data-gear="${esc(g.id)}"><div class="mid"><b>${esc(g.item)}</b>${g.size?` <span class="sz">${esc(g.size)}</span>`:''}
-    <div class="meta">${esc([[g.make,g.model].filter(Boolean).join(' '), g.serial?'S/N '+g.serial:'', gearAg(g)!==(g.diver?agencyOf(g.diver):SFR_AG)||gearAg(g)!==SFR_AG? '🏷 '+gearAg(g)+(g.owner==='Personal'?'':' owns it') : ''].filter(Boolean).join(' · '))}</div></div>
-    <div class="rt"><span class="own ${g.owner==='Personal'?'per':'team'}">${g.owner==='Personal'?'Personal':'Team'}</span>
+    <div class="meta">${esc([[g.make,g.model].filter(Boolean).join(' '), g.serial?'S/N '+g.serial:''].filter(Boolean).join(' · '))}${g.diver&&gearAg(g)!==agencyOf(g.diver)?` · <b>on loan from ${esc(agencyFull(gearAg(g)))}</b>`:''}</div></div>
+    <div class="rt"><div class="row" style="gap:4px">${ownerTag(gearAg(g))}<span class="own ${g.owner==='Personal'?'per':'team'}">${g.owner==='Personal'?'Personal':'Team'}</span></div>
     ${ret?'<span class="badge b-unk">Removed</span>': oos?'<span class="badge b-oos">Out of service</span>': d.next?`<span class="due ${d.st}">Svc ${nice(d.next)}</span>`: g.every?'<span class="due">Svc date?</span>':''}</div></button>`; }
 function bindGear(){ $$('[data-gear]').forEach(b=>b.onclick=e=>{ e.preventDefault(); gearSheet(gearById(b.dataset.gear)); }); }
 
@@ -1180,8 +1216,14 @@ VIEWS.divers = () => { const stock=liveGear(gearOf(STOCK)), free=ponies().filter
      return `<button class="cyl ${w==='ok'?'':w}" data-diver="${esc(n)}"><div class="mid"><div class="row" style="justify-content:space-between"><div class="nm">${rosterName(n,30)}</div>${w!=='ok'?`<span class="badge b-${w}">${w==='over'?'Service overdue':w==='soon'?'Service due soon':'Item out of service'}</span>`:''}</div>
        <div class="meta">${g.length} item${g.length===1?'':'s'} · ${t} team · ${g.length-t} personal</div>
        <div class="dues">${p.length? p.map(c=>`<span class="due">🫧 ${esc(c.label)}</span>`).join('') : '<span class="due soon">No pony assigned</span>'}</div></div></button>`; }).join('')}
-   ${`<button class="cyl" data-diver="${STOCK}" style="border-left-color:#8c9bd6"><div class="mid"><div class="nm">Team stock${agf()?' – '+esc(agf()):''}</div><div class="meta">${stock.length} team item${stock.length===1?'':'s'} not issued to anyone${free.length?' · unassigned ponies: '+free.map(c=>esc(c.label)).join(', '):''}</div></div></button>`}
-   ${isAdmin()||(S.me&&S.admins.includes(S.me.name))?`<button class="btn dark block noprint" id="dvRoster" style="margin-top:10px">👤 Add a diver / edit the roster</button>`:''}`; };
+ ${scope()==='incident'?'':`<button class="cyl" data-diver="${STOCK}" style="border-left-color:#8c9bd6"><div class="mid"><div class="nm">Team stock${agf()?' – '+esc(agf()):''}</div><div class="meta">${stock.length} team item${stock.length===1?'':'s'} not issued to anyone${free.length?' · unassigned ponies: '+free.map(c=>esc(c.label)).join(', '):''}</div></div></button>`}
+   ${isAdmin()||(S.me&&S.admins.includes(S.me.name))?`<button class="btn dark block noprint" id="dvRoster" style="margin-top:10px">👤 Add a diver / edit the roster</button>`:''}
+   ${mutualAidHtml()}`; };
+/* mutual aid on the Team screen: people seen on boards or in the dive log who aren't on the roster (no permanent enrollment) */
+function mutualAidHtml(){ const gl=guestList().filter(n=>!S.divers.includes(n)).filter(n=> scope()==='all' || inAgf(n) || (scope()!=='incident' && agencyOf(n)===agf()));
+  if(!gl.length) return ''; return `<h2>Mutual aid – not on the roster</h2><p class="sub">Temporary help from other agencies. They show on dive boards, PDFs and the dive log under their own agency, without being added to the team roster, issued gear or swim-test tracking.${isAdmin()?' To make someone permanent, use 👤 Add a diver.':''}</p>
+   <div class="card" style="padding:4px 14px">${gl.map(n=>{ const ds=S.dives.filter(d=>d.people.some(p=>p.diver===n)), last=ds.map(d=>d.date).sort().pop();
+     return `<div class="tl" style="align-items:center"><div style="flex:1">${patchIn(n,18)}<b>${esc(splitAgency(n).name)}</b> <span class="muted">${esc(agencyFull(agencyOf(n)))}</span>${mutualTag(n)}</div><span class="muted" style="font-size:12.5px">${ds.length?ds.length+' dive'+(ds.length>1?'s':'')+(last?' · last '+niceDay(last):''):'on a board'}</span></div>`; }).join('')}</div>`; }
 BIND.divers = () => { bindAgf(); $$('.chips [data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav)); $('#dvGearRep').onclick=()=>go('gearrep'); $$('[data-diver]').forEach(b=>b.onclick=()=>go('diver', b.dataset.diver)); $('#dvRoster')&&($('#dvRoster').onclick=()=>withAdmin(diverAdmin)); };
 /* ---------- issued gear report, one agency or all (Chief 12/17/2026) ---------- */
 /* rows: the agency's divers' gear + its own gear issued to other agencies' divers + its team stock (All = every diver + all stock) */
@@ -1212,7 +1254,7 @@ VIEWS.quals = () => { const people=qualPeople().filter(inAgf).sort((a,b)=>(S.div
    <div class="card" style="padding:4px 14px;margin-top:12px">${people.map(n=>{ const c=certOf(n), d=swimState(n);
      return `<button class="tl" data-q="${esc(n)}" style="width:100%;background:none;border:0;border-top:1px solid var(--line);text-align:left;cursor:pointer;align-items:center;font:inherit;color:inherit">
        <div style="flex:1"><b>${patchIn(n,20)}${esc(n)}</b><div class="muted" style="font-size:12.5px">${c? esc(c.level)+(certsOf(n).length>1?' · +'+(certsOf(n).length-1)+' more':'') : 'No certifications on file'}</div></div>${swimBadge(d)}</button>`; }).join('')||'<div class="empty">No divers yet.</div>'}</div>
-   <p class="muted" style="font-size:12.5px">Berkeley County and other agencies’ divers can be added too – pick “Someone else – other agency” when you record a swim test or certification.</p>`; };
+   <p class="muted" style="font-size:12.5px">Berkeley County and other agencies’ divers can be added too – pick “＋ Mutual aid – someone not on the roster” when you record a swim test or certification.</p>`; };
 BIND.quals = () => { bindAgf(); $('#qMine')&&($('#qMine').onclick=()=>qualSheet(S.me.name)); $('#qSwim').onclick=()=>swimTestSheet(); $('#qCert').onclick=()=>certSheet(''); $$('[data-q]').forEach(b=>b.onclick=()=>qualSheet(b.dataset.q)); };
 /* ---------- 📷 Scan: Google Drive reads the words in the photo (in the Dive Team account), the phone picks out the fields, the person checks them ---------- */
 const DEMO_SCAN = { cert: 'International Training\nEmergency Response Diving International\nERD II Diver Technician\nKEVIN POOL\nCert #: DEMO-12345\nCert Date: 06/10/2025\nInstructor: Sample Instructor #9\nFacility: Summerville Fire-Rescue',
@@ -1523,8 +1565,8 @@ async function noaaBrowser(lat, lng, whenMs){ const out={}, J=async u=>{ const r
   return out; }
 
 VIEWS.dives = () => { const yr=today().getFullYear(), q=S.dq.trim().toLowerCase();
-  const mine=S.dives.filter(d=>!agf()||d.people.some(p=>inAgf(p.diver)));
-  const thisYr=mine.filter(d=>d.date.slice(0,4)===String(yr)), st=agf()? diveStatsAg(thisYr) : diveStats(thisYr);
+  const mine=S.dives.filter(diveInScope);
+  const thisYr=mine.filter(d=>d.date.slice(0,4)===String(yr)), st=scope()!=='all'? diveStatsAg(thisYr) : diveStats(thisYr);
   const F={All:()=>true, Training:isTraining, Mission:d=>!isTraining(d)};
   const list=mine.filter(F[S.df]||F.All).filter(d=>!q||[d.site,d.purpose,d.incident,d.notes,...d.goals,...d.people.map(p=>p.diver)].join(' ').toLowerCase().includes(q))
     .sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time)||b.id.localeCompare(a.id));
@@ -1666,7 +1708,7 @@ function diveForm(d){
     if(dry) return Object.assign(newP(p.diver,p.role), p, {egsCyl:''});
     return Object.assign(p, {depth:g('depth'), bottom:g('bottom'), surfInt:g('surfInt'), cyl:g('cyl'), gasUsed:g('gasUsed'), egsCyl:g('egsCyl'), egsUsed:g('egsUsed'), equip:cs('equip'), exposure:cs('exposure'), exposureHow:cs('exposureHow')}); }); };
   const people=()=>{ const gl=guestList(); return st.people.map((p,i)=>{ const other=p.diver&&!S.divers.includes(p.diver)&&!gl.includes(p.diver), wet=WET.includes(p.role)||inWater(p);
-    return `<div class="card pcard" style="padding:10px 12px"><div class="row"><select class="in" data-p="diver" style="flex:1"><option value="">Pick a person…</option>${S.divers.map(v=>`<option ${v===p.diver?'selected':''}>${esc(v)}</option>`).join('')}${gl.length?`<optgroup label="Other agencies">${gl.map(g=>`<option ${g===p.diver?'selected':''}>${esc(g)}</option>`).join('')}</optgroup>`:''}<option value="__other" ${other?'selected':''}>Someone else – other agency…</option></select>
+    return `<div class="card pcard" style="padding:10px 12px"><div class="row"><select class="in" data-p="diver" style="flex:1"><option value="">Pick a person…</option>${S.divers.map(v=>`<option ${v===p.diver?'selected':''}>${esc(v)}</option>`).join('')}${gl.length?`<optgroup label="Mutual aid &amp; other agencies (not on the roster)">${gl.map(g=>`<option ${g===p.diver?'selected':''}>${esc(g)}</option>`).join('')}</optgroup>`:''}<option value="__other" ${other?'selected':''}>＋ Mutual aid – someone not on the roster…</option></select>
       <button class="iconbtn" data-rm="${i}" style="border-color:var(--line);color:var(--ink);flex:none" aria-label="Remove">✕</button></div>
       ${otherFields('data-po', 'x', other?p.diver:'', other)}
       <select class="in" data-p="role" style="margin-top:6px">${DIVE_ROLES.map(o=>`<option ${o===p.role?'selected':''}>${o}</option>`).join('')}</select>
@@ -1988,7 +2030,7 @@ function boardCard(it, p){ const st=diveState(it), n=checksDone(it), dur=it.time
     : st==='out'? `<div class="bstate out"><span>✅ OUT OF THE WATER ${esc(it.timeOut.slice(0,5))}</span>${isLatestDive(it,p)?`<span>on surface <b data-since="${esc(it.timeOut)}">${hms(spanSec(it.timeOut,nowHms())||0)}</b></span>`:''}</div>${needPsiOut(it)?'<div class="warn over" style="margin:-4px 0 10px;font-size:13.5px;font-weight:800">PSI out needed – enter it below</div>':''}`
     : `<div class="bstate ${st}"><span>${st==='ready'?'▶ READY – tap Time In':'✓ PRE-DIVE CHECK – '+n+'/'+CHECKS.length}</span></div>`;
   return `<div class="bcard ${st}${t&&t.lvl===2?' over':t&&t.lvl===1?' warn':''}${t&&t.acked?' acked':''}" data-bc="${esc(it.id)}">${banner}<div class="row" style="justify-content:space-between;align-items:flex-start">
-     <div style="flex:1;min-width:0"><div class="nm" style="font-size:20px">${patchIn(it.diver,26)}${esc(it.diver||'Diver ?')}</div><div class="meta">Dive ${esc(it.numDives||1)}${it.si?' · SI '+esc(it.si)+' min':''}${it.supervisor?' · Supervisor: '+esc(it.supervisor):''}</div>
+     <div style="flex:1;min-width:0"><div class="nm" style="font-size:20px">${patchIn(it.diver,26)}${esc(it.diver||'Diver ?')}${mutualTag(it.diver)}</div><div class="meta">Dive ${esc(it.numDives||1)}${it.si?' · SI '+esc(it.si)+' min':''}${it.supervisor?' · Supervisor: '+esc(it.supervisor):''}</div>
             <div class="row" style="gap:6px;margin-top:6px;font-size:12.5px;font-weight:700;flex-wrap:wrap"><span>Tag #</span><input class="in" data-bf="tag" inputmode="numeric" value="${esc(it.tag||'')}" style="width:58px;padding:6px 8px">
        <span>Lbs</span><input class="in" data-bf="weightLbs" inputmode="numeric" value="${esc(it.weightLbs||'')}" style="width:58px;padding:6px 8px"></div>
       <div class="row" style="gap:6px;margin-top:6px;font-size:12.5px;font-weight:700;flex-wrap:wrap"><span>Gas</span><select class="in" data-gas="1" style="width:auto;padding:6px 8px" ${st==='in'||st==='out'?'disabled':''}>${[['21','Air (scuba)'],['32','EAN32'],['36','EAN36']].map(([v,l])=>`<option value="${v}" ${!isSSA(it)&&String(o2Of(it))===v?'selected':''}>${l}</option>`).join('')}<option value="x" ${!isSSA(it)&&![21,32,36].includes(o2Of(it))?'selected':''}>Nitrox – other %</option><option value="SSA" ${isSSA(it)?'selected':''}>Surface-supplied air</option></select>
@@ -2028,7 +2070,7 @@ function boardRow(it, p){ const st=diveState(it), n=checksDone(it), t=st==='in'?
     : `<button class="btn bact" data-rnext="1">↻ Next</button>`;
   const al=diveAlerts(it,p);
   return `<div class="bcard brow ${st}${t&&t.lvl===2?' over':t&&t.lvl===1?' warn':''}${t&&t.acked?' acked':''}" data-brow="${esc(it.id)}"><span class="btag">${esc(it.tag||'–')}</span>
-    <button class="bnm" data-ropen="1"><b>${al.length?'⚠️ ':''}${patchIn(it.diver,20)}${esc(agencyPatch(it.diver)? splitAgency(it.diver).name : it.diver||'Diver ?')}</b>${st==='in'?info:`<small>Dive ${esc(it.numDives||1)}${it.maxDepth?' · '+esc(it.maxDepth)+' ft':''}</small>`+info}</button>${act}${st==='in'?'':`<button class="bdel" data-rdel="1" aria-label="Remove ${esc(it.diver||'diver')} from the board">✕</button>`}</div>`; }
+    <button class="bnm" data-ropen="1"><b>${al.length?'⚠️ ':''}${patchIn(it.diver,20)}${esc(agencyPatch(it.diver)? splitAgency(it.diver).name : it.diver||'Diver ?')}${mutualTag(it.diver)}</b>${st==='in'?info:`<small>Dive ${esc(it.numDives||1)}${it.maxDepth?' · '+esc(it.maxDepth)+' ft':''}</small>`+info}</button>${act}${st==='in'?'':`<button class="bdel" data-rdel="1" aria-label="Remove ${esc(it.diver||'diver')} from the board">✕</button>`}</div>`; }
 function itemTitle(it){ if(it.kind==='dive') return (it.diver||'Diver ?')+(it.timeIn?' · in '+niceTime(it.timeIn):''); return it.name||'(no name yet)'; }
 
 /* Time Out needs the ending PSI (Chief 12/17/2026): the time is taken when Time Out is tapped, then PSI out must be entered to finish */
@@ -2227,7 +2269,7 @@ function bindPicks(root){ root.querySelectorAll('[data-pick]').forEach(s=>s.onch
 function pickVal(root, k){ const s=root.querySelector('[data-f="'+k+'"]'); if(!s) return ''; if(s.value!=='__other') return s.value; const r=readOther(root,'data-o',k); rememberGuest(r.v); return r.v; }
 function pickNeedsAgency(root, k){ const s=root.querySelector('[data-f="'+k+'"]'); return s && s.value==='__other' && !readOther(root,'data-o',k).agency; }
 function personSelect(k, label, v){ const gl=guestList(), known=!v||S.divers.includes(v)||gl.includes(v);
-  return `<label class="f">${label}</label><select class="in" data-f="${k}" data-pick="1"><option value=""></option>${S.divers.map(d=>`<option ${d===v?'selected':''}>${esc(d)}</option>`).join('')}${gl.length?`<optgroup label="Other agencies">${gl.map(g=>`<option ${g===v?'selected':''}>${esc(g)}</option>`).join('')}</optgroup>`:''}<option value="__other" ${known?'':'selected'}>Someone else – other agency…</option></select>
+  return `<label class="f">${label}</label><select class="in" data-f="${k}" data-pick="1"><option value=""></option>${S.divers.map(d=>`<option ${d===v?'selected':''}>${esc(d)}</option>`).join('')}${gl.length?`<optgroup label="Mutual aid &amp; other agencies (not on the roster)">${gl.map(g=>`<option ${g===v?'selected':''}>${esc(g)}</option>`).join('')}</optgroup>`:''}<option value="__other" ${known?'':'selected'}>＋ Mutual aid – someone not on the roster…</option></select>
     ${otherFields('data-o', k, known?'':v, !known)}`; }
 /* next dive for a diver: same tank (with what's left in it) or a fresh one */
 /* next dive – a short decision tree:
@@ -2516,13 +2558,13 @@ BIND.help = () => { $$('[data-fbnew]').forEach(b=>b.onclick=()=>feedbackSheet('S
 /* admin inbox */
 VIEWS.fbadmin = () => { if(!isAdmin()){ setTimeout(()=>go('admin'),0); return ''; } const l=S.fbAll; S.fbf=S.fbf||'Open';
   const F={Open:f=>f.status!=='Fixed'&&f.status!=="Won't fix", ...Object.fromEntries(FB_STATUS.map(s=>[s,f=>f.status===s])), All:()=>true};
-  const list=(l&&!l.error? l : []).filter(f=>inAgf(f.name)).filter(F[S.fbf]);
+  const fbIn=f=>!S.fbag || agencyOf(f.name)===S.fbag, list=(l&&!l.error? l : []).filter(fbIn).filter(F[S.fbf]);
   return `<h1>📬 Help reports &amp; suggestions</h1><p class="sub">From every agency on the app. Tap one to mark it and reply – the sender sees your reply in Help.</p>
-   ${l==null?'<p class="muted">Loading…</p>': l.error? `<p class="muted">${esc(l.error)}</p>` : `${agencyChips(l.map(f=>f.name))}
-   <div class="chips" style="margin-top:8px">${Object.keys(F).map(k=>`<button class="chip ${S.fbf===k?'on':''}" data-fbf="${k}">${k} ${l.filter(f=>inAgf(f.name)).filter(F[k]).length}</button>`).join('')}</div>
+   ${l==null?'<p class="muted">Loading…</p>': l.error? `<p class="muted">${esc(l.error)}</p>` : `<div class="chips noprint" style="margin-top:8px"><button class="chip ${!S.fbag?'on':''}" data-fbag="">All agencies</button>${[...new Set(l.map(f=>agencyOf(f.name)))].sort().map(a=>`<button class="chip ${S.fbag===a?'on':''}" data-fbag="${esc(a)}">${agIcon(a)}${esc(a)}</button>`).join('')}</div>
+   <div class="chips" style="margin-top:8px">${Object.keys(F).map(k=>`<button class="chip ${S.fbf===k?'on':''}" data-fbf="${k}">${k} ${l.filter(fbIn).filter(F[k]).length}</button>`).join('')}</div>
    <button class="btn block" id="fbCsv" style="margin:8px 0">⬇ Spreadsheet (CSV)</button>
    ${list.map(f=>fbCard(f,true)).join('')||'<p class="muted">Nothing here.</p>'}`}`; };
-BIND.fbadmin = () => { bindAgf(); const a={name:S.adm.n, pin:S.adm.pin};
+BIND.fbadmin = () => { $$('[data-fbag]').forEach(b=>b.onclick=()=>{ S.fbag=b.dataset.fbag; render(); }); const a={name:S.adm.n, pin:S.adm.pin};
   if(S.fbAll==null) api.listFeedback(a).then(l=>{ S.fbAll=l; S.fbNew=l.filter(f=>f.status==='New').length; if(S.route==='fbadmin') render(); }).catch(e=>{ S.fbAll={error: /Unknown request/.test(e.message)? 'Paste the latest Code.gs (v15) into Apps Script to collect reports.' : e.message}; if(S.route==='fbadmin') render(); });
   $$('[data-fbf]').forEach(b=>b.onclick=()=>{ S.fbf=b.dataset.fbf; render(); });
   $('#fbCsv')&&($('#fbCsv').onclick=()=>shareText(agfFile('Dive app help reports')+'.csv','text/csv', csvOf([['ID','Date','Name','Agency','Type','Screen','Message','Status','Reply','Updated by','Updated','Device','App build','Practice']].concat((S.fbAll||[]).filter(f=>inAgf(f.name)).map(f=>[f.id,f.date,f.name,f.agency,f.type,f.screen,f.message,f.status,f.reply,f.updatedBy,f.updated,f.device,f.build,f.practice]))), 'Help reports'));
@@ -2949,7 +2991,7 @@ BIND.sog = () => { $('#sogq').oninput=e=>{ S.sq=e.target.value; const p=e.target
 
 /* time reports: training, mission and in-water time; gear use */
 VIEWS.divestats = () => { const yr=today().getFullYear(), P={ [yr]:d=>d.date.slice(0,4)===String(yr), [yr-1]:d=>d.date.slice(0,4)===String(yr-1), '12 mo':d=>sinceDays(d.date,365), 'All':()=>true };
-  if(!P[S.dsp]) S.dsp=String(yr); const all=S.dives.filter(P[S.dsp]), list=all.filter(d=>d.people.some(p=>inAgf(p.diver)));
+  if(!P[S.dsp]) S.dsp=String(yr); const all=S.dives.filter(P[S.dsp]), list=all.filter(diveInScope);
   const names=[...new Set([...S.divers, ...list.flatMap(d=>d.people.map(p=>p.diver))])].filter(inAgf);
   const yearView=/^\d{4}$/.test(S.dsp);
   const rows=names.map(nm=>{ let dv=0,tr=0,mi=0,mx=0,last='', eq={}; const tdays=new Set(list.filter(d=>isTraining(d)&&d.people.some(p=>p.diver===nm)).map(d=>d.date)); list.forEach(d=>d.people.forEach(p=>{ if(p.diver!==nm||!inWater(p)) return; const m=Number(p.bottom)||0; dv++; isTraining(d)? tr+=m : mi+=m; mx=Math.max(mx,Number(p.depth)||0); if(d.date>last) last=d.date; p.equip.forEach(e=>{ if(e!=='None') eq[e]=(eq[e]||0)+m; }); }));
@@ -2997,20 +3039,22 @@ function diverAdmin(){
 }
 
 /* Gear hub (bottom bar ▸ Gear, Chief 12/19/2026): everything about equipment in one place */
-VIEWS.gear = () => { const n=counts(), stock=liveGear(gearOf(STOCK)).length, due=dueEvents().filter(e=>e.d.st!=='ok').length;
-  return `<h1>Gear</h1><p class="sub">Cylinders, issued gear, service dates and printouts.</p>
-  <div class="tiles"><button class="tile" data-f="All"><b>${n.all-n.oos-n.pend}</b><span>Cylinders in service</span></button>
-    <button class="tile ${n.soon?'soon':''}" data-f="Due"><b>${n.soon}</b><span>Due in ${SOON_DAYS} days</span></button>
-    <button class="tile ${n.over?'over':''}" data-f="Due"><b>${n.over}</b><span>Overdue</span></button>
-    <button class="tile ${n.oos?'oos':''}" data-f="Out"><b>${n.oos}</b><span>Out of service</span></button></div>
-  <button class="card navcard" data-nav="cyls"><h3>🤿 Cylinders</h3><p>${S.cyls.length} cylinders – log fills, visual inspections and hydro tests. Scan a tank's QR label to open it.</p></button>
+VIEWS.gear = () => { const st=scopeStats(), stock=scope()==='incident'? 0 : liveGear(gearOf(STOCK)).length, due=st.soon+st.over;
+  return `<h1>Gear</h1><p class="sub">Cylinders, issued gear, service dates and printouts. Every item shows the agency that owns it.</p>${agencyChips()}
+  <div class="tiles dash"><button class="tile" data-nav="gearrep"><b>${st.gear}</b><span>Items of gear</span></button>
+    <button class="tile" data-f="All"><b>${st.inSvc}</b><span>Cylinders in service</span></button>
+    <button class="tile ${st.oos?'oos':''}" data-f="Out"><b>${st.oos}</b><span>Cylinders out of service</span></button>
+    <button class="tile ${st.soon?'soon':''}" data-nav="due"><b>${st.soon}</b><span>Due in ${SOON_DAYS} days</span></button>
+    <button class="tile ${st.over?'over':''}" data-nav="due"><b>${st.over}</b><span>Overdue</span></button>
+    <button class="tile" data-nav="divers"><b>${st.owned}</b><span>${agf()&&scope()!=='incident'?'Owned by '+esc(agShort(agf())):'Items owned'}</span></button></div>
+  <button class="card navcard" data-nav="cyls"><h3>🤿 Cylinders</h3><p>${st.cyls} cylinders – log fills, visual inspections and hydro tests. Scan a tank's QR label to open it.</p></button>
   <button class="card navcard" data-nav="divers"><h3>👤 Issued gear by diver</h3><p>Each diver's team-issued and personal gear, sizes, serials and service dates.</p></button>
   <button class="card navcard" data-nav="gearrep"><h3>🖨 Issued gear report</h3><p>Every item by diver and agency – print, PDF or spreadsheet.</p></button>
   ${stock?`<button class="card navcard" data-diver="${esc(STOCK)}"><h3>📦 Team stock</h3><p>${stock} item${stock===1?'':'s'} not issued to anyone.</p></button>`:''}
   <button class="card navcard" data-nav="due"><h3>📅 Due list${due?` <span class="badge b-soon" style="vertical-align:middle">${due}</span>`:''}</h3><p>Hydro, visual and gear service for the next 12 months.</p></button>
   <div class="btns"><button class="card navcard" data-nav="print" style="margin:0"><h3>📄 Cylinder log</h3><p>OSHA-style, printable</p></button><button class="card navcard" data-nav="labels" style="margin:0"><h3>🏷 QR labels</h3><p>For the tanks</p></button></div>
   <button class="card navcard" data-nav="log"><h3>📋 Activity log</h3><p>Every fill, inspection and change, with who logged it.</p></button>`; };
-BIND.gear = () => { $$('[data-f]').forEach(b=>b.onclick=()=>{ S.cf=b.dataset.f; go('cyls'); }); $$('[data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav)); $$('[data-diver]').forEach(b=>b.onclick=()=>go('diver', b.dataset.diver)); };
+BIND.gear = () => { bindAgf(); $$('[data-f]').forEach(b=>b.onclick=()=>{ S.cf=b.dataset.f; go('cyls'); }); $$('[data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav)); $$('[data-diver]').forEach(b=>b.onclick=()=>go('diver', b.dataset.diver)); };
 
 /* bottom navigation (Chief 12/19/2026): Home · Team · Dive Board · Gear · More */
 const NAV_TAB = {home:'home', divers:'team', diver:'team', quals:'team', dives:'team', divestats:'team', issue:'team',
