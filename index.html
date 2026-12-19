@@ -14,18 +14,18 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{
-  --blue:#21409a; --blue2:#1a3480; --red:#ed1f24; --bg:#eceef1; --card:#fff; --ink:#18212b; --muted:#6a7482; --line:#dde1e6;
+  --blue:#21409a; --blue2:#1a3480; --red:#ed1f24; --bg:#eceef1; --card:#fff; --ink:#18212b; --muted:#535d6a; --line:#d2d7de;
   --ok:#2e7d32; --ok-bg:#e3f1e4; --soon:#8a5a00; --soon-bg:#fff2d6; --over:#b3261e; --over-bg:#fbe3e1; --oos:#4a525c; --oos-bg:#e4e7eb;
   --head:'Barlow Condensed','Arial Narrow',sans-serif; --body:'Inter',system-ui,-apple-system,sans-serif;
 }
 *{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;-webkit-text-size-adjust:100%}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.4;-webkit-text-size-adjust:100%}
 button,input,select,textarea{font:inherit;color:inherit}
 @media (pointer:coarse){input,select,textarea{font-size:16px!important}}
-header.top{position:sticky;top:0;z-index:20;background:var(--blue);color:#fff;display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px;border-bottom:3px solid var(--red)}
+header.top{position:sticky;top:0;z-index:20;background:var(--blue);color:#fff;display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 5px) 10px 5px;border-bottom:3px solid var(--red)}
 .homebtn{display:flex;align-items:center;gap:9px;background:none;border:0;color:#fff;padding:2px 4px 2px 0;cursor:pointer}
-.homebtn img{height:38px;width:auto;display:block}
-.brand{font-family:var(--head);font-weight:700;font-size:22px;letter-spacing:.6px;white-space:nowrap}
+.homebtn img{height:32px;width:auto;display:block}
+.brand{font-family:var(--head);font-weight:700;font-size:21px;letter-spacing:.6px;white-space:nowrap}
 header.top .sp{flex:1}
 .iconbtn{width:40px;height:40px;flex-shrink:0;border-radius:10px;border:1px solid rgba(255,255,255,.4);background:transparent;color:#fff;display:grid;place-items:center;cursor:pointer}
 .iconbtn[hidden]{display:none}
@@ -33,16 +33,39 @@ header.top .sp{flex:1}
 .pill.live{background:#d9f2dc;color:#1b5e20}.pill.saving{background:#fff1c2;color:#7a5600}.pill.off{background:#ffd9d6;color:#9b1c13}.pill.demo{background:#dfe7f5;color:#22406e}
 @media(max-width:400px){.brand{font-size:19px}.pill{padding:4px 7px;font-size:11px}.iconbtn{width:36px;height:36px}}
 .sbbar{background:#fff2d6;color:#6b4500;font-weight:700;font-size:13px;text-align:center;padding:7px 10px;border-bottom:1px solid #f0d49a}
-main{max-width:760px;margin:0 auto;padding:14px 12px 60px;position:relative}
+main{max-width:760px;margin:0 auto;padding:12px 12px calc(96px + env(safe-area-inset-bottom));position:relative}
 h1{font-family:var(--head);font-weight:700;font-size:27px;letter-spacing:.4px;margin:6px 0 2px;text-transform:uppercase}
 h2{font-family:var(--head);font-weight:700;font-size:19px;letter-spacing:.5px;margin:22px 0 8px;text-transform:uppercase;color:#3a4552}
-.sub{color:var(--muted);font-size:13.5px;margin:0 0 12px}
+.sub{color:var(--muted);font-size:14px;margin:0 0 12px}
 .muted{color:var(--muted)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:10px 0}
 .navcard{cursor:pointer;display:block;width:100%;text-align:left}
 .navcard h3{font-family:var(--head);font-size:21px;margin:0 0 3px;letter-spacing:.4px;text-transform:uppercase}
-.navcard p{margin:0;color:var(--muted);font-size:13.5px}
+.navcard p{margin:0;color:var(--muted);font-size:14px}
 .hero{text-align:center;margin:4px 0 12px}
+/* home (Chief 12/19/2026): small one-line team header, then the on-scene actions first */
+.hhead{display:flex;align-items:center;gap:10px;margin:0 0 10px}.hhead img{height:36px;width:auto;flex:none}
+.hhead b{display:block;font-family:var(--head);font-size:20px;letter-spacing:1px;line-height:1;color:var(--blue)}.hhead span{display:block;font-size:12.5px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--red);margin-top:3px}
+.quick{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 10px}
+.qbtn{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:3px;min-height:84px;border:0;border-radius:14px;padding:14px;color:#fff;font:inherit;text-align:left;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.qbtn b{font-family:var(--head);font-size:23px;letter-spacing:.6px;text-transform:uppercase;line-height:1.05}.qbtn small{font-size:13px;font-weight:600;opacity:.92}.qbtn .qi{font-size:26px;line-height:1}
+.qbtn.inc{background:var(--red)}.qbtn.trn{background:var(--blue)}
+.joinc{border:2px solid var(--blue)}.joinc .codein::placeholder{letter-spacing:1px;font-size:18px}.joinc .codein{font-size:24px!important;letter-spacing:8px;text-align:center;font-weight:800}
+/* bottom navigation (always there once signed in); becomes a side rail on wide screens */
+.bnav{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -2px 10px rgba(0,0,0,.08);display:flex;align-items:flex-end;justify-content:space-around;padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+.bnav[hidden]{display:none}
+.bnav button{flex:1;max-width:120px;display:flex;flex-direction:column;align-items:center;gap:2px;border:0;background:none;color:var(--muted);font:inherit;font-size:12px;font-weight:700;padding:6px 2px;min-height:56px;cursor:pointer;position:relative;border-radius:12px}
+.bnav button .ni{font-size:23px;line-height:1.1}.bnav button.on{color:var(--blue)}.bnav button.on .ni{transform:scale(1.08)}
+.bnav button.board{color:#fff}.bnav button.board .ni{display:grid;place-items:center;width:62px;height:62px;margin-top:-26px;border-radius:50%;background:var(--red);border:4px solid var(--card);box-shadow:0 3px 10px rgba(237,31,36,.45);font-size:28px}
+.bnav button.board span{color:var(--red);font-weight:800}.bnav button.board.on .ni{background:var(--blue);box-shadow:0 3px 10px rgba(33,64,154,.45)}.bnav button.board.on span{color:var(--blue)}
+.bnav .nb{position:absolute;top:-24px;right:calc(50% - 38px);min-width:22px;height:22px;border-radius:11px;background:#1d4ed8;color:#fff;font-size:12px;font-weight:800;display:grid;place-items:center;padding:0 5px;border:2px solid var(--card)}
+@media(min-width:1000px){
+  .bnav{top:var(--hdrH,52px);bottom:0;right:auto;width:92px;flex-direction:column;justify-content:flex-start;align-items:stretch;gap:6px;padding:16px 6px;border-top:0;border-right:1px solid var(--line);box-shadow:none}
+  .bnav button{max-width:none;flex:none}.bnav button.board .ni{margin-top:0;width:56px;height:56px}.bnav .nb{top:0;right:8px}
+  body.hasnav main,body.hasnav #diveBar,body.hasnav .sbbar{margin-left:92px}body.hasnav main{max-width:900px;margin-left:max(92px,calc(50% - 450px + 46px))}
+  .toast{bottom:28px}
+}
+@media(min-width:700px){ .qbtn{min-height:104px} .qbtn b{font-size:28px} }
 .hero img{height:150px;width:auto}
 .hero h1{font-size:40px;line-height:1;letter-spacing:2px;margin:8px 0 0;color:var(--blue)}
 .hero .sub{font-size:14px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;margin:6px 0 0;color:var(--red)}
@@ -51,9 +74,9 @@ h2{font-family:var(--head);font-weight:700;font-size:19px;letter-spacing:.5px;ma
 .tile b{display:block;font-family:var(--head);font-size:30px;line-height:1}
 .tile span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;font-weight:700}
 .tile.over{border-color:var(--over);background:var(--over-bg)}.tile.soon{border-color:#e8b04b;background:var(--soon-bg)}.tile.oos{border-color:#9aa3ad;background:var(--oos-bg)}
-@media(max-width:420px){.tiles{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:520px){.tiles{gap:6px}.tile{padding:8px 7px}.tile b{font-size:25px}.tile span{font-size:10px;letter-spacing:.3px;display:block;line-height:1.15}}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
-.chip{flex:none;border:1px solid var(--line);background:#fff;border-radius:9px;padding:8px 12px;font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+.chip{flex:none;border:1px solid var(--line);background:#fff;border-radius:9px;padding:9px 13px;min-height:40px;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap}
 .chip.on{background:var(--blue);color:#fff;border-color:var(--blue)}
 .search{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px 12px;background:#fff;margin:6px 0}
 .badge{display:inline-block;font-size:12px;font-weight:800;padding:3px 9px;border-radius:999px;white-space:nowrap}
@@ -71,7 +94,7 @@ h2{font-family:var(--head);font-weight:700;font-size:19px;letter-spacing:.5px;ma
 .cyl .dues{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
 .due{font-size:12.5px;font-weight:700;border-radius:7px;padding:3px 8px;background:#f1f3f5;color:#333}
 .due.soon{background:var(--soon-bg);color:var(--soon)}.due.over{background:var(--over-bg);color:var(--over)}
-.btn{border:0;border-radius:10px;padding:12px 16px;font-weight:700;cursor:pointer;background:#e7eaee}
+.btn{border:0;border-radius:10px;padding:12px 16px;min-height:46px;font-weight:700;cursor:pointer;background:#e7eaee}
 .btn.primary{background:var(--red);color:#fff}.btn.dark{background:var(--blue);color:#fff}.btn.danger{background:var(--over);color:#fff}.btn.ok{background:var(--ok);color:#fff}
 .btn.block{width:100%}.btn:disabled{opacity:.5}
 .btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -109,7 +132,7 @@ textarea.in{min-height:70px;resize:vertical}
 .sheet:not(.open){visibility:hidden;transition:transform .22s,visibility 0s .22s}
 .sheet h3{font-family:var(--head);font-size:24px;margin:0 0 4px;text-transform:uppercase;letter-spacing:.4px}
 .sheet-x{position:sticky;top:-16px;z-index:3;display:inline-flex;align-items:center;gap:2px;height:42px;margin:-4px 0 8px -4px;padding:0 16px 0 10px;border-radius:21px;border:1px solid var(--line);background:#f3f5f7;color:inherit;font:800 16px/1 var(--body);cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.08)}.sheet-x span{font-size:26px;line-height:1;margin-top:-3px}
-.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#18212b;color:#fff;padding:11px 16px;border-radius:10px;z-index:60;display:none;font-weight:600;max-width:90vw;text-align:center}
+.toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#18212b;color:#fff;padding:11px 16px;border-radius:10px;z-index:60;display:none;font-weight:600;max-width:90vw;text-align:center}
 .crewlist{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:10px}
 .crewunit{font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;padding:8px 12px 4px;background:#f6f7f9}
 .crewbtn{display:flex;justify-content:space-between;align-items:center;width:100%;border:0;border-top:1px solid var(--line);background:#fff;padding:11px 12px;text-align:left;cursor:pointer;font-weight:600}
@@ -189,7 +212,7 @@ html[data-theme=dark] .bsum .rd,html[data-theme=dark] .bstate.check,html[data-th
 html[data-theme=dark]{color-scheme:dark;--bg:#0e1319;--card:#18202a;--ink:#e5e9ee;--muted:#9aa6b4;--line:#2b3642;
   --ok:#7fd287;--ok-bg:#15301a;--soon:#f3c46a;--soon-bg:#382b0c;--over:#ff8f85;--over-bg:#3d1613;--oos:#b9c1cb;--oos-bg:#252e38;--fld:#10171e;--soft:#212b36}
 html[data-theme=dark] h2,html[data-theme=dark] label.f,html[data-theme=dark] .duebox small{color:#b7c1cd}
-html[data-theme=dark] .hero h1,html[data-theme=dark] .monthhd{color:#8ea8f0}
+html[data-theme=dark] .hero h1,html[data-theme=dark] .monthhd,html[data-theme=dark] .hhead b,html[data-theme=dark] .bnav button.on{color:#8ea8f0}html[data-theme=dark] .joinc{border-color:#3557b8}html[data-theme=dark] .qbtn.trn{background:#3557b8}
 html[data-theme=dark] .chip,html[data-theme=dark] .search,html[data-theme=dark] .cyl,html[data-theme=dark] .gitem,html[data-theme=dark] .drawer,html[data-theme=dark] .sheet,
 html[data-theme=dark] .crewbtn,html[data-theme=dark] .bcard,html[data-theme=dark] .stamp.psi,html[data-theme=dark] table.osha{background:var(--card)}
 html[data-theme=dark] input.in,html[data-theme=dark] textarea.in,html[data-theme=dark] select.in,html[data-theme=dark] .stamp,html[data-theme=dark] .crewunit{background:var(--fld)}
@@ -237,6 +260,7 @@ table.osha td.over{background:#fbe3e1;font-weight:700}table.osha td.soon{backgro
   .printonly{display:block}.tblwrap{overflow:visible}table.osha{font-size:10px}
   .labels{grid-template-columns:repeat(3,1fr)}
   @page{margin:12mm}
+  .bnav{display:none!important}
 }
 </style>
 </head>
@@ -262,12 +286,19 @@ table.osha td.over{background:#fbe3e1;font-weight:700}table.osha td.soon{backgro
 <div class="drawer-bg" id="drawerBg"></div>
 <nav class="drawer" id="drawer"></nav>
 <main id="view"></main>
+<nav class="bnav" id="bnav" aria-label="Main" hidden>
+  <button data-bn="home"><span class="ni">🏠</span><span>Home</span></button>
+  <button data-bn="team"><span class="ni">👥</span><span>Team</span></button>
+  <button data-bn="board" class="board"><span class="ni">🤿</span><span>Dive Board</span></button>
+  <button data-bn="gear"><span class="ni">🧰</span><span>Gear</span></button>
+  <button data-bn="more"><span class="ni">☰</span><span>More</span></button>
+</nav>
 <div class="sheet-bg" id="sheetBg"></div>
 <div class="sheet" id="sheet"></div>
 <div class="toast" id="toast"></div>
 
 <script src="config.js"></script>
-<script>window.SFRDIVE_BUILD="1797639107";
+<script>window.SFRDIVE_BUILD="1797685727";
 (function(){ // auto-update: if a newer version is on GitHub, load it (skips while a pop-up is open)
   function chk(){ try{ if(location.protocol!=='https:'||document.querySelector('#sheet.open')) return; var u=location.pathname;
     fetch(u+'?nc='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(t){ var m=t.match(/SFRDIVE_BUILD="(\d+)"/);
@@ -3098,7 +3129,7 @@ async function send(e){
 }
 
 /* ---------- navigation, drawer, sheet ---------- */
-const MENU = [['Dive Team',[['home','🏠','Overview'],['cyls','🤿','Cylinders'],['divers','👤','Divers & issued gear'],['quals','🏅','Certifications & swim test'],['dives','🌊','Dive log'],['divestats','📊','Time reports'],['forms','📝','Dive board & forms'],['fieldcards','🩺','Field cards (briefing, DCS)'],['sog','📘','SOG 300.17 Dive Operations'],['due','📅','Due list'],['log','📋','Activity log']]],
+const MENU = [['Dive Team',[['home','🏠','Overview'],['gear','🧰','Gear'],['cyls','🤿','Cylinders'],['divers','👤','Divers & issued gear'],['quals','🏅','Certifications & swim test'],['dives','🌊','Dive log'],['divestats','📊','Time reports'],['forms','📝','Dive board & forms'],['fieldcards','🩺','Field cards (briefing, DCS)'],['sog','📘','SOG 300.17 Dive Operations'],['due','📅','Due list'],['log','📋','Activity log']]],
   ['Print',[['print','🖨','Cylinder log (OSHA)'],['labels','🏷','Cylinder QR labels']]],
   ['App',[['help','🛟','Help & suggestions'],['share','📱','Share the app (QR code)'],['admin','🔒','Admin']]]];
 let navIdx=0;
@@ -3258,11 +3289,13 @@ function agencyHomeCard(a){ const ds=S.divers.filter(n=>agencyOf(n)===a), yr=Str
 VIEWS.home = () => { const n=counts(), ma0=myAgency(), mineEv=e=> ma0===SFR_AG || e.kind==='cyl' || (e.kind==='gear'? agencyOf((gearById(e.id)||{}).diver||'')===ma0 && !!(gearById(e.id)||{}).diver : agencyOf(e.id)===ma0);
   const all=dueEvents().filter(mineEv), ev=all.filter(e=>e.d.st!=='ok').slice(0,6), nxt=all[0];
   const ma=myAgency(), other=ma!==SFR_AG;
-  return `<img class="wm" src="${myPatch()}" alt="">${other? `<div class="hero"><div class="row" style="justify-content:center;gap:14px;align-items:center"><img src="${myPatch()}" alt="${esc(agencyFull(ma))} patch"><img src="${PATCH}" alt="Summerville Fire Dive Team patch" style="height:84px"></div><h1>DIVE TEAM</h1><p class="sub">${esc(agencyFull(ma))}</p><p class="muted" style="font-size:12.5px;margin:2px 0 0">with Summerville Fire &amp; Rescue Special Operations</p></div>${agencyHomeCard(ma)}`
-     : `<div class="hero"><img src="${PATCH}" alt="Summerville Fire Dive Team patch"><h1>DIVE TEAM</h1><p class="sub">Summerville Fire &amp; Rescue · Special Operations</p></div>`}
+  return `${other?`<div class="hhead"><img src="${myPatch()}" alt="${esc(agencyFull(ma))} patch"><div><b>${esc(agencyFull(ma))}</b><span>with Summerville Fire &amp; Rescue Dive Team</span></div></div>`:''}
+  <div class="quick"><button class="qbtn inc" id="hqInc"><span class="qi">🚨</span><b>Start incident</b><small>Dive board + witness &amp; victim forms</small></button>
+   <button class="qbtn trn" id="hqTrn"><span class="qi">🏊</span><b>Start training</b><small>Dive board + dive logs</small></button></div>
+  <div class="joinc-wrap">${codeJoinHtml().replace('class="card"','class="card joinc"').replace('🔢 Join with a code','🔢 Join a dive board').replace('placeholder="0000"','placeholder="Code" aria-label="4-digit board code"')}</div>
   ${(()=>{ const mine=new Set(packets().filter(p=>p.shared).map(p=>p.id)), act=SYNC.live.filter(b=>Date.now()-Date.parse(b.updated)<12*36e5);
     return act.map(b=>`<div class="card row" style="justify-content:space-between;gap:10px;border:2px solid ${b.inWater?'var(--red)':'var(--blue)'}"><div><b>🤿 ${b.mode==='training'?'Training':'Incident'} dive board${b.inWater?` – <span style="color:var(--red)">${b.inWater} in the water</span>`:''}</b><br><span class="muted" style="font-size:13px">${esc(b.name)}${b.location?' · '+esc(b.location):''}</span></div>${mine.has(b.id)?`<button class="btn dark" data-openb="${esc(b.id)}">Open</button>`:`<button class="btn primary" data-join="${esc(b.id)}">Join</button>`}</div>`).join(''); })()}
-  ${S.me? codeJoinHtml() : ''}
+  ${other? agencyHomeCard(ma) : ''}
   <div class="tiles"><button class="tile" data-f="All"><b>${n.all-n.oos-n.pend}</b><span>In service</span></button>
     <button class="tile ${n.soon?'soon':''}" data-f="Due"><b>${n.soon}</b><span>Due in ${SOON_DAYS} days</span></button>
     <button class="tile ${n.over?'over':''}" data-f="Due"><b>${n.over}</b><span>Overdue</span></button>
@@ -3283,7 +3316,7 @@ VIEWS.home = () => { const n=counts(), ma0=myAgency(), mineEv=e=> ma0===SFR_AG |
   <button class="card navcard" data-nav="due"><h3>📅 Due list</h3><p>Cylinder visual and hydro dates, and gear service, for the next 12 months.</p></button>
   <button class="card navcard" data-nav="log"><h3>📋 Activity log</h3><p>Every fill, inspection and status change, with who logged it.</p></button>
   <div class="card"><b>Coming next</b><p class="muted" style="margin:4px 0 0;font-size:13.5px">Storage spots, weekly issued-gear checks and quarterly inventory, a scene survey form, dive-table alerts, and uploading dives from personal dive computers.</p></div>`; };
-BIND.home = () => { bindCodeJoin(); $$('[data-join]').forEach(b=>b.onclick=()=>joinBoard(b.dataset.join)); $$('[data-openb]').forEach(b=>b.onclick=()=>go('packet', b.dataset.openb)); $$('[data-f]').forEach(b=>b.onclick=()=>{ S.cf=b.dataset.f; go('cyls'); }); $$('[data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav)); $$('[data-mydiver]').forEach(b=>b.onclick=()=>go('diver', b.dataset.mydiver)); bindCyl(); bindGear(); bindDive(); };
+BIND.home = () => { $('#hqInc').onclick=()=>startBoard('incident'); $('#hqTrn').onclick=()=>startBoard('training'); bindCodeJoin(); $$('[data-join]').forEach(b=>b.onclick=()=>joinBoard(b.dataset.join)); $$('[data-openb]').forEach(b=>b.onclick=()=>go('packet', b.dataset.openb)); $$('[data-f]').forEach(b=>b.onclick=()=>{ S.cf=b.dataset.f; go('cyls'); }); $$('[data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav)); $$('[data-mydiver]').forEach(b=>b.onclick=()=>go('diver', b.dataset.mydiver)); bindCyl(); bindGear(); bindDive(); };
 
 VIEWS.cyls = () => { const q=S.q.trim().toLowerCase();
   const F={All:()=>true, C80:c=>c.type!=='Pony', Pony:c=>c.type==='Pony', Due:c=>['soon','over'].includes(cylState(c).st), Out:c=>c.status==='Out of Service'||c.status==='Condemned', Pend:c=>c.status==='Pending'};
@@ -3444,6 +3477,7 @@ function bindGear(){ $$('[data-gear]').forEach(b=>b.onclick=e=>{ e.preventDefaul
 
 VIEWS.divers = () => { const stock=liveGear(gearOf(STOCK)), free=ponies().filter(c=>!c.diver);
   return `<h1>Divers &amp; issued gear</h1><p class="sub">Each diver's pony cylinder and gear – team-issued and personal. The 80s are a shared pool, not assigned.</p>
+   <div class="chips noprint" style="margin-bottom:4px"><button class="chip" data-nav="quals">🏅 Certifications &amp; swim test</button><button class="chip" data-nav="dives">🌊 Dive log</button><button class="chip" data-nav="divestats">📊 Time reports</button></div>
    ${agencyChips()}<button class="btn block noprint" id="dvGearRep" style="margin:8px 0">🖨 Issued gear report${agf()?' – '+esc(agf()):''}</button>
    ${S.divers.filter(inAgf).map(n=>{ const g=liveGear(gearOf(n)), p=ponyOf(n), w=gearWorst(g), t=g.filter(x=>x.owner==='Team').length;
      return `<button class="cyl ${w==='ok'?'':w}" data-diver="${esc(n)}"><div class="mid"><div class="row" style="justify-content:space-between"><div class="nm">${rosterName(n,30)}</div>${w!=='ok'?`<span class="badge b-${w}">${w==='over'?'Service overdue':w==='soon'?'Service due soon':'Item out of service'}</span>`:''}</div>
@@ -3451,7 +3485,7 @@ VIEWS.divers = () => { const stock=liveGear(gearOf(STOCK)), free=ponies().filter
        <div class="dues">${p.length? p.map(c=>`<span class="due">🫧 ${esc(c.label)}</span>`).join('') : '<span class="due soon">No pony assigned</span>'}</div></div></button>`; }).join('')}
    ${`<button class="cyl" data-diver="${STOCK}" style="border-left-color:#8c9bd6"><div class="mid"><div class="nm">Team stock${agf()?' – '+esc(agf()):''}</div><div class="meta">${stock.length} team item${stock.length===1?'':'s'} not issued to anyone${free.length?' · unassigned ponies: '+free.map(c=>esc(c.label)).join(', '):''}</div></div></button>`}
    ${isAdmin()||(S.me&&S.admins.includes(S.me.name))?`<button class="btn dark block noprint" id="dvRoster" style="margin-top:10px">👤 Add a diver / edit the roster</button>`:''}`; };
-BIND.divers = () => { bindAgf(); $('#dvGearRep').onclick=()=>go('gearrep'); $$('[data-diver]').forEach(b=>b.onclick=()=>go('diver', b.dataset.diver)); $('#dvRoster')&&($('#dvRoster').onclick=()=>withAdmin(diverAdmin)); };
+BIND.divers = () => { bindAgf(); $$('.chips [data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav)); $('#dvGearRep').onclick=()=>go('gearrep'); $$('[data-diver]').forEach(b=>b.onclick=()=>go('diver', b.dataset.diver)); $('#dvRoster')&&($('#dvRoster').onclick=()=>withAdmin(diverAdmin)); };
 /* ---------- issued gear report, one agency or all (Chief 12/17/2026) ---------- */
 /* rows: the agency's divers' gear + its own gear issued to other agencies' divers + its team stock (All = every diver + all stock) */
 function gearRepRows(){ const live=liveGear(S.gear).filter(gearInAgf), ds=[...new Set([...S.divers.filter(inAgf), ...live.filter(g=>g.diver).map(g=>g.diver)])];
@@ -4323,7 +4357,8 @@ VIEWS.forms = () => { const a=packets();
    ${(()=>{ const mine=new Set(a.map(p=>p.id)), live=SYNC.live.filter(b=>!mine.has(b.id)); return `<h2>Team dive boards</h2>${live.map(b=>`<div class="card row" style="justify-content:space-between;gap:10px"><div><b>${esc(b.name)}</b> ${b.inWater?`<span class="badge b-over">${b.inWater} in the water</span>`:''}<br><span class="muted" style="font-size:13px">${b.date?niceDay(b.date):''}${b.location?' · '+esc(b.location):''}</span></div><button class="btn dark" data-join="${esc(b.id)}">Join</button></div>`).join('')||`<div class="card muted" style="font-size:13.5px">${SYNC.lastList?'No other boards right now.':'Looking for boards…'} Boards started on other phones show up here to join.</div>`}`; })()}
    <p class="muted" style="font-size:12.5px">SOG 300.17 Dive Scene Evaluation B: “First in unit needs to complete scene survey form, victim information form and witness information form.”</p>
    <h2>On this phone</h2>${a.map(p=>`<button class="card navcard" data-pk="${esc(p.id)}"><h3 style="font-size:19px">${esc(pktName(p))}</h3><p>${modeBadge(p)} ${p.shared?'<span class="badge b-ok">🔗 Shared</span> ':''}${p.date?niceDay(p.date):''}${p.location?' · '+esc(p.location):''}<br>${['dive','witness','victim'].map(k=>{ const n=p.items.filter(i=>i.kind===k).length; return n? n+' '+(k==='dive'?'dive log':k)+(n>1?'s':'') : ''; }).filter(Boolean).join(' · ')||'No forms yet'}</p></button>`).join('')||'<div class="card empty">No packets on this phone.</div>'}`; };
-BIND.forms = () => { const mk=mode=>{ const p=putPacket({id:'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,5), shared:true, mode, created:new Date().toISOString(), caseNo:'', title:'', date:todayIso(), location:'', lat:'', lng:'', items:[], by:S.me.name}); go('packet', p.id); };
+function startBoard(mode){ const p=putPacket({id:'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,5), shared:true, mode, created:new Date().toISOString(), caseNo:'', title:'', date:todayIso(), location:'', lat:'', lng:'', items:[], by:S.me.name}); go('packet', p.id); }
+BIND.forms = () => { const mk=startBoard;
   $('#pkNew').onclick=()=>mk('incident'); $('#pkNewT').onclick=()=>mk('training');
   SYNC.lastList=0; pollBoards(); $$('[data-join]').forEach(b=>b.onclick=()=>joinBoard(b.dataset.join)); bindCodeJoin();
   $$('[data-pk]').forEach(b=>b.onclick=()=>go('packet', b.dataset.pk)); $$('[data-go2]').forEach(b=>b.onclick=()=>go(b.dataset.go2)); };
@@ -5193,6 +5228,35 @@ function diverAdmin(){
       const i=$('#rnTo'); i.focus(); i.select(); $('#rnGo').onclick=()=>{ const to=cleanDiverName(i.value); if(!to||to===n){ diverAdmin(); return; } save({name:n, rename:to}); }; }); }); });
 }
 
+/* Gear hub (bottom bar ▸ Gear, Chief 12/19/2026): everything about equipment in one place */
+VIEWS.gear = () => { const n=counts(), stock=liveGear(gearOf(STOCK)).length, due=dueEvents().filter(e=>e.d.st!=='ok').length;
+  return `<h1>Gear</h1><p class="sub">Cylinders, issued gear, service dates and printouts.</p>
+  <div class="tiles"><button class="tile" data-f="All"><b>${n.all-n.oos-n.pend}</b><span>Cylinders in service</span></button>
+    <button class="tile ${n.soon?'soon':''}" data-f="Due"><b>${n.soon}</b><span>Due in ${SOON_DAYS} days</span></button>
+    <button class="tile ${n.over?'over':''}" data-f="Due"><b>${n.over}</b><span>Overdue</span></button>
+    <button class="tile ${n.oos?'oos':''}" data-f="Out"><b>${n.oos}</b><span>Out of service</span></button></div>
+  <button class="card navcard" data-nav="cyls"><h3>🤿 Cylinders</h3><p>${S.cyls.length} cylinders – log fills, visual inspections and hydro tests. Scan a tank's QR label to open it.</p></button>
+  <button class="card navcard" data-nav="divers"><h3>👤 Issued gear by diver</h3><p>Each diver's team-issued and personal gear, sizes, serials and service dates.</p></button>
+  <button class="card navcard" data-nav="gearrep"><h3>🖨 Issued gear report</h3><p>Every item by diver and agency – print, PDF or spreadsheet.</p></button>
+  ${stock?`<button class="card navcard" data-diver="${esc(STOCK)}"><h3>📦 Team stock</h3><p>${stock} item${stock===1?'':'s'} not issued to anyone.</p></button>`:''}
+  <button class="card navcard" data-nav="due"><h3>📅 Due list${due?` <span class="badge b-soon" style="vertical-align:middle">${due}</span>`:''}</h3><p>Hydro, visual and gear service for the next 12 months.</p></button>
+  <div class="btns"><button class="card navcard" data-nav="print" style="margin:0"><h3>📄 Cylinder log</h3><p>OSHA-style, printable</p></button><button class="card navcard" data-nav="labels" style="margin:0"><h3>🏷 QR labels</h3><p>For the tanks</p></button></div>
+  <button class="card navcard" data-nav="log"><h3>📋 Activity log</h3><p>Every fill, inspection and change, with who logged it.</p></button>`; };
+BIND.gear = () => { $$('[data-f]').forEach(b=>b.onclick=()=>{ S.cf=b.dataset.f; go('cyls'); }); $$('[data-nav]').forEach(b=>b.onclick=()=>go(b.dataset.nav)); $$('[data-diver]').forEach(b=>b.onclick=()=>go('diver', b.dataset.diver)); };
+
+/* bottom navigation (Chief 12/19/2026): Home · Team · Dive Board · Gear · More */
+const NAV_TAB = {home:'home', divers:'team', diver:'team', quals:'team', dives:'team', divestats:'team', issue:'team',
+  forms:'board', packet:'board', fieldcards:'board', fcard:'board', gear:'gear', cyls:'gear', one:'gear', due:'gear', log:'gear', print:'gear', labels:'gear', gearrep:'gear'};
+/* boards on this phone that are still going (changed in the last 12 h, not ended) */
+const activeBoards = () => packets().filter(p=>!p.ended && Date.now()-Date.parse(p.updated||p.created)<12*36e5 && (p.items||[]).some(i=>i.kind==='dive'));
+function boardTab(){ if(S.route==='packet'){ go('forms'); return; } const a=activeBoards(); if(a.length===1) go('packet', a[0].id); else go('forms'); }
+function drawBnav(){ const nav=$('#bnav'); if(!nav) return; const on=!!S.me; nav.hidden=!on; document.body.classList.toggle('hasnav', on); if(!on) return;
+  const t=NAV_TAB[S.route]||'more', inW=activeBoards().reduce((n,p)=>n+p.items.filter(i=>i.kind==='dive'&&diveState(i)==='in').length,0);
+  nav.querySelectorAll('[data-bn]').forEach(b=>b.classList.toggle('on', b.dataset.bn===t));
+  const bb=nav.querySelector('[data-bn="board"]'); let nb=bb.querySelector('.nb'); if(inW){ if(!nb){ nb=document.createElement('span'); nb.className='nb'; bb.appendChild(nb); } nb.textContent=inW; bb.setAttribute('aria-label','Dive Board – '+inW+' in the water'); } else { nb&&nb.remove(); bb.removeAttribute('aria-label'); } }
+$$('#bnav [data-bn]').forEach(b=>b.onclick=()=>{ const k=b.dataset.bn; closeSheet(); if(k==='more'){ openDrawer(); return; } closeDrawer();
+  if(k==='home') go('home'); else if(k==='team') go('divers'); else if(k==='gear') go('gear'); else boardTab(); });
+
 function render(){
   const v=$('#view'), r=S.route;
   $('#sbbar').innerHTML = SANDBOX? '<div class="sbbar">SANDBOX – practice only. Nothing here touches the real records.</div>' : (!LIVE? '<div class="sbbar">Preview – not connected to the Google Sheet yet. Practice data only.</div>' : '');
@@ -5200,9 +5264,9 @@ function render(){
   if(!S.me){ v.innerHTML=`<div class="hero"><img src="${PATCH}" alt="Dive Team patch"><h1>DIVE TEAM</h1><p class="sub">Summerville Fire &amp; Rescue · Special Operations</p></div>
     <div class="card" style="text-align:center;padding:22px 16px;max-width:440px;margin:0 auto"><h3 style="margin:0 0 6px">Sign in</h3><p class="muted" style="margin:0 0 16px">Tap your name to use the Dive Team gear app. Everything you log is saved under your name.</p>
     <button class="btn primary block" id="soIn" style="font-size:17px;padding:14px">Sign in</button></div>`;
-    $('#soIn').onclick=()=>signIn(()=>render()); return; }
+    $('#soIn').onclick=()=>signIn(()=>render()); drawBnav(); return; }
   if(r==='admin'&&!S.me) S.route='home';
-  applyBrand(); v.innerHTML=(VIEWS[r]||VIEWS.home)()+helpFoot(r); (BIND[r]||(()=>{}))(); bindHelpFoot(); try{ BARSIG=''; drawDiveBar(); }catch(e){}
+  applyBrand(); drawBnav(); v.innerHTML=(VIEWS[r]||VIEWS.home)()+helpFoot(r); (BIND[r]||(()=>{}))(); bindHelpFoot(); try{ BARSIG=''; drawDiveBar(); }catch(e){}
   $$('a[data-cyl]').forEach(a=>a.addEventListener('click',e=>e.preventDefault()));
 }
 
