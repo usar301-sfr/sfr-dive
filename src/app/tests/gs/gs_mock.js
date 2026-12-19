@@ -370,7 +370,13 @@ assert.ok(JSON.parse(G.api_('getData', []).t).result.cyls.length === 2);
   const sk = [{ name: 'Mask clear', pass: true }, { name: 'Reg recovery', pass: true }];
   err(() => G.saveQuals({ name: 'Chris Savage', quals: [{ kind: 'SKILLS', diver: 'Kevin Pool', date: '2026-10-01', items: sk }] }), /evaluated/);
   err(() => G.saveQuals({ name: 'Chris Savage', quals: [{ kind: 'SKILLS', diver: 'Kevin Pool', date: '2026-10-01', evaluator: 'X', items: [{ name: 'Mask clear', pass: false }] }] }), /still need work/);
-  err(() => G.saveQuals({ name: 'Kevin Pool', quals: [{ kind: 'MED', diver: 'Kevin Pool', date: '2026-10-01', result: 'Cleared' }] }), /admin/);
+  err(() => G.saveQuals({ name: 'Ryan Howlett', quals: [{ kind: 'MED', diver: 'Kevin Pool', date: '2026-10-01', result: 'Cleared' }] }), /diver or an admin/);   // not for someone else
+  { const own = J(G.saveQuals({ name: 'Kevin Pool', quals: [{ kind: 'MED', diver: 'Kevin Pool', date: '2026-09-01', result: 'Cleared', notes: 'asthma' }] }));   // v22: his own
+    const m = own.quals.filter(q => q.kind === 'MED').pop(); assert.strictEqual(m.result, 'Cleared'); assert.strictEqual(m.notes, '');
+    assert.ok(!JSON.stringify(ss.getSheetByName('Quals').data).includes('asthma'));
+    J(G.editQual({ name: 'Kevin Pool', qual: { id: m.id, kind: 'MED', diver: 'Kevin Pool', date: '2026-09-02', result: 'Cleared' } }));
+    err(() => G.editQual({ name: 'Ryan Howlett', qual: { id: m.id, kind: 'MED', diver: 'Kevin Pool', date: '2026-09-02', result: 'Not cleared' } }), /diver or an admin|Only/);
+    J(G.deleteQual(A, m.id)); }
   err(() => G.saveQuals({ name: 'Chris Savage', auth: A, quals: [{ kind: 'MED', diver: 'Kevin Pool', date: '2026-10-01', result: 'Maybe' }] }), /Cleared or Not cleared/);
   err(() => G.saveQuals({ name: 'Chris Savage', quals: [{ kind: 'TRAIN', diver: 'Kevin Pool', date: '2026-10-01', level: 'Ice class' }] }), /approved/);
   d = J(G.saveQuals({ name: 'Chris Savage', auth: A, quals: [
@@ -386,8 +392,8 @@ assert.ok(JSON.parse(G.api_('getData', []).t).result.cyls.length === 2);
   assert.strictEqual(d.quals.find(q => q.level === 'Rescue Diver').verifiedBy, A.name, 'admin entry counts as verified');
   const hdr = ss.getSheetByName('Quals').data[0]; assert.deepStrictEqual(hdr.slice(19, 22), ['Verified By', 'Verified At', 'Details']);
   const mid = d.quals.find(q => q.kind === 'MED').id;
-  err(() => G.editQual({ name: 'Chris Savage', qual: { id: mid, kind: 'MED', diver: 'Kevin Pool', date: '2026-10-02', result: 'Not cleared' } }), /admin/);
-  err(() => G.editQual({ name: 'Chris Savage', qual: { id: by('TRAIN').id, kind: 'MED', diver: 'Kevin Pool', date: '2026-10-02', result: 'Not cleared' } }), /admin/);
+  err(() => G.editQual({ name: 'Chris Savage', qual: { id: mid, kind: 'MED', diver: 'Kevin Pool', date: '2026-10-02', result: 'Not cleared' } }), /diver or an admin/);
+  err(() => G.editQual({ name: 'Chris Savage', qual: { id: by('TRAIN').id, kind: 'MED', diver: 'Kevin Pool', date: '2026-10-02', result: 'Not cleared' } }), /diver or an admin/);
   d = J(G.editQual({ name: 'Chris Savage', auth: A, qual: { id: mid, kind: 'MED', diver: 'Kevin Pool', date: '2026-10-02', result: 'Not cleared' } }));
   assert.strictEqual(d.quals.find(q => q.id === mid).result, 'Not cleared');
   // requirements

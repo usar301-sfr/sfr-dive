@@ -15,7 +15,15 @@ async def main():
             await pg.evaluate("localStorage.setItem('sfrdive_scope','all'); signedIn({name:'Kevin Pool', unit:'', shift:''}); go('profile')"); await pg.wait_for_timeout(300)
             t = await pg.inner_text('#view'); assert 'my profile' in t.lower() and 'Not ready' in t, t[:400]
             for s in ('Certification', 'Annual swim test', 'Training days', 'Annual skills check', 'Medical clearance'): assert s in t, s
-            assert await pg.locator('#pfMed').count() == 0, 'medical button is admin only'
+            # his own medical clearance – no admin PIN needed (Chief 12/19/2026)
+            assert 'Enter my clearance' in await pg.inner_text('#pfMed')
+            await pg.click('#pfMed'); await pg.wait_for_timeout(300); assert await pg.locator('#waPin').count() == 0 and await pg.locator('#mdGo').count() == 1
+            await pg.click('#mdGo'); await pg.wait_for_timeout(400)
+            m0 = await pg.evaluate("S.quals.find(q=>q.kind==='MED'&&q.diver==='Kevin Pool')"); assert m0 and m0['by'] == 'Kevin Pool' and m0['notes'] == '', m0
+            assert 'self-reported' in await pg.inner_text('#view')
+            # but not someone else's
+            await pg.evaluate("medSheet('David Hanley')"); await pg.wait_for_timeout(300); assert await pg.locator('#waPin').count() == 1, 'someone else = admin PIN'
+            await pg.evaluate("closeSheet()"); await pg.wait_for_timeout(200)
             # Kevin adds his own card → not verified yet
             await pg.click('#pfCert'); await pg.wait_for_timeout(200); await pg.fill('#cLvl', 'ERD II Diver Technician'); await pg.click('#cGo'); await pg.wait_for_timeout(400)
             c = await pg.evaluate("S.quals.filter(q=>q.kind==='CERT'&&q.diver==='Kevin Pool').sort((a,b)=>b.id.localeCompare(a.id))[0]")
@@ -43,7 +51,7 @@ async def main():
             sh = await pg.inner_text('#sheet'); assert 'No conditions, restrictions' in sh and await pg.locator('#sheet textarea, #sheet #mdNotes').count() == 0, sh[:300]
             await pg.screenshot(path=SHOTS + '/ready_med.png')
             await pg.click('#mdGo'); await pg.wait_for_timeout(400)
-            m = await pg.evaluate("S.quals.find(q=>q.kind==='MED'&&q.diver==='Kevin Pool')"); assert m['result'] == 'Cleared' and m['notes'] == '' and m['evaluator'] == '', m
+            m = await pg.evaluate("S.quals.filter(q=>q.kind==='MED'&&q.diver==='Kevin Pool').pop()"); assert m['result'] == 'Cleared' and m['notes'] == '' and m['evaluator'] == '' and m['by'] == 'Chris Savage', m
             # admin verifies the card from Team readiness
             await pg.evaluate("go('ready')"); await pg.wait_for_timeout(300)
             await pg.click('#rdVer'); await pg.wait_for_timeout(300)

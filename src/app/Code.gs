@@ -44,7 +44,7 @@ const LOG_HEADERS = ['Timestamp', 'Action', 'Item ID', 'Item', 'Serial', 'Result
 const CREW_HEADERS = ['Shift', 'Unit', 'Position', 'Name'];
 const ADMIN_HEADERS = ['Name', 'PIN'];
 const SEED_ADMINS = ['Chris Savage'];
-const API_VERSION = 21;   // 21: skills checks, medical clearance (status only), training days, certification verification, per-agency qualification requirements. 20: 20: no silent overwrites on shared boards (op.was), air checks merge, which phones are on a board and when each last synced (seen)
+const API_VERSION = 22;   // 22: divers enter their own medical clearance (status only). 21: 21: skills checks, medical clearance (status only), training days, certification verification, per-agency qualification requirements. 20: 20: no silent overwrites on shared boards (op.was), air checks merge, which phones are on a board and when each last synced (seen)
 //   // 19: dive board – operational mode (op), supervisor on duty + handoff (sup, supAt, supPend), append-only history (events, timeLog)
 //   // 18: ⏱ time corrections on shared boards (a 'fix' may replace or clear a Time In / Time Out stamp); empty boards left off the list and removed after 2 h
 //    // 17: 📷 scan a cert card / gear label (scanText, Google Drive text reading) + card photos on cert records · 16: edit a swim test / certification (editQual) · 15: Help & suggestions (Feedback tab) · 14: shared witness/victim forms behind the team PIN (Forms + Settings tabs) · 8: shared dive boards · 9: 4-digit board codes · 10: rename a diver · 11: ERDI certs + swim tests (Quals tab) · 12: cert agency, facility, instructor · 13: owning agency on cylinders (W) and gear (R)
@@ -482,7 +482,7 @@ function saveQuals(entry) {
   const todayStr = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
   const clean = list.map(q => cleanQual(q, todayStr));
   const admin = entry.auth && entry.auth.pin ? auth_(entry.auth) : '';   // an admin's own entries count as verified
-  if (!admin && clean.some(q => q.kind === 'MED')) throw new Error('Medical clearance is entered by an admin');
+  if (!admin && clean.some(q => q.kind === 'MED' && String(q.diver).trim().toLowerCase() !== who.toLowerCase())) throw new Error('Medical clearance is entered by the diver or an admin');   // v22: divers enter their own
   withLock_(() => {
     const sh = qualSheet_(), ids = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map(x => String(x[0])) : [];
     let n = 0; ids.forEach(i => { const m = /^Q-(\d+)$/.exec(i); if (m) n = Math.max(n, +m[1]); });
@@ -499,11 +499,11 @@ function editQual(entry) {
   const tz = Session.getScriptTimeZone ? Session.getScriptTimeZone() : 'America/New_York';
   const q = cleanQual(q0, Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd'));
   let admin = false; if (entry.auth && entry.auth.pin) { auth_(entry.auth); admin = true; }
-  if (!admin && q.kind === 'MED') throw new Error('Medical clearance is changed by an admin');
+  if (!admin && q.kind === 'MED' && String(q.diver).trim().toLowerCase() !== who.toLowerCase()) throw new Error('Medical clearance is changed by the diver or an admin');
   withLock_(() => {
     const sh = qualSheet_(), r = findRow_(sh, id); if (r < 0) throw new Error('Record not found – it may have been deleted');
     const row = sh.getRange(r, 1, 1, QUAL_HEADERS.length).getValues()[0], by = String(row[14] || '');
-    if (!admin && String(row[2]) === QUAL_TYPES.MED) throw new Error('Medical clearance is changed by an admin');
+    if (!admin && String(row[2]) === QUAL_TYPES.MED && String(row[1]).trim().toLowerCase() !== who.toLowerCase()) throw new Error('Medical clearance is changed by the diver or an admin');
     const owner = by.replace(/ \(edited.*$/, '').split(' – ')[0].trim().toLowerCase();
     if (!admin && owner !== who.toLowerCase()) throw new Error('Only ' + (by.split(' (')[0] || 'the person who entered it') + ' or an admin can change this record');
     const stamp = Utilities.formatDate(new Date(), tz, 'M/d/yyyy');
