@@ -44,7 +44,8 @@ const LOG_HEADERS = ['Timestamp', 'Action', 'Item ID', 'Item', 'Serial', 'Result
 const CREW_HEADERS = ['Shift', 'Unit', 'Position', 'Name'];
 const ADMIN_HEADERS = ['Name', 'PIN'];
 const SEED_ADMINS = ['Chris Savage'];
-const API_VERSION = 18;   // 18: ⏱ time corrections on shared boards (a 'fix' may replace or clear a Time In / Time Out stamp); empty boards left off the list and removed after 2 h
+const API_VERSION = 19;   // 19: dive board – operational mode (op), supervisor on duty + handoff (sup, supAt, supPend), append-only history (events, timeLog)
+//   // 18: ⏱ time corrections on shared boards (a 'fix' may replace or clear a Time In / Time Out stamp); empty boards left off the list and removed after 2 h
 //    // 17: 📷 scan a cert card / gear label (scanText, Google Drive text reading) + card photos on cert records · 16: edit a swim test / certification (editQual) · 15: Help & suggestions (Feedback tab) · 14: shared witness/victim forms behind the team PIN (Forms + Settings tabs) · 8: shared dive boards · 9: 4-digit board codes · 10: rename a diver · 11: ERDI certs + swim tests (Quals tab) · 12: cert agency, facility, instructor · 13: owning agency on cylinders (W) and gear (R)
 const QUALS = 'Quals';
 const QUAL_HEADERS = ['ID', 'Diver', 'Type', 'Certification', 'Cert #', 'Date', 'Expires', 'Result', '500 m swim', '15-min tread', '800 m MSF swim', '100 m tow', 'Evaluator', 'Notes', 'Logged By', 'Logged At', 'Agency', 'Facility', 'Instructor'];   // Agency/Facility/Instructor added v12 (last, so older tabs keep their columns)
@@ -1218,7 +1219,12 @@ function cleanQual(o, todayStr){ const t=s=>String(s==null?'':s).trim(), q={kind
   return q; }
 
 /* ---------- shared dive boards: what syncs and how changes merge – same rules on the phone and in Code.gs ---------- */
-const BOARD_HDR = ['mode','title','caseNo','date','location','lat','lng','staff','waterTemp','vis','planMin','warnMin','acMin','cond','by','created','code','lastSup'];   // code: 4-digit join code, set by the server only
+const BOARD_HDR = ['mode','title','caseNo','date','location','lat','lng','staff','waterTemp','vis','planMin','warnMin','acMin','cond','by','created','code','lastSup',
+  'op','sup','supAt','supPend','events'];   // v19: op = rescue/recovery, sup = dive supervisor on duty, supPend = handoff waiting for acknowledgment, events = board history
+/* history lists that only ever grow (v19): a phone can add entries but never drop or change one – the server keeps the union */
+const LOG_KEYS = ['events','timeLog'];
+function mergeLog(old, add){ const out=(Array.isArray(old)? old : []).slice(), seen={}; out.forEach(e=>{ seen[JSON.stringify(e)]=1; });
+  (Array.isArray(add)? add : []).forEach(e=>{ if(e && typeof e==='object' && !seen[JSON.stringify(e)]){ seen[JSON.stringify(e)]=1; out.push(e); } }); return out.slice(-300); }   // code: 4-digit join code, set by the server only
 const BOARD_PRIVATE = ['bpSys','bpDia','pulse','resp','bgl','vitalsTime'];   // vitals stay on the phone they were taken on
 const BOARD_STAMPS = ['timeIn','timeOut'];                                     // first stamp wins
 const BOARD_DAYS = 14;
@@ -1235,9 +1241,10 @@ function boardDiff(from, to){ const ops=[], J=JSON.stringify, f=from||{items:[]}
 /** Applies changes to a board in place; returns what was refused (a stamp someone else already made, removing a diver who is in the water). */
 function applyBoardOps(b, ops, who){ const out=[], items=b.items||(b.items=[]), find=id=>items.filter(i=>i.id===id)[0];
   (ops||[]).slice(0,400).forEach(op=>{ if(!op) return;
-    if(op.t==='hdr'){ if(BOARD_HDR.indexOf(op.k)>=0 && op.k!=='code') b[op.k]=op.v; }
+    if(op.t==='hdr'){ if(BOARD_HDR.indexOf(op.k)>=0 && op.k!=='code') b[op.k]= LOG_KEYS.indexOf(op.k)>=0? mergeLog(b[op.k], op.v) : op.v; }
     else if(op.t==='add'){ if(op.item && op.item.kind==='dive' && op.item.id && !find(op.item.id) && items.length<80) items.push(boardItem(op.item)); }
     else if(op.t==='set'){ const it=find(op.id), k=String(op.k||''); if(!it || !k || k==='id' || BOARD_PRIVATE.indexOf(k)>=0 || k.charAt(0)==='_') return;
+      if(LOG_KEYS.indexOf(k)>=0){ it[k]=mergeLog(it[k], op.v); return; }
       if(BOARD_STAMPS.indexOf(k)>=0){
         if(op.fix){ if((k==='timeIn' && !op.v && it.timeOut) || (k==='timeOut' && op.v && !it.timeIn)){ out.push({id:op.id, k:k, kept:it[k], diver:it.diver}); return; } it[k]=op.v; return; }   // corrections: API 18
         if(it[k] && op.v!==it[k]){ out.push({id:op.id, k:k, kept:it[k], diver:it.diver}); return; } if(op.v && !it[k] && who) it[k+'By']=who; }

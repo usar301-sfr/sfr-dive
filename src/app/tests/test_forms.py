@@ -64,7 +64,7 @@ async def main():
         for i in range(11): await boxes.nth(i).check()
         await pg.fill('#sheet [data-f="airPsi"]', '3200'); await pg.fill('#sheet [data-f="bpSys"]', '128'); await pg.fill('#sheet [data-f="bpDia"]', '82'); await pg.fill('#sheet [data-f="pulse"]', '76')
         await pg.click('#ckSave'); await pg.wait_for_timeout(300)
-        assert await pg.locator('[data-stamp="timeIn"]').is_disabled()
+        assert not await pg.locator('[data-stamp="timeIn"]').is_disabled() and 'Not finished yet' in await pg.inner_text('.bcard')   # never locked (12/19/2026) – gaps shown instead
         assert '11/12' in await pg.inner_text('.bcard')
         await pg.click('.bcard [data-chk]')
         assert await pg.locator('#sheet [data-na]').count() == 9   # assembled, air on, primary reg can't be N/A
@@ -130,11 +130,11 @@ async def main():
         assert not it2['checks']['weights'] and not it2['checks']['mask'] and it2['checks']['airOn'] and it2['checks']['fins'], it2['checks']
         assert 'Changed since dive 1: Weights, Mask' in await pg.inner_text('#sheet')
         await pg.evaluate("closeSheet()"); await pg.wait_for_timeout(250)
-        assert await pg.locator('.bcard').count() == 2 and await pg.locator('.bcard').nth(1).locator('[data-stamp="timeIn"]').is_disabled()
+        assert await pg.locator('.bcard').count() == 2 and 'Not finished yet' in await pg.inner_text('.bcard >> nth=1')
         assert await pg.locator('.bcard [data-tank]').count() == 0   # no tank picker on the cards
         # surface-supplied air is picked under Gas: no PSI needed for Time In
         await pg.evaluate("(()=>{ const q=packets()[0]; const it=q.items[1]; CHECKS.forEach(([k])=>{ it.checks[k]=true; }); it.psiIn=''; putPacket(q); render(); })()")
-        assert await pg.locator('.bcard').nth(1).locator('[data-stamp="timeIn"]').is_disabled()
+        assert 'no PSI in' in await pg.inner_text('.bcard >> nth=1')
         await pg.locator('.bcard').nth(1).locator('[data-gas]').select_option('SSA'); await pg.wait_for_timeout(200)
         assert await pg.evaluate("packets()[0].items[1].tank") == 'SSA' and not await pg.locator('.bcard').nth(1).locator('[data-stamp="timeIn"]').is_disabled()
         await pg.locator('.bcard').nth(1).locator('[data-gas]').select_option('21'); await pg.wait_for_timeout(200)
@@ -150,7 +150,7 @@ async def main():
         assert 'OVER' in await pg.inner_text('#diveBar .dchip.over') and 'left' in await pg.inner_text('#diveBar .dchip.warn')
         assert await pg.locator('.bcard.over').count() == 1 and await pg.locator('.bcard.warn').count() == 1
         assert len(await pg.evaluate("VIB")) == 2, await pg.evaluate("VIB")   # one warning + one alarm
-        assert 'Kevin' in await pg.inner_text('#diveBar')   # divers out of the water listed too
+        assert 'Pool K.' in await pg.inner_text('#diveBar')   # divers out of the water listed too
         await pg.screenshot(path=SHOTS + '/36_timer_bar.png')
         await pg.click('#diveBar .ackb'); await pg.wait_for_timeout(300)
         assert await pg.locator('#diveBar .ackb').count() == 0 and await pg.locator('.bcard.over.acked').count() == 1
@@ -212,7 +212,7 @@ async def main():
         assert (await pg.evaluate("pdfName(packets()[0])")).startswith('SFR Dive Training Search-patterns')
         assert await pg.evaluate("diveFromForm(packets()[0], Object.assign(blankItem('dive'),{diver:'Kevin Pool'})).purpose") == 'Training'
         await pg.evaluate("(()=>{ const q=packets()[0]; q.items.push(Object.assign(blankItem('dive'),{diver:'Kevin Pool',tank:'80-2',checks:{}})); putPacket(q); })()")
-        blob_n = await pg.evaluate("packetPdf(packets()[0]).then(b=>b.text()).then(t=>(t.match(/\\/Type \\/Page\\b/g)||[]).length)"); assert blob_n == 2, blob_n   # roster + 1 dive log
+        blob_n = await pg.evaluate("packetPdf(packets()[0]).then(b=>b.text()).then(t=>(t.match(/\\/Type \\/Page\\b/g)||[]).length)"); assert blob_n == 3, blob_n   # roster + 1 dive log + board history (12/19/2026)
         # DAN-roster style: add a group, tags in order (no team letters)
         await pg.evaluate("render()"); await pg.wait_for_timeout(150)
         await pg.click('#pkAddDiver'); await pg.wait_for_timeout(200); await pg.click('#adGroup'); await pg.wait_for_timeout(200)
@@ -245,7 +245,11 @@ async def main():
         await pg.click('[data-bview="compact"]'); await pg.wait_for_timeout(200)
         nd = await pg.evaluate("packets()[0].items.filter(i=>i.kind==='dive').length"); assert await pg.locator('[data-brow]').count() == nd
         r1 = pg.locator('[data-brow]').nth(1); assert await r1.locator('[data-rstamp="timeOut"]').count() == 1
-        t0 = await r1.locator('.btm').inner_text(); await pg.wait_for_timeout(1200); assert await r1.locator('.btm').inner_text() != t0   # timer ticking
+        t0 = await r1.locator('.btm').inner_text()
+        for _ in range(15):   # timer ticking (polled: a fixed 1.2 s wait was flaky on a busy machine)
+            await pg.wait_for_timeout(200)
+            if await r1.locator('.btm').inner_text() != t0: break
+        assert await r1.locator('.btm').inner_text() != t0
         await pg.screenshot(path=SHOTS + '/52_compact.png', full_page=True)
         await r1.locator('[data-ropen]').click(); await pg.wait_for_timeout(200)
         assert await pg.locator('.bcard[data-bc]').count() == 1 and await pg.locator('[data-brow]').count() == nd-1

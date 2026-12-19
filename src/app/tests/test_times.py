@@ -50,7 +50,9 @@ async def main():
             assert await B.evaluate(f"pktById('{pid}').items[0].timeIn") == t_in
             # 3) A sets Time In 5 minutes earlier; B gets the correction (server accepts a fix)
             await A.click('.bcard [data-tedit="timeIn"]'); await A.wait_for_timeout(250)
-            await A.click('#sheet [data-tsh="-5"]'); await A.screenshot(path='/tmp/sfrdive_shots/70_time_edit.png')
+            await A.click('#sheet [data-tsh="-5"]'); await A.click('#teGo'); await A.wait_for_timeout(200)
+            assert await A.evaluate(f"pktById('{pid}').items[0].timeIn") == t_in, 'saved without a reason'
+            await A.click('#sheet [data-why="Tapped late"]'); await A.screenshot(path='/tmp/sfrdive_shots/70_time_edit.png')
             await A.click('#teGo'); await A.wait_for_timeout(300)
             it = await A.evaluate(f"pktById('{pid}').items[0]")
             assert it['timeInWas'] == t_in and it['timeIn'] != t_in and it['timeInFixBy'].startswith('Chris Savage'), it
@@ -58,7 +60,8 @@ async def main():
             assert await B.evaluate(f"pktById('{pid}').items[0].timeIn") == it['timeIn'], 'correction did not reach phone B'
             # 4) Time Out, came out 2 minutes before the tap; bottom time worked out from the corrected times
             await A.click('.bcard [data-stamp="timeOut"]'); await A.wait_for_timeout(250)
-            tap = await A.input_value('#toT'); await A.click('#sheet [data-tsh="-2"]'); await A.fill('#toPsi', '1500')
+            tap = await A.evaluate(f"pktById('{pid}').items[0].timeOut"); assert tap, 'Time Out recorded the moment it was tapped'
+            await A.click('#sheet details summary'); await A.click('#sheet [data-tsh="-2"]'); await A.click('#sheet [data-why="Not tapped – time from watch / dive computer"]'); await A.fill('#toPsi', '1500')
             await A.screenshot(path='/tmp/sfrdive_shots/71_timeout_earlier.png'); await A.click('#toGo'); await A.wait_for_timeout(300)
             it = await A.evaluate(f"pktById('{pid}').items[0]")
             assert it['timeOutWas'] == tap and it['timeOut'] == await A.evaluate(f"shiftHms('{tap}',-2)"), it
@@ -68,12 +71,13 @@ async def main():
             assert 'after Time In' in await A.evaluate(f"timeProblem(pktById('{pid}'), pktById('{pid}').items[0], 'timeOut', shiftHms('{it['timeIn']}',-1))")
             # 6) undo Time Out on B (tap twice) – A sees him back in the water
             await B.wait_for_timeout(4500); await B.evaluate(f"go('packet','{pid}'); localStorage.setItem('sfrdive_boardview','cards'); render()"); await B.wait_for_timeout(300)
-            await B.click('.bcard [data-tedit="timeOut"]'); await B.wait_for_timeout(250); await B.click('#teClr'); await B.click('#teClr'); await B.wait_for_timeout(5000)
+            await B.click('.bcard [data-tedit="timeOut"]'); await B.wait_for_timeout(250); await B.fill('#whyOther', 'Diver went back down'); await B.click('#teClr'); await B.click('#teClr'); await B.wait_for_timeout(5000)
             assert await A.evaluate(f"diveState(pktById('{pid}').items[0])") == 'in', await A.evaluate(f"pktById('{pid}').items[0]")
+            log = await A.evaluate(f"pktById('{pid}').items[0].timeLog"); assert [e['why'] for e in log] == ['Tapped late', 'Not tapped – time from watch / dive computer', 'Diver went back down'], log
             # 7) changing a Time Out moves the next dive's surface interval
             r = await A.evaluate("""(()=>{ const q={date:todayIso(), items:[{id:'a',kind:'dive',diver:'X',numDives:1,timeIn:'09:00:00',timeOut:'09:30:00'},{id:'b',kind:'dive',diver:'X',numDives:2,prevOut:'09:30:00',timeIn:'09:50:00',si:'20'}]};
-              S.me=S.me||{name:'T'}; setDiveTime(q, q.items[0], 'timeOut', '09:25:00'); return [q.items[0].bottom, q.items[1].prevOut, q.items[1].si, timeNote(q.items[0])]; })()""")
-            assert r[:3] == ['25', '09:25:00', '25'] and 'tapped 09:30' in r[3], r
+              S.me=S.me||{name:'T'}; setDiveTime(q, q.items[0], 'timeOut', '09:25:00', 'Tapped late'); return [q.items[0].bottom, q.items[1].prevOut, q.items[1].si, timeNote(q.items[0])]; })()""")
+            assert r[:3] == ['25', '09:25:00', '25'] and '09:30 → 09:25' in r[3], r
             pdf = await A.evaluate(f"packetPdf(pktById('{pid}')).then(b=>b.size)"); assert pdf > 1000
             await b.close()
     finally:
