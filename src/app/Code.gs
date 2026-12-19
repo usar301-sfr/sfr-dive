@@ -44,12 +44,12 @@ const LOG_HEADERS = ['Timestamp', 'Action', 'Item ID', 'Item', 'Serial', 'Result
 const CREW_HEADERS = ['Shift', 'Unit', 'Position', 'Name'];
 const ADMIN_HEADERS = ['Name', 'PIN'];
 const SEED_ADMINS = ['Chris Savage'];
-const API_VERSION = 20;   // 20: no silent overwrites on shared boards (op.was), air checks merge, which phones are on a board and when each last synced (seen)
+const API_VERSION = 21;   // 21: skills checks, medical clearance (status only), training days, certification verification, per-agency qualification requirements. 20: 20: no silent overwrites on shared boards (op.was), air checks merge, which phones are on a board and when each last synced (seen)
 //   // 19: dive board – operational mode (op), supervisor on duty + handoff (sup, supAt, supPend), append-only history (events, timeLog)
 //   // 18: ⏱ time corrections on shared boards (a 'fix' may replace or clear a Time In / Time Out stamp); empty boards left off the list and removed after 2 h
 //    // 17: 📷 scan a cert card / gear label (scanText, Google Drive text reading) + card photos on cert records · 16: edit a swim test / certification (editQual) · 15: Help & suggestions (Feedback tab) · 14: shared witness/victim forms behind the team PIN (Forms + Settings tabs) · 8: shared dive boards · 9: 4-digit board codes · 10: rename a diver · 11: ERDI certs + swim tests (Quals tab) · 12: cert agency, facility, instructor · 13: owning agency on cylinders (W) and gear (R)
 const QUALS = 'Quals';
-const QUAL_HEADERS = ['ID', 'Diver', 'Type', 'Certification', 'Cert #', 'Date', 'Expires', 'Result', '500 m swim', '15-min tread', '800 m MSF swim', '100 m tow', 'Evaluator', 'Notes', 'Logged By', 'Logged At', 'Agency', 'Facility', 'Instructor'];   // Agency/Facility/Instructor added v12 (last, so older tabs keep their columns)
+const QUAL_HEADERS = ['ID', 'Diver', 'Type', 'Certification', 'Cert #', 'Date', 'Expires', 'Result', '500 m swim', '15-min tread', '800 m MSF swim', '100 m tow', 'Evaluator', 'Notes', 'Logged By', 'Logged At', 'Agency', 'Facility', 'Instructor', 'Verified By', 'Verified At', 'Details'];   // Verified By/At + Details added v21   // Agency/Facility/Instructor added v12 (last, so older tabs keep their columns)
 const BOARDS = 'Boards';
 const BOARD_HEADERS = ['Board ID', 'Updated', 'Rev', 'Type', 'Name', 'Date', 'Location', 'In Water', 'JSON', 'JSON 2', 'JSON 3', 'JSON 4', 'JSON 5', 'JSON 6', 'JSON 7', 'JSON 8', 'Code'];   // Code added in v9 (last, so older tabs keep their columns)
 const BOARD_CHUNK = 45000;   // a Sheet cell holds 50,000 characters
@@ -167,6 +167,8 @@ const API_FNS = {
   saveQuals: (entry) => saveQuals(entry),
   deleteQual: (auth, id) => deleteQual(auth, id),
   editQual: (entry) => editQual(entry),
+  verifyQual: (auth, id, undo) => verifyQual(auth, id, undo),
+  setRequirements: (auth, m) => setRequirements(auth, m),
   saveDive: (entry) => saveDive(entry),
   deleteDive: (auth, id) => deleteDive(auth, id),
   lookupConditions: (lat, lng, whenIso) => lookupConditions(lat, lng, whenIso),
@@ -319,7 +321,7 @@ function readAdmins_() {
 }
 /** Everything the page needs in one call. */
 function getData() {
-  return { cyls: readCyls_(), gear: readGear_(), divers: readDivers_(), dives: readDives_(), photos: readPhotos_(), quals: readQuals_(), log: readLog_(500), crew: readCrew_(), admins: readAdmins_().map(a => a.name), teamPinSet: !!teamPin_(),
+  return { cyls: readCyls_(), gear: readGear_(), divers: readDivers_(), dives: readDives_(), photos: readPhotos_(), quals: readQuals_(), log: readLog_(500), crew: readCrew_(), admins: readAdmins_().map(a => a.name), teamPinSet: !!teamPin_(), reqs: reqs_(),
     serverTime: new Date().toISOString(), apiVersion: API_VERSION, feedbackNew: feedbackNew_() };
 }
 
@@ -447,16 +449,30 @@ function saveDiver(a, x) {
 function qualSheet_() {
   const ss = SpreadsheetApp.getActive(); let sh = ss.getSheetByName(QUALS);
   if (!sh) { sh = ss.insertSheet(QUALS); sh.getRange(1, 1, 1, QUAL_HEADERS.length).setValues([QUAL_HEADERS]); sh.getRange('F:G').setNumberFormat('@'); styleHead_(sh, QUAL_HEADERS.length); }
-  else if (String(sh.getRange(1, 17).getValue()) !== 'Agency') sh.getRange(1, 17, 1, 3).setValues([QUAL_HEADERS.slice(16)]).setFontWeight('bold');
+  else {
+    if (String(sh.getRange(1, 17).getValue()) !== 'Agency') sh.getRange(1, 17, 1, 3).setValues([QUAL_HEADERS.slice(16)]).setFontWeight('bold');
+    if (String(sh.getRange(1, 20).getValue()) !== 'Verified By') sh.getRange(1, 20, 1, 3).setValues([QUAL_HEADERS.slice(19)]).setFontWeight('bold');
+  }
   return sh;
 }
 function readQuals_() {
   const sh = SpreadsheetApp.getActive().getSheetByName(QUALS); if (!sh || sh.getLastRow() < 2) return [];
   const ev = (v) => { const t = String(v || ''); return { pass: /^pass/i.test(t), time: (t.split('·')[1] || '').trim() }; };
-  return sh.getRange(2, 1, sh.getLastRow() - 1, QUAL_HEADERS.length).getValues().filter(r => r[0]).map(r => ({
-    id: String(r[0]), diver: String(r[1]), kind: r[2] === 'Swim test' ? 'SWIM' : 'CERT', level: String(r[3]), number: String(r[4]), date: dayText_(r[5]), expires: dayText_(r[6]), result: String(r[7]),
+  const kindOf = t => Object.keys(QUAL_TYPES).find(k => QUAL_TYPES[k] === String(t)) || 'CERT';
+  const w = Math.min(QUAL_HEADERS.length, sh.getLastColumn());
+  return sh.getRange(2, 1, sh.getLastRow() - 1, w).getValues().filter(r => r[0]).map(r => Object.assign({
+    id: String(r[0]), diver: String(r[1]), kind: kindOf(r[2]), level: String(r[3]), number: String(r[4]), date: dayText_(r[5]), expires: dayText_(r[6]), result: String(r[7]),
     events: r[2] === 'Swim test' ? { s500: ev(r[8]), tread: ev(r[9]), msf800: ev(r[10]), tow100: ev(r[11]) } : {}, evaluator: String(r[12]), notes: String(r[13]), by: String(r[14]), at: String(r[15]),
-    agency: String(r[16] || (/^ERD/.test(String(r[3])) ? 'ERDI' : '')), facility: String(r[17] || ''), instructor: String(r[18] || '') }));
+    agency: String(r[16] || (/^ERD/.test(String(r[3])) ? 'ERDI' : '')), facility: String(r[17] || ''), instructor: String(r[18] || ''),
+    verifiedBy: String(r[19] || ''), verifiedAt: String(r[20] || '') }, details_(r[21])));
+}
+/* Details column: '~' + JSON (skills check items) – the '~' keeps Sheets from reading it as a formula */
+function details_(v) { const t = String(v || ''); if (!t) return {}; try { const o = JSON.parse(t.replace(/^~/, '')); return o && Array.isArray(o.items) ? { items: o.items } : {}; } catch (e) { return {}; } }
+function qualRow_(id, q, by, at, ver) {
+  const ev = (k) => q.kind === 'SWIM' ? (q.events[k].pass ? 'Pass' : 'Fail') + (q.events[k].time ? ' · ' + q.events[k].time : '') : '';
+  return [id, clean_(q.diver, 80), QUAL_TYPES[q.kind], clean_(q.level, 80), clean_(q.number, 40), q.date, q.expires, q.result,
+    ev('s500'), ev('tread'), ev('msf800'), ev('tow100'), clean_(q.evaluator, 80), clean_(q.notes, 500), by, at,
+    clean_(q.agency, 40), clean_(q.facility, 120), clean_(q.instructor, 120), (ver && ver.by) || '', (ver && ver.at) || '', q.items ? '~' + JSON.stringify({ items: q.items }) : ''];
 }
 /** entry = {name, unit, quals:[…]} – several divers at once (a swim test session) or one certification. Anyone signed in. */
 function saveQuals(entry) {
@@ -465,14 +481,13 @@ function saveQuals(entry) {
   const tz = Session.getScriptTimeZone ? Session.getScriptTimeZone() : 'America/New_York';
   const todayStr = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
   const clean = list.map(q => cleanQual(q, todayStr));
+  const admin = entry.auth && entry.auth.pin ? auth_(entry.auth) : '';   // an admin's own entries count as verified
+  if (!admin && clean.some(q => q.kind === 'MED')) throw new Error('Medical clearance is entered by an admin');
   withLock_(() => {
     const sh = qualSheet_(), ids = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map(x => String(x[0])) : [];
     let n = 0; ids.forEach(i => { const m = /^Q-(\d+)$/.exec(i); if (m) n = Math.max(n, +m[1]); });
-    const ev = (q, k) => q.kind === 'SWIM' ? (q.events[k].pass ? 'Pass' : 'Fail') + (q.events[k].time ? ' · ' + q.events[k].time : '') : '';
     const now = new Date().toISOString();
-    const rows = clean.map(q => ['Q-' + String(++n).padStart(4, '0'), clean_(q.diver, 80), q.kind === 'SWIM' ? 'Swim test' : 'Certification', clean_(q.level, 80), clean_(q.number, 40), q.date, q.expires, q.result,
-      ev(q, 's500'), ev(q, 'tread'), ev(q, 'msf800'), ev(q, 'tow100'), clean_(q.evaluator, 80), clean_(q.notes, 500), who, now,
-      clean_(q.agency, 40), clean_(q.facility, 120), clean_(q.instructor, 120)]);
+    const rows = clean.map(q => qualRow_('Q-' + String(++n).padStart(4, '0'), q, who, now, admin && q.kind === 'CERT' ? { by: admin, at: now } : null));
     sh.getRange(sh.getLastRow() + 1, 1, rows.length, QUAL_HEADERS.length).setValues(rows);
   });
   return getData();
@@ -484,16 +499,44 @@ function editQual(entry) {
   const tz = Session.getScriptTimeZone ? Session.getScriptTimeZone() : 'America/New_York';
   const q = cleanQual(q0, Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd'));
   let admin = false; if (entry.auth && entry.auth.pin) { auth_(entry.auth); admin = true; }
+  if (!admin && q.kind === 'MED') throw new Error('Medical clearance is changed by an admin');
   withLock_(() => {
     const sh = qualSheet_(), r = findRow_(sh, id); if (r < 0) throw new Error('Record not found – it may have been deleted');
     const row = sh.getRange(r, 1, 1, QUAL_HEADERS.length).getValues()[0], by = String(row[14] || '');
+    if (!admin && String(row[2]) === QUAL_TYPES.MED) throw new Error('Medical clearance is changed by an admin');
     const owner = by.replace(/ \(edited.*$/, '').split(' – ')[0].trim().toLowerCase();
     if (!admin && owner !== who.toLowerCase()) throw new Error('Only ' + (by.split(' (')[0] || 'the person who entered it') + ' or an admin can change this record');
-    const ev = (k) => q.kind === 'SWIM' ? (q.events[k].pass ? 'Pass' : 'Fail') + (q.events[k].time ? ' · ' + q.events[k].time : '') : '';
     const stamp = Utilities.formatDate(new Date(), tz, 'M/d/yyyy');
-    sh.getRange(r, 1, 1, QUAL_HEADERS.length).setValues([[id, clean_(q.diver, 80), q.kind === 'SWIM' ? 'Swim test' : 'Certification', clean_(q.level, 80), clean_(q.number, 40), q.date, q.expires, q.result,
-      ev('s500'), ev('tread'), ev('msf800'), ev('tow100'), clean_(q.evaluator, 80), clean_(q.notes, 500), by.replace(/ \(edited.*$/, '') + ' (edited by ' + who + ' ' + stamp + ')', row[15],
-      clean_(q.agency, 40), clean_(q.facility, 120), clean_(q.instructor, 120)]]);
+    // a changed certification needs verifying again, unless an admin made the change
+    const ver = q.kind === 'CERT' ? (admin ? { by: entry.auth.name, at: new Date().toISOString() } : null) : null;
+    sh.getRange(r, 1, 1, QUAL_HEADERS.length).setValues([qualRow_(id, q, by.replace(/ \(edited.*$/, '') + ' (edited by ' + who + ' ' + stamp + ')', row[15], ver)]);
+  });
+  return getData();
+}
+/** Admin (supervisor) verifies a certification against the card; undo = true takes the verification off. */
+function verifyQual(a, id, undo) {
+  const who = auth_(a);
+  withLock_(() => {
+    const sh = qualSheet_(), r = findRow_(sh, String(id)); if (r < 0) throw new Error('Record not found');
+    if (String(sh.getRange(r, 3).getValue()) !== QUAL_TYPES.CERT) throw new Error('Only certifications are verified');
+    sh.getRange(r, 20, 1, 2).setValues([undo ? ['', ''] : [who, new Date().toISOString()]]);
+  });
+  return getData();
+}
+/* ---------- qualification requirements per agency (Settings tab, row "Qualification requirements", JSON) ---------- */
+function reqs_() {
+  const sh = SpreadsheetApp.getActive().getSheetByName(SETTINGS); if (!sh || sh.getLastRow() < 2) return {};
+  const r = sh.getRange(2, 1, sh.getLastRow() - 1, 2).getDisplayValues().find(x => String(x[0]).trim().toLowerCase() === 'qualification requirements');
+  if (!r) return {}; try { return cleanReqs(JSON.parse(String(r[1]).replace(/^~/, ''))); } catch (e) { return {}; }
+}
+function setRequirements(a, m) {
+  const who = auth_(a), clean = cleanReqs(m);
+  withLock_(() => {
+    const sh = settingsSheet_(), n = sh.getLastRow();
+    const vals = n > 1 ? sh.getRange(2, 1, n - 1, 1).getDisplayValues() : [];
+    const k = vals.findIndex(x => String(x[0]).trim().toLowerCase() === 'qualification requirements');
+    sh.getRange(k >= 0 ? k + 2 : n + 1, 1, 1, 2).setNumberFormat('@').setValues([['Qualification requirements', '~' + JSON.stringify(clean)]]);
+    appendLog_([{ ts: new Date().toISOString(), action: 'ADMIN', id: '', cyl: '', serial: '', result: '', date: '', by: '', name: who, unit: 'Admin', notes: 'Changed qualification requirements (' + (Object.keys(clean).join(', ') || 'defaults') + ')' }]);
   });
   return getData();
 }
@@ -1214,14 +1257,38 @@ const CERT_LEVELS = ['ERD 1 Diver Technician','ERDI Public Safety Diver Level 1'
 const SWIM_EVENTS = [['s500','500 m swim (with or without mask or goggles)'],['tread','15-minute tread – last 2 minutes hands out of the water'],['msf800','800 m mask, snorkel and fins swim'],['tow100','100 m tired-diver tow']];
 const SWIM_MONTHS = 12;
 const QUAL_FIELDS = ['id','diver','kind','level','number','date','expires','result','events','evaluator','notes'];
-/** Same rules on the phone and in Code.gs. kind CERT = an ERDI certification; SWIM = one diver's annual swim test. */
-function cleanQual(o, todayStr){ const t=s=>String(s==null?'':s).trim(), q={kind: o.kind==='SWIM'?'SWIM':'CERT'};
+/* v21 (Chief's item 5): personnel readiness records live on the same Quals tab, told apart by Type */
+const QUAL_TYPES = {CERT:'Certification', SWIM:'Swim test', SKILLS:'Skills check', MED:'Medical clearance', TRAIN:'Training day'};
+/* SOG 300.17: "demonstrate basic scuba skills on an annual basis utilizing the ERDI skills evaluation as a reference".
+   STARTER LIST ONLY – an admin edits it under Admin ▸ Qualification requirements to match the ERDI skills evaluation sheet. */
+const SKILLS_DEFAULT = ['Mask removal, replacement and clearing','Regulator recovery and clearing','Alternate air source use (donor and receiver)','Neutral buoyancy / hover',
+  'Weight system removal and replacement','Scuba unit removal and replacement','Full-face mask bailout to backup air','Controlled emergency swimming ascent (simulated)','Line signals with a tender','Search pattern on a tending line'];
+const MED_RESULTS = ['Cleared','Not cleared'];   // medical clearance: status only – never a condition, restriction or reason
+/* qualification requirements per agency (Admin ▸ Qualification requirements). '*' = the default for any agency without its own. SFR defaults from SOG 300.17. */
+const REQ_DEFAULT = {cert:'ERD 1 Diver Technician', certVerified:true, swim:true, swimMonths:12, trainDays:9, trainOf:12, skills:true, skillsMonths:12, skillsList:SKILLS_DEFAULT, medical:true, medMonths:12};
+function cleanReq(o){ o=o||{}; const n=(v,lo,hi,d)=>{ const x=Math.round(Number(v)); return isFinite(x)&&x>=lo&&x<=hi? x : d; }, b=(v,d)=>v===undefined? d : !!v;
+  const D=REQ_DEFAULT, list=(Array.isArray(o.skillsList)? o.skillsList : D.skillsList).map(x=>String(x||'').trim().slice(0,100)).filter(Boolean).slice(0,40);
+  const r={cert:String(o.cert==null? D.cert : o.cert).trim().slice(0,80), certVerified:b(o.certVerified,D.certVerified), swim:b(o.swim,D.swim), swimMonths:n(o.swimMonths,1,60,D.swimMonths),
+    trainDays:n(o.trainDays,0,52,D.trainDays), trainOf:n(o.trainOf,1,52,D.trainOf), skills:b(o.skills,D.skills), skillsMonths:n(o.skillsMonths,1,60,D.skillsMonths), skillsList:list.length? list : D.skillsList.slice(),
+    medical:b(o.medical,D.medical), medMonths:n(o.medMonths,1,60,D.medMonths)};
+  if(r.trainDays>r.trainOf) r.trainDays=r.trainOf; return r; }
+function cleanReqs(m){ const out={}; Object.keys(m||{}).slice(0,30).forEach(k=>{ const key=String(k).trim().slice(0,60); if(key && m[k] && typeof m[k]==='object') out[key]=cleanReq(m[k]); }); return out; }
+/** Same rules on the phone and in Code.gs. kind CERT = a certification card; SWIM = one diver's annual swim test; SKILLS = annual skills check-off;
+    MED = medical clearance (Cleared / Not cleared + dates only – no notes, ever); TRAIN = an approved training day outside the dive log (SOG: extracurricular training counts). */
+function cleanQual(o, todayStr){ const t=s=>String(s==null?'':s).trim(), q={kind: QUAL_TYPES[o.kind]? o.kind : 'CERT'};
   q.diver=t(o.diver).slice(0,80); if(!q.diver) throw new Error('Pick the diver');
   q.date=t(o.date); if(!isoDay(q.date)) throw new Error('Enter the date'); if(todayStr && q.date>todayStr) throw new Error('That date is in the future');
   q.notes=t(o.notes).slice(0,500); q.evaluator=t(o.evaluator).slice(0,80); q.number=''; q.expires=''; q.level=''; q.events={}; q.result=''; q.agency=''; q.facility=''; q.instructor='';
   if(q.kind==='CERT'){ q.level=t(o.level).slice(0,80); if(!q.level) throw new Error('Enter the rating as it reads on the card'); q.number=t(o.number).slice(0,40);
     q.agency=t(o.agency).slice(0,40); q.facility=t(o.facility).slice(0,120); q.instructor=t(o.instructor).slice(0,120);
     q.expires=t(o.expires); if(q.expires && !isoDay(q.expires)) throw new Error('Check the expiration date'); q.result='Certified'; }
+  else if(q.kind==='SKILLS'){ if(!q.evaluator) throw new Error('Enter who evaluated the skills');
+    q.items=(Array.isArray(o.items)? o.items : []).slice(0,40).map(x=>({name:t(x&&x.name).slice(0,100), pass:!!(x&&x.pass)})).filter(x=>x.name); if(!q.items.length) throw new Error('No skills on the list');
+    q.level='Annual skills evaluation'; q.result=q.items.every(x=>x.pass)? 'Pass' : 'Fail'; if(q.result==='Fail' && !q.notes) throw new Error(q.diver+': say which skills still need work'); }
+  else if(q.kind==='MED'){ q.result=MED_RESULTS.includes(t(o.result))? t(o.result) : ''; if(!q.result) throw new Error('Pick Cleared or Not cleared');
+    q.notes=''; q.evaluator='';   // never any medical detail – status and dates only
+    q.expires=t(o.expires); if(q.expires && !isoDay(q.expires)) throw new Error('Check the clearance end date'); if(q.expires && q.expires<q.date) throw new Error('The clearance ends before it starts'); }
+  else if(q.kind==='TRAIN'){ q.level=t(o.level).slice(0,80); if(!q.level) throw new Error('What was the training?'); if(!q.evaluator) throw new Error('Who approved it?'); q.result='Attended'; }
   else { if(!q.evaluator) throw new Error('Enter who ran the swim test'); const ev=o.events||{};
     SWIM_EVENTS.forEach(([k])=>{ const e=ev[k]||{}; q.events[k]={pass:!!e.pass, time:t(e.time).slice(0,12)}; });
     q.result = SWIM_EVENTS.every(([k])=>q.events[k].pass)? 'Pass' : 'Fail';

@@ -2,6 +2,7 @@
 const fs = require('fs'), vm = require('vm'), assert = require('assert');
 function makeSheet(name) {
   const sh = { name, data: [], fmt: {}, frozen: 0,
+    getLastColumn() { return Math.max(0, ...this.data.map(r => { let n = r.length; while (n && (r[n - 1] === '' || r[n - 1] == null)) n--; return n; })); },
     getLastRow() { let n = this.data.length; while (n && this.data[n - 1].every(v => v === '' || v == null)) n--; return n; },
     getRange(r, c, nr, nc) {
       if (typeof r === 'string') return { setNumberFormat: f => { sh.fmt[r] = f; return this; } };
@@ -56,7 +57,7 @@ const ctx = { console, Date, JSON, Math, String, Number, Object, Array, RegExp, 
   UrlFetchApp: { fetch: (url, opt) => { fetchLog.push({ url, ua: opt && opt.headers && opt.headers['User-Agent'] }); const j = fetchRoutes(url);
     return { getResponseCode: () => (j ? 200 : 404), getContentText: () => JSON.stringify(j || {}) }; } } };
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync('Code.gs', 'utf8') + '\nthis.__t={setup,getData,logEntry,adminLogin,saveCyl,deleteCyl,api_,readCyls_,gearEntry,deleteGear,saveDiver,saveDive,deleteDive,lookupConditions,savePhoto,getPhoto,deletePhoto,boardSync,listBoards,deleteBoard,boardDiff,boardOf,findBoard,saveQuals,deleteQual,editQual,scanText,formsSync,setTeamPin,sendFeedback,myFeedback,listFeedback,updateFeedback};', ctx);
+vm.runInContext(fs.readFileSync('Code.gs', 'utf8') + '\nthis.__t={setup,getData,logEntry,adminLogin,saveCyl,deleteCyl,api_,readCyls_,gearEntry,deleteGear,saveDiver,saveDive,deleteDive,lookupConditions,savePhoto,getPhoto,deletePhoto,boardSync,listBoards,deleteBoard,boardDiff,boardOf,findBoard,saveQuals,deleteQual,editQual,verifyQual,setRequirements,scanText,formsSync,setTeamPin,sendFeedback,myFeedback,listFeedback,updateFeedback};', ctx);
 const G = ctx.__t, cyl = () => ss.getSheetByName('Cylinders');
 const err = (f, re) => { try { f(); } catch (e) { assert.match(e.message, re); return; } assert.fail('expected error ' + re); };
 
@@ -343,7 +344,7 @@ assert.ok(JSON.parse(G.api_('getData', []).t).result.cyls.length === 2);
   assert.strictEqual(d.quals[1].result, 'Fail'); assert.strictEqual(d.quals[1].events.tow100.pass, false);
   assert.strictEqual(d.quals[2].kind, 'CERT'); assert.strictEqual(d.quals[2].number, 'X-123');
   assert.strictEqual(d.quals[2].agency, 'ERDI'); assert.strictEqual(d.quals[2].facility, 'Summerville Fire-Rescue'); assert.strictEqual(d.quals[2].instructor, 'Test Instructor #9');
-  assert.deepStrictEqual(ss.getSheetByName('Quals').data[0].slice(16), ['Agency', 'Facility', 'Instructor']);
+  assert.deepStrictEqual(ss.getSheetByName('Quals').data[0].slice(16), ['Agency', 'Facility', 'Instructor', 'Verified By', 'Verified At', 'Details']);
   const row = ss.getSheetByName('Quals').data[1]; assert.strictEqual(row[8], 'Pass · 11:20'); assert.strictEqual(row[2], 'Swim test');
   err(() => G.deleteQual({ name: 'Chris Savage', pin: 'nope' }, 'Q-0002'), /PIN|admin/i);
   d = J(G.deleteQual(A, 'Q-0002')); assert.deepStrictEqual(d.quals.map(q => q.id), ['Q-0001', 'Q-0003']);
@@ -358,6 +359,45 @@ assert.ok(JSON.parse(G.api_('getData', []).t).result.cyls.length === 2);
   assert.strictEqual(d.quals[0].date, '2025-10-16'); assert.ok(/^Chris Savage \(edited by Kevin Pool /.test(d.quals[0].by), d.quals[0].by);
   d = J(G.editQual({ name: 'Chris Savage', qual: { id: 'Q-0003', kind: 'CERT', diver: 'Kevin Pool', agency: 'ERDI', level: 'ERD Supervisor', date: '2025-07-01' } }));
   assert.strictEqual(d.quals[1].level, 'ERD Supervisor'); assert.strictEqual(d.quals[1].date, '2025-07-01');
+  // v21: verification, skills, medical (admin only, no notes), training days, requirements
+  assert.strictEqual(d.quals[1].verifiedBy, '');
+  err(() => G.verifyQual({ name: 'Kevin Pool', pin: '1' }, 'Q-0003'), /PIN|admin/i);
+  d = J(G.verifyQual(A, 'Q-0003')); assert.strictEqual(d.quals[1].verifiedBy, A.name); assert.ok(d.quals[1].verifiedAt);
+  err(() => G.verifyQual(A, 'Q-0001'), /Only certifications/);
+  d = J(G.editQual({ name: 'Chris Savage', qual: { id: 'Q-0003', kind: 'CERT', diver: 'Kevin Pool', agency: 'ERDI', level: 'ERD Supervisor', date: '2025-07-02' } }));
+  assert.strictEqual(d.quals[1].verifiedBy, '', 'a changed card needs verifying again');
+  d = J(G.verifyQual(A, 'Q-0003', true)); assert.strictEqual(d.quals[1].verifiedBy, '');
+  const sk = [{ name: 'Mask clear', pass: true }, { name: 'Reg recovery', pass: true }];
+  err(() => G.saveQuals({ name: 'Chris Savage', quals: [{ kind: 'SKILLS', diver: 'Kevin Pool', date: '2026-10-01', items: sk }] }), /evaluated/);
+  err(() => G.saveQuals({ name: 'Chris Savage', quals: [{ kind: 'SKILLS', diver: 'Kevin Pool', date: '2026-10-01', evaluator: 'X', items: [{ name: 'Mask clear', pass: false }] }] }), /still need work/);
+  err(() => G.saveQuals({ name: 'Kevin Pool', quals: [{ kind: 'MED', diver: 'Kevin Pool', date: '2026-10-01', result: 'Cleared' }] }), /admin/);
+  err(() => G.saveQuals({ name: 'Chris Savage', auth: A, quals: [{ kind: 'MED', diver: 'Kevin Pool', date: '2026-10-01', result: 'Maybe' }] }), /Cleared or Not cleared/);
+  err(() => G.saveQuals({ name: 'Chris Savage', quals: [{ kind: 'TRAIN', diver: 'Kevin Pool', date: '2026-10-01', level: 'Ice class' }] }), /approved/);
+  d = J(G.saveQuals({ name: 'Chris Savage', auth: A, quals: [
+    { kind: 'SKILLS', diver: 'Kevin Pool', date: '2026-10-01', evaluator: 'Chris Savage', items: sk },
+    { kind: 'MED', diver: 'Kevin Pool', date: '2026-10-02', result: 'Cleared', expires: '2027-10-31', notes: 'knee surgery', evaluator: 'Dr X' },
+    { kind: 'TRAIN', diver: 'Kevin Pool', date: '2026-10-03', level: 'Ice rescue class', evaluator: 'Chris Savage' },
+    { kind: 'CERT', diver: 'Kevin Pool', agency: 'SDI', level: 'Rescue Diver', date: '2024-01-01' }] }));
+  const by = k => d.quals.find(q => q.kind === k);
+  assert.deepStrictEqual(by('SKILLS').items, sk); assert.strictEqual(by('SKILLS').result, 'Pass');
+  assert.strictEqual(by('MED').result, 'Cleared'); assert.strictEqual(by('MED').notes, ''); assert.strictEqual(by('MED').evaluator, ''); assert.strictEqual(by('MED').expires, '2027-10-31');
+  assert.ok(!JSON.stringify(ss.getSheetByName('Quals').data).includes('knee'), 'no medical detail reaches the Sheet');
+  assert.strictEqual(by('TRAIN').level, 'Ice rescue class');
+  assert.strictEqual(d.quals.find(q => q.level === 'Rescue Diver').verifiedBy, A.name, 'admin entry counts as verified');
+  const hdr = ss.getSheetByName('Quals').data[0]; assert.deepStrictEqual(hdr.slice(19, 22), ['Verified By', 'Verified At', 'Details']);
+  const mid = d.quals.find(q => q.kind === 'MED').id;
+  err(() => G.editQual({ name: 'Chris Savage', qual: { id: mid, kind: 'MED', diver: 'Kevin Pool', date: '2026-10-02', result: 'Not cleared' } }), /admin/);
+  err(() => G.editQual({ name: 'Chris Savage', qual: { id: by('TRAIN').id, kind: 'MED', diver: 'Kevin Pool', date: '2026-10-02', result: 'Not cleared' } }), /admin/);
+  d = J(G.editQual({ name: 'Chris Savage', auth: A, qual: { id: mid, kind: 'MED', diver: 'Kevin Pool', date: '2026-10-02', result: 'Not cleared' } }));
+  assert.strictEqual(d.quals.find(q => q.id === mid).result, 'Not cleared');
+  // requirements
+  assert.deepStrictEqual(d.reqs, {});
+  err(() => G.setRequirements({ name: 'Kevin Pool', pin: '1' }, {}), /PIN|admin/i);
+  d = J(G.setRequirements(A, { BCSO: { cert: 'Any certification', swim: false, trainDays: 20, trainOf: 12, skillsList: ['A', ' ', 'B'] }, junk: 'x' }));
+  assert.deepStrictEqual(Object.keys(d.reqs), ['BCSO']); assert.strictEqual(d.reqs.BCSO.swim, false); assert.strictEqual(d.reqs.BCSO.trainDays, 12, 'capped at trainOf');
+  assert.deepStrictEqual(d.reqs.BCSO.skillsList, ['A', 'B']); assert.strictEqual(d.reqs.BCSO.medical, true);
+  assert.ok(String(ss.getSheetByName('Settings').data.find(r => r[0] === 'Qualification requirements')[1]).startsWith('~{'));
+  assert.ok(ss.getSheetByName('Log').data.some(r => /qualification requirements/.test(String(r[10]))));
 }
 { // 📷 scan (v17): Drive text reading, temp doc removed, daily limit; card photo kept with a Quals record
   const J = x => JSON.parse(JSON.stringify(x)), img = 'data:image/jpeg;base64,' + Buffer.from('fakejpeg').toString('base64');
@@ -427,7 +467,7 @@ assert.ok(JSON.parse(G.api_('getData', []).t).result.cyls.length === 2);
   // ending the board deletes its forms from the Sheet
   G.deleteBoard(inc.id, 'Chris Savage'); G.deleteBoard('ptrain01', 'Chris Savage');
   assert.strictEqual(ss.getSheetByName('Forms').getLastRow(), 1); assert.ok(!JSON.stringify(ss.getSheetByName('Forms').data).includes('000-00-1111'));
-  assert.strictEqual(ss.getSheetByName('Settings').data[1][0], 'Team PIN');
+  assert.ok(ss.getSheetByName('Settings').data.some(r => r[0] === 'Team PIN'));
 }
 { // Help & suggestions – v15
   const J = x => JSON.parse(JSON.stringify(x));

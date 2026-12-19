@@ -9,6 +9,7 @@ CASES = [  # route, sel, button, text that must be in the PDF
     ('issue', 'Chris Savage', '#isGo', ['ISSUED EQUIPMENT RECORD', 'Diver signature', 'Team-issued equipment']),
     ('divestats', None, '#dsPrint', ['DIVE TIME REPORT', 'Training']),
     ('sog', None, '#sogPrint', ['300.17']),
+    ('ready', None, '#rdPrint', ['TEAM READINESS', 'Kevin Pool', 'Medical', 'Not on file']),
 ]
 async def main():
     errors = []
