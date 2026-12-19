@@ -30,6 +30,19 @@ async def main():
         assert await pg.evaluate("pktById('%s').items.find(i=>i.id==='d2').planMin" % pid) == '35'
         assert await pg.evaluate("pktById('%s').items.find(i=>i.id==='d1').planMin||''" % pid) == ''   # already dived – untouched
         await pg.screenshot(path=SHOTS + '/fc_brief.png', full_page=True)
+        # 📍 Use my location: GPS saved; a site name someone typed is kept; the board gets the GPS if it had none
+        await ctx.grant_permissions(['geolocation']); await ctx.set_geolocation({'latitude': 33.18234, 'longitude': -80.08765})
+        await pg.evaluate("window.__gc=getConditions; getConditions=async()=>({place:'Test Landing'}); 0")
+        await pg.click('#bfGps'); await pg.wait_for_timeout(600)
+        br = await pg.evaluate("fcards().find(c=>c.kind==='brief')")
+        assert br['lat'] == 33.18234 and br['lng'] == -80.08765 and br['site'] == 'Lake Moultrie', br
+        assert await pg.evaluate("pktById('%s').lat" % pid) == 33.18234
+        assert 'Open in Maps' in await pg.inner_text('#view')
+        bid = await pg.evaluate("newFc('brief').id"); await pg.evaluate("go('fcard','%s')" % bid); await pg.wait_for_timeout(200)
+        await pg.click('#bfGps'); await pg.wait_for_timeout(600)
+        assert await pg.input_value('[data-cf="site"]') == 'Test Landing'
+        await pg.evaluate("saveFcards(fcards().filter(c=>c.id!=='%s')); getConditions=window.__gc; go('fcard', fcards().find(c=>c.kind==='brief').id)" % bid); await pg.wait_for_timeout(200)
+        await pg.screenshot(path=SHOTS + '/fc_brief_gps.png')
         # back to the board: only one briefing per board
         await pg.evaluate("go('packet','%s')" % pid); await pg.wait_for_timeout(150)
         assert '12/12' in await pg.inner_text('#pkBrief')
