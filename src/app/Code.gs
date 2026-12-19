@@ -44,7 +44,8 @@ const LOG_HEADERS = ['Timestamp', 'Action', 'Item ID', 'Item', 'Serial', 'Result
 const CREW_HEADERS = ['Shift', 'Unit', 'Position', 'Name'];
 const ADMIN_HEADERS = ['Name', 'PIN'];
 const SEED_ADMINS = ['Chris Savage'];
-const API_VERSION = 17;   // 17: 📷 scan a cert card / gear label (scanText, Google Drive text reading) + card photos on cert records · 16: edit a swim test / certification (editQual) · 15: Help & suggestions (Feedback tab) · 14: shared witness/victim forms behind the team PIN (Forms + Settings tabs) · 8: shared dive boards · 9: 4-digit board codes · 10: rename a diver · 11: ERDI certs + swim tests (Quals tab) · 12: cert agency, facility, instructor · 13: owning agency on cylinders (W) and gear (R)
+const API_VERSION = 18;   // 18: ⏱ time corrections on shared boards (a 'fix' may replace or clear a Time In / Time Out stamp); empty boards left off the list and removed after 2 h
+//    // 17: 📷 scan a cert card / gear label (scanText, Google Drive text reading) + card photos on cert records · 16: edit a swim test / certification (editQual) · 15: Help & suggestions (Feedback tab) · 14: shared witness/victim forms behind the team PIN (Forms + Settings tabs) · 8: shared dive boards · 9: 4-digit board codes · 10: rename a diver · 11: ERDI certs + swim tests (Quals tab) · 12: cert agency, facility, instructor · 13: owning agency on cylinders (W) and gear (R)
 const QUALS = 'Quals';
 const QUAL_HEADERS = ['ID', 'Diver', 'Type', 'Certification', 'Cert #', 'Date', 'Expires', 'Result', '500 m swim', '15-min tread', '800 m MSF swim', '100 m tow', 'Evaluator', 'Notes', 'Logged By', 'Logged At', 'Agency', 'Facility', 'Instructor'];   // Agency/Facility/Instructor added v12 (last, so older tabs keep their columns)
 const BOARDS = 'Boards';
@@ -840,7 +841,11 @@ function listBoards() {
   const sh = boardSheet_(), n = sh.getLastRow(); if (n < 2) return [];
   const rows = sh.getRange(2, 1, n - 1, 17).getValues(), cut = Date.now() - BOARD_DAYS * 864e5, out = [], old = [];
   rows.forEach((r, i) => { const t = Date.parse(r[1]); if (!(t > cut)) { old.push(i + 2); return; }
-    out.push({ id: String(r[0]), code: '', updated: String(r[1]), rev: Number(r[2]) || 0, mode: r[3] === 'Training' ? 'training' : 'incident', name: String(r[4]), date: String(r[5]), location: String(r[6]), inWater: Number(r[7]) || 0 }); });
+    let b = null; try { b = JSON.parse(r.slice(8, 16).map(x => String(x).replace(/^~/, '')).join('')); } catch (e) {}
+    const divers = b ? (b.items || []).filter(x => x.kind === 'dive').length : -1;
+    // a board with nothing on it isn't a board yet (Chief 12/19/2026): not listed, and removed once it's 2 hours old
+    if (b && !divers && !String(b.caseNo || '').trim() && !String(b.title || '').trim() && !String(b.location || '').trim()) { if (Date.now() - t > 2 * 36e5) old.push(i + 2); return; }
+    out.push({ id: String(r[0]), code: '', updated: String(r[1]), rev: Number(r[2]) || 0, mode: r[3] === 'Training' ? 'training' : 'incident', name: String(r[4]), date: String(r[5]), location: String(r[6]), inWater: Number(r[7]) || 0, divers: divers }); });
   if (old.length) withLock_(() => { dropForms_(old.map(r => String(rows[r - 2][0]))); old.reverse().forEach(r => sh.deleteRow(r)); });
   return out.sort((a, b) => b.updated.localeCompare(a.updated)).slice(0, 30);
 }
@@ -1223,7 +1228,9 @@ function boardDiff(from, to){ const ops=[], J=JSON.stringify, f=from||{items:[]}
   BOARD_HDR.forEach(k=>{ if(to[k]!==undefined && J(f[k])!==J(to[k])) ops.push({t:'hdr', k:k, v:to[k]}); });
   const old={}; (f.items||[]).forEach(i=>{ old[i.id]=i; });
   (to.items||[]).forEach(i=>{ const o=old[i.id]; if(!o){ ops.push({t:'add', item:i}); return; } delete old[i.id];
-    Object.keys(Object.assign({}, o, i)).forEach(k=>{ if(J(o[k])!==J(i[k])) ops.push({t:'set', id:i.id, k:k, v:i[k]===undefined? '' : i[k]}); }); });
+    Object.keys(Object.assign({}, o, i)).forEach(k=>{ if(J(o[k])!==J(i[k])){ const op={t:'set', id:i.id, k:k, v:i[k]===undefined? '' : i[k]};
+      if(BOARD_STAMPS.indexOf(k)>=0 && o[k]) op.fix=true;   // this phone already had a stamp and changed it on purpose (⏱ adjust time, 12/19/2026)
+      ops.push(op); } }); });
   Object.keys(old).forEach(id=>ops.push({t:'del', id:id})); return ops; }
 /** Applies changes to a board in place; returns what was refused (a stamp someone else already made, removing a diver who is in the water). */
 function applyBoardOps(b, ops, who){ const out=[], items=b.items||(b.items=[]), find=id=>items.filter(i=>i.id===id)[0];
@@ -1231,7 +1238,9 @@ function applyBoardOps(b, ops, who){ const out=[], items=b.items||(b.items=[]), 
     if(op.t==='hdr'){ if(BOARD_HDR.indexOf(op.k)>=0 && op.k!=='code') b[op.k]=op.v; }
     else if(op.t==='add'){ if(op.item && op.item.kind==='dive' && op.item.id && !find(op.item.id) && items.length<80) items.push(boardItem(op.item)); }
     else if(op.t==='set'){ const it=find(op.id), k=String(op.k||''); if(!it || !k || k==='id' || BOARD_PRIVATE.indexOf(k)>=0 || k.charAt(0)==='_') return;
-      if(BOARD_STAMPS.indexOf(k)>=0){ if(it[k] && op.v!==it[k]){ out.push({id:op.id, k:k, kept:it[k], diver:it.diver}); return; } if(op.v && !it[k] && who) it[k+'By']=who; }
+      if(BOARD_STAMPS.indexOf(k)>=0){
+        if(op.fix){ if((k==='timeIn' && !op.v && it.timeOut) || (k==='timeOut' && op.v && !it.timeIn)){ out.push({id:op.id, k:k, kept:it[k], diver:it.diver}); return; } it[k]=op.v; return; }   // corrections: API 18
+        if(it[k] && op.v!==it[k]){ out.push({id:op.id, k:k, kept:it[k], diver:it.diver}); return; } if(op.v && !it[k] && who) it[k+'By']=who; }
       it[k]=op.v; }
     else if(op.t==='del'){ const n=items.findIndex(i=>i.id===op.id); if(n<0) return; if(items[n].timeIn && !items[n].timeOut){ out.push({id:op.id, k:'del', diver:items[n].diver}); return; } items.splice(n,1); } });
   return out; }

@@ -298,7 +298,7 @@ table.osha td.over{background:#fbe3e1;font-weight:700}table.osha td.soon{backgro
 <div class="toast" id="toast"></div>
 
 <script src="config.js"></script>
-<script>window.SFRDIVE_BUILD="1797685727";
+<script>window.SFRDIVE_BUILD="1797686661";
 (function(){ // auto-update: if a newer version is on GitHub, load it (skips while a pop-up is open)
   function chk(){ try{ if(location.protocol!=='https:'||document.querySelector('#sheet.open')) return; var u=location.pathname;
     fetch(u+'?nc='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(t){ var m=t.match(/SFRDIVE_BUILD="(\d+)"/);
@@ -3017,7 +3017,9 @@ function boardDiff(from, to){ const ops=[], J=JSON.stringify, f=from||{items:[]}
   BOARD_HDR.forEach(k=>{ if(to[k]!==undefined && J(f[k])!==J(to[k])) ops.push({t:'hdr', k:k, v:to[k]}); });
   const old={}; (f.items||[]).forEach(i=>{ old[i.id]=i; });
   (to.items||[]).forEach(i=>{ const o=old[i.id]; if(!o){ ops.push({t:'add', item:i}); return; } delete old[i.id];
-    Object.keys(Object.assign({}, o, i)).forEach(k=>{ if(J(o[k])!==J(i[k])) ops.push({t:'set', id:i.id, k:k, v:i[k]===undefined? '' : i[k]}); }); });
+    Object.keys(Object.assign({}, o, i)).forEach(k=>{ if(J(o[k])!==J(i[k])){ const op={t:'set', id:i.id, k:k, v:i[k]===undefined? '' : i[k]};
+      if(BOARD_STAMPS.indexOf(k)>=0 && o[k]) op.fix=true;   // this phone already had a stamp and changed it on purpose (⏱ adjust time, 12/19/2026)
+      ops.push(op); } }); });
   Object.keys(old).forEach(id=>ops.push({t:'del', id:id})); return ops; }
 /** Applies changes to a board in place; returns what was refused (a stamp someone else already made, removing a diver who is in the water). */
 function applyBoardOps(b, ops, who){ const out=[], items=b.items||(b.items=[]), find=id=>items.filter(i=>i.id===id)[0];
@@ -3025,7 +3027,9 @@ function applyBoardOps(b, ops, who){ const out=[], items=b.items||(b.items=[]), 
     if(op.t==='hdr'){ if(BOARD_HDR.indexOf(op.k)>=0 && op.k!=='code') b[op.k]=op.v; }
     else if(op.t==='add'){ if(op.item && op.item.kind==='dive' && op.item.id && !find(op.item.id) && items.length<80) items.push(boardItem(op.item)); }
     else if(op.t==='set'){ const it=find(op.id), k=String(op.k||''); if(!it || !k || k==='id' || BOARD_PRIVATE.indexOf(k)>=0 || k.charAt(0)==='_') return;
-      if(BOARD_STAMPS.indexOf(k)>=0){ if(it[k] && op.v!==it[k]){ out.push({id:op.id, k:k, kept:it[k], diver:it.diver}); return; } if(op.v && !it[k] && who) it[k+'By']=who; }
+      if(BOARD_STAMPS.indexOf(k)>=0){
+        if(op.fix){ if((k==='timeIn' && !op.v && it.timeOut) || (k==='timeOut' && op.v && !it.timeIn)){ out.push({id:op.id, k:k, kept:it[k], diver:it.diver}); return; } it[k]=op.v; return; }   // corrections: API 18
+        if(it[k] && op.v!==it[k]){ out.push({id:op.id, k:k, kept:it[k], diver:it.diver}); return; } if(op.v && !it[k] && who) it[k+'By']=who; }
       it[k]=op.v; }
     else if(op.t==='del'){ const n=items.findIndex(i=>i.id===op.id); if(n<0) return; if(items[n].timeIn && !items[n].timeOut){ out.push({id:op.id, k:'del', diver:items[n].diver}); return; } items.splice(n,1); } });
   return out; }
@@ -4096,7 +4100,12 @@ function photoPicker(d){ if(!S.me){ signIn(()=>photoPicker(d)); return; }
    so packets are NEVER sent to the Google Sheet: they stay on this phone only, and are deleted 14 days after the last change. */
 /* practice copy keeps its own boards and names (Chief 12/7/2026) – same website, so without this a practice board showed up in the live app */
 const PKT_KEY = SANDBOX? 'sfrdive_sbx_packets_v1' : 'sfrdive_packets_v1', PKT_DAYS = 14, GUEST_KEY = SANDBOX? 'sfrdive_sbx_guests' : 'sfrdive_guests';
-function packets(){ let a=[]; try{ a=JSON.parse(sget(PKT_KEY)||'[]'); }catch(e){} const cut=Date.now()-PKT_DAYS*864e5; const keep=a.filter(p=>Date.parse(p.updated||p.created)>cut); let ch=keep.length!==a.length; keep.forEach(p=>{ if(fixNames(p)) ch=true; }); if(ch) sset(PKT_KEY, JSON.stringify(keep)); return keep; }
+/* a board with nothing on it (no divers, forms, field cards, case # / name / location) isn't a board yet (Chief 12/19/2026):
+   it isn't shared with the team, and it's dropped from this phone as soon as you leave it */
+function emptyPacket(p){ return !(p.items||[]).length && !String(p.caseNo||'').trim() && !String(p.title||'').trim() && !String(p.location||'').trim() && !p.lat
+  && !(typeof fcards==='function' && fcards().some(c=>c.pid===p.id)); }
+function packets(){ let a=[]; try{ a=JSON.parse(sget(PKT_KEY)||'[]'); }catch(e){} const cut=Date.now()-PKT_DAYS*864e5, open=(()=>{ try{ return S.route==='packet'? S.sel : null; }catch(e){ return null; } })();
+  const keep=a.filter(p=>Date.parse(p.updated||p.created)>cut && !(p.id!==open && emptyPacket(p))); let ch=keep.length!==a.length; keep.forEach(p=>{ if(fixNames(p)) ch=true; }); if(ch) sset(PKT_KEY, JSON.stringify(keep)); return keep; }
 function savePackets(a){ sset(PKT_KEY, JSON.stringify(a)); }
 const pktById = id => packets().find(p=>p.id===id);
 function putPacket(p){ const a=packets(), k=a.findIndex(x=>x.id===p.id); p.updated=new Date().toISOString(); if(k<0) a.unshift(p); else a[k]=p; savePackets(a); if(p.shared) syncSoon(p.id); return p; }
@@ -4109,13 +4118,16 @@ function mergeBoard(q, B, base, rev){ const priv={}; q.items.forEach(i=>{ if(i.k
   q.items=B.items.map(i=>Object.assign({}, i, priv[i.id]||{})).concat(q.items.filter(i=>i.kind!=='dive'));
   q._base=base; q.rev=rev; }
 async function syncBoard(id){ if(SYNC.busy[id]){ SYNC.again[id]=true; return; } const p=pktById(id); if(!p||!p.shared||!S.me) return;
+  if(!p.rev && emptyPacket(p)) return;   // not shared until something is on it
   SYNC.busy[id]=true; const sent=boardOf(p), ops=boardDiff(p._base, sent);
   try{ const r=await api.boardSync(id, ops, p.rev||0, S.me.name); const q=pktById(id); if(!q) return;
     if(r && r.gone){ q.shared=false; q.ended=true; putPacketQuiet(q); toast('This dive board was ended on another phone'); redraw(id); return; }
     if(r && r.board){ const before=JSON.stringify(boardOf(q)), pend=boardDiff(sent, boardOf(q)), B=JSON.parse(JSON.stringify(r.board));
       applyBoardOps(B, pend, '');   // edits made on this phone while the request was out
       mergeBoard(q, B, r.board, r.rev); putPacketQuiet(q); if(pend.length) SYNC.again[id]=true;
-      (r.conflicts||[]).forEach(c=>toast(c.k==='del'? (c.diver||'That diver')+' is in the water – not removed' : (c.diver||'Diver')+': '+(c.k==='timeIn'?'Time In':'Time Out')+' was already stamped '+c.kept+' on another phone'));
+      (r.conflicts||[]).forEach(c=>toast(c.k==='del'? (c.diver||'That diver')+' is in the water – not removed'
+        : (S.apiV||0)<18 && (pend.concat(ops)).some(o=>o.fix && o.id===c.id && o.k===c.k)? 'Time change not shared – the Apps Script needs the latest Code.gs (new version)'
+        : (c.diver||'Diver')+': '+(c.k==='timeIn'?'Time In':'Time Out')+' was already stamped '+c.kept+' on another phone'));
       if(JSON.stringify(boardOf(q))!==before) redraw(id); }
     SYNC.ok[id]=Date.now(); SYNC.err=''; }
   catch(e){ SYNC.err=e.message||String(e); if(isOffline(e)) SYNC.err='offline'; if(/Unknown request/.test(SYNC.err)) SYNC.err='The Apps Script needs the latest Code.gs (new version) to share boards'; }
@@ -4162,7 +4174,8 @@ document.addEventListener('click', e=>{ const b=e.target.closest&&e.target.close
 function redraw(id){ if(S.route!=='packet' || S.sel!==id){ BARSIG=''; return; } const a=document.activeElement;
   if(a && a.closest && a.closest('#view') && /INPUT|SELECT|TEXTAREA/.test(a.tagName)){ SYNC.pendingRender=true; return; } render(); }
 document.addEventListener('focusout', ()=>setTimeout(()=>{ if(SYNC.pendingRender && !(document.activeElement&&/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))){ SYNC.pendingRender=false; if(S.route==='packet') render(); } }, 300));
-function syncLine(p){ if(!p) return ''; if(!p.shared) return p.ended? '⛔ Ended on another phone – this copy is only on this phone.' : '📵 Only on this phone.'+(S.me?' <a href="#" id="pkShare">Share with the team</a>':'');
+function syncLine(p){ if(!p) return ''; if(p.shared && !p.rev && emptyPacket(p)) return '🕓 <b>Not shared yet</b> – add a diver (or a case #, name or location) and the board goes to the team with its join code. A board left empty isn’t saved.';
+  if(!p.shared) return p.ended? '⛔ Ended on another phone – this copy is only on this phone.' : '📵 Only on this phone.'+(S.me?' <a href="#" id="pkShare">Share with the team</a>':'');
   const ago=SYNC.ok[p.id]? Math.round((Date.now()-SYNC.ok[p.id])/1000) : null;
   const waiting=boardDiff(p._base, boardOf(p)).length;
   return (SYNC.err==='offline'? `📴 <b>No signal</b> – everything still works on this phone.${waiting?` <b>${waiting} change${waiting>1?'s':''}</b> will send when the signal is back.`:' Other phones’ changes will show when the signal is back.'}` : SYNC.err? `⚠️ Not syncing – ${esc(SYNC.err)}` : `🔗 <b>Shared live with the team</b>${ago!=null?' · updated '+(ago<5?'just now':ago+' s ago'):' · connecting…'}${LIVE?'':' <span class="muted">(practice copy – shared between tabs on this device only)</span>'}`)
@@ -4277,7 +4290,7 @@ function swimAlerts(it){ const n=it.diver; if(!n) return []; const known=S.diver
 function diveAlerts(it, p){ return gasAlerts(it).concat(siAlerts(it), diveState(it)!=='out'? swimAlerts(it) : []); }
 function boardCard(it, p){ const st=diveState(it), n=checksDone(it), dur=it.timeIn&&it.timeOut? spanSec(it.timeIn,it.timeOut) : null, t=st==='in'? diveTimes(it,p) : null, key=tkKey(p,it);
   const plan=String(it.planMin||''), opts=PLAN_OPTS.map(String).concat(plan&&!PLAN_OPTS.map(String).includes(plan)?[plan]:[]).sort((a,b)=>a-b);
-  const stamp=(k,label,enabled,why)=>it[k]? `<div class="stamp done"><small>${label}</small><b>${esc(it[k])}</b></div>` : `<button class="stamp" data-stamp="${k}" ${enabled?'':'disabled'}><small>${label}</small><b>${enabled?'Tap to stamp':esc(why)}</b></button>`;
+  const stamp=(k,label,enabled,why)=>it[k]? `<button class="stamp done" data-tedit="${k}" aria-label="${label} ${esc(it[k])} – tap to adjust"><small>${label} · ✏️ adjust</small><b>${esc(it[k])}</b>${it[k+'FixBy']?'<small style="text-transform:none;letter-spacing:0">set by hand</small>':''}</button>` : `<button class="stamp" data-stamp="${k}" ${enabled?'':'disabled'}><small>${label}</small><b>${enabled?'Tap to stamp':esc(why)}</b></button>`;
   const banner= st==='in'? `<div class="bstate in"><span>🌊 IN THE WATER</span><b data-since="${esc(it.timeIn)}">${hms(t.el)}</b></div>`
     : st==='out'? `<div class="bstate out"><span>✅ OUT OF THE WATER ${esc(it.timeOut.slice(0,5))}</span>${isLatestDive(it,p)?`<span>on surface <b data-since="${esc(it.timeOut)}">${hms(spanSec(it.timeOut,nowHms())||0)}</b></span>`:''}</div>${needPsiOut(it)?'<div class="warn over" style="margin:-4px 0 10px;font-size:13.5px;font-weight:800">PSI out needed – enter it below</div>':''}`
     : `<div class="bstate ${st}"><span>${st==='ready'?'▶ READY – tap Time In':'✓ PRE-DIVE CHECK – '+n+'/'+CHECKS.length}</span></div>`;
@@ -4293,6 +4306,7 @@ function boardCard(it, p){ const st=diveState(it), n=checksDone(it), dur=it.time
      <label class="stamp psi"><small>PSI in</small><input data-bpsi="psiIn" inputmode="numeric" value="${esc(it.psiIn||'')}" placeholder="—"></label>
      ${stamp('timeIn','Time in', st==='ready', n<CHECKS.length?'Check first':'PSI in first')}
      ${stamp('timeOut','Time out', st==='in', '—')}
+     ${st==='ready'?`<button class="btn block" data-tedit="timeIn" style="grid-column:1/-1;padding:9px;min-height:40px;font-size:14px">⏱ Went in earlier? Set the time</button>`:''}
      <div class="stamp clock"><small>${st==='in'?'In water':'Dive time'}</small><b ${st==='in'?`data-since="${esc(it.timeIn)}"`:''}>${st==='in'?hms(t.el) : dur!=null? hms(dur) : '–'}</b>${st==='in'?`<small class="lft" data-tk="${esc(key)}" data-part="left">${leftTxt(t)}</small>`:it.planMin&&dur!=null?`<small class="lft">planned ${esc(it.planMin)} min</small>`:''}</div>
      <label class="stamp psi"><small>PSI out</small><input data-bpsi="psiOut" inputmode="numeric" value="${esc(it.psiOut||'')}" placeholder="—" ${st==='out'||st==='in'?'':'disabled'}></label></div>
     <div class="row" style="margin-top:8px;gap:6px;align-items:center;font-size:13px;font-weight:800"><span>⬇ Max depth</span><input class="in" data-bpsi="maxDepth" inputmode="decimal" value="${esc(it.maxDepth||'')}" placeholder="—" style="width:76px;padding:7px 9px" ${st==='check'?'disabled':''}><span>ft</span></div>
@@ -4327,20 +4341,79 @@ function itemTitle(it){ if(it.kind==='dive') return (it.diver||'Diver ?')+(it.ti
 /* Time Out needs the ending PSI (Chief 12/17/2026): the time is taken when Time Out is tapped, then PSI out must be entered to finish */
 function timeOutSheet(p, id){ const q=pktById(p.id), it=q&&q.items.find(i=>i.id===id); if(!it || it.timeOut) return; const t=nowHms(), pin=Number(it.psiIn)||0;
   const last=airChecks(it).slice(-1)[0];
-  openSheet(`<h3>■ Time Out – ${esc(splitAgency(it.diver||'Diver').name)}</h3><p class="sub">Out of the water at <b>${esc(t)}</b>. Enter the tank pressure to finish.</p>
+  openSheet(`<h3>■ Time Out – ${esc(splitAgency(it.diver||'Diver').name)}</h3><p class="sub">Out of the water at <b>${esc(t)}</b> – the time you tapped, not when the PSI is saved. Came out earlier? Change it below.</p>
+    <label class="f">Out of the water at</label><input class="in" type="time" step="1" id="toT" value="${esc(t)}" style="font-size:22px;font-weight:800;text-align:center;padding:10px">${timeChips()}<p id="toTErr" class="warn over" style="display:none;margin:8px 0 0;font-size:13.5px"></p>
     <label class="f">PSI out (required)</label><input class="in" id="toPsi" inputmode="numeric" autocomplete="off" placeholder="e.g. 1200" style="font-size:28px;font-weight:800;text-align:center;padding:14px">
     <p class="muted" style="font-size:13px;margin:6px 0 0">${pin?'Went in with <b>'+pin+' psi</b>':''}${last?' · last air check '+esc(last.psi)+' psi at '+esc(last.t.slice(0,5)):''}</p><p id="toWarn" class="warn soon" style="display:none;margin:8px 0 0;font-size:13px"></p>
     <div style="height:12px"></div><button class="btn dark block" id="toGo" style="padding:15px;font-size:17px">■ Out of the water – save</button>`, ()=>{
-    const i=$('#toPsi'), w=$('#toWarn'); i.focus(); let sure=false;
+    const i=$('#toPsi'), w=$('#toWarn'), ti=$('#toT'), te=$('#toTErr'); i.focus(); let sure=false;
+    const tchk=()=>{ const bad=timeProblem(q,it,'timeOut',ti.value); te.style.display=bad?'block':'none'; te.textContent=bad; return !bad; }; bindTimeChips(ti, tchk);
     const goOn=()=>{ const v=i.value.replace(/\D/g,''); if(v===''){ toast('Enter the PSI out'); i.focus(); return; }
       const n=Number(v); if(n>4500){ toast('That PSI looks too high'); return; }
       if(pin && n>pin && !sure){ sure=true; w.style.display='block'; w.textContent='That’s more than the '+pin+' psi he went in with. Tap save again if it’s right.'; return; }
+      if(!tchk()){ toast(te.textContent); return; }
       const q2=pktById(p.id), x=q2&&q2.items.find(i2=>i2.id===id); if(!x || x.timeOut){ closeSheet(); return; }
-      x.timeOut=t; x.psiOut=String(n); const d=spanSec(x.timeIn,x.timeOut); if(d!=null) x.bottom=String(Math.round(d/60));
-      putPacket(q2); closeSheet(); render(); toast('Out of the water '+t+' · '+n+' psi'); };
+      const tt=hms6(ti.value||t); x.timeOut=tt; if(tt!==t){ x.timeOutWas=t; x.timeOutFixBy=S.me.name+' '+nowHms().slice(0,5); } x.psiOut=String(n); recalcTimes(q2, x);
+      putPacket(q2); closeSheet(); render(); toast('Out of the water '+tt+' · '+n+' psi'+(x.bottom?' · bottom time '+x.bottom+' min':'')); };
     $('#toGo').onclick=goOn; i.onkeydown=e=>{ if(e.key==='Enter') goOn(); }; }); }
 function removeDiver(p, id){ const q=pktById(p.id), it=q&&q.items.find(i=>i.id===id); if(!it) return; if(diveState(it)==='in'){ toast('He’s in the water – Time Out first'); return; }
   q.items=q.items.filter(i=>i.id!==id); if(S.bopen===id) S.bopen=''; putPacket(q); render(); toast((it.diver||'Diver')+' removed from the board'); }
+/* ⏱ Adjust a time (Chief 12/19/2026): divers go in or come out at a known time but nobody tapped it, or it was tapped a few minutes late.
+   Times can be set by hand; bottom time, surface interval and the diver's next dive are worked out again. The first stamp is kept (timeInWas / timeOutWas). */
+const MAX_DIVE_SEC = 6*3600;
+const hmsOk = v => /^\d{1,2}:\d{2}(:\d{2})?$/.test(String(v||''));
+const hms6 = v => { const m=String(v||'').split(':'); return [m[0],m[1],m[2]||'00'].map(x=>String(Number(x)||0).padStart(2,'0')).join(':'); };
+const shiftHms = (v, min) => { const t=((secOf(v)||0)+min*60+86400)%86400; return [Math.floor(t/3600),Math.floor(t%3600/60),t%60].map(n=>String(n).padStart(2,'0')).join(':'); };
+function nextDiveOf(q, it){ return q.items.find(x=>x.kind==='dive' && x.diver && x.diver===it.diver && (Number(x.numDives)||1)===(Number(it.numDives)||1)+1); }
+/** why a time can't be used, or '' */
+function timeProblem(q, it, k, v){ if(!hmsOk(v)) return 'Enter the time as hours:minutes';
+  v=hms6(v); const today=!q.date || q.date===todayIso();
+  if(today && (secOf(v)-secOf(nowHms()))>60 && (secOf(v)-secOf(nowHms()))<12*3600) return 'That time hasn’t happened yet';
+  if(k==='timeIn'){ if(it.timeOut && spanSec(v,it.timeOut)>MAX_DIVE_SEC) return 'Time In has to be before Time Out ('+it.timeOut.slice(0,5)+')';
+    if(it.prevOut && spanSec(it.prevOut,v)>12*3600) return 'Time In has to be after his last dive ended ('+it.prevOut.slice(0,5)+')'; }
+  else { if(!it.timeIn) return 'Stamp Time In first'; if(spanSec(it.timeIn,v)>MAX_DIVE_SEC) return 'Time Out has to be after Time In ('+it.timeIn.slice(0,5)+')';
+    const nx=nextDiveOf(q,it); if(nx && nx.timeIn && spanSec(v,nx.timeIn)>12*3600) return 'Time Out has to be before his next dive started ('+nx.timeIn.slice(0,5)+')'; }
+  return ''; }
+/** bottom time, surface interval and the next dive's start point, from the times as they stand */
+function recalcTimes(q, it){
+  if(it.timeIn && it.timeOut){ const d=spanSec(it.timeIn,it.timeOut); if(d!=null) it.bottom=String(Math.round(d/60)); } else if(!it.timeOut) it.bottom='';
+  if(it.prevOut && it.timeIn){ const si=spanSec(it.prevOut,it.timeIn); if(si!=null) it.si=String(Math.round(si/60)); } else if(!it.timeIn) it.si='';
+  const nx=nextDiveOf(q,it); if(nx && it.timeOut){ nx.prevOut=it.timeOut; if(nx.timeIn){ const si=spanSec(nx.prevOut,nx.timeIn); if(si!=null) nx.si=String(Math.round(si/60)); } } }
+function setDiveTime(q, it, k, v){ v=v? hms6(v) : ''; if(it[k]===v) return;
+  if(it[k] && it[k+'Was']===undefined) it[k+'Was']=it[k];   // keep the first stamp for the record
+  it[k]=v; it[k+'FixBy']= v? S.me.name+' '+nowHms().slice(0,5) : ''; if(!v) delete it[k+'Was'];
+  if(k==='timeIn' && v && !it.timeInBy) it.timeInBy=S.me.name;
+  if(k==='timeOut' && !v){ it.ackPlan=''; }
+  recalcTimes(q, it); }
+/** what was changed by hand, for the card, PDF and team log */
+function timeNote(it){ const a=[]; [['timeIn','Time In'],['timeOut','Time Out']].forEach(([k,l])=>{ if(it[k] && it[k+'FixBy']) a.push(l+' '+it[k].slice(0,5)+' set by hand by '+it[k+'FixBy'].replace(/ \d\d:\d\d$/,'')+(it[k+'Was']?' (tapped '+it[k+'Was'].slice(0,5)+')':'')); }); return a.join('; '); }
+const timeChips = () => `<div class="chipset" style="margin-top:8px">${[-10,-5,-2,-1].map(m=>`<button type="button" class="chip" data-tsh="${m}">${m} min</button>`).join('')}<button type="button" class="chip" data-tsh="1">+1 min</button><button type="button" class="chip" data-tnow="1">Now</button></div>`;
+function bindTimeChips(inp, onChange){ $$('#sheet [data-tsh]').forEach(b=>b.onclick=()=>{ inp.value=shiftHms(inp.value||nowHms(), Number(b.dataset.tsh)); onChange(); });
+  const n=$('#sheet [data-tnow]'); n&&(n.onclick=()=>{ inp.value=nowHms(); onChange(); }); inp.oninput=onChange; inp.onchange=onChange; }
+function timeEditSheet(p, id, k){ const q=pktById(p.id), it=q&&q.items.find(i=>i.id===id); if(!it) return;
+  const lbl=k==='timeIn'?'Time In':'Time Out', cur=it[k]||'', who=esc(splitAgency(it.diver||'Diver').name);
+  if(!cur && k==='timeIn' && diveState(it)!=='ready'){ toast(checkedOK(it)? 'Enter PSI in first' : 'Finish the pre-dive check first'); return; }
+  if(!cur && k==='timeOut'){ timeOutSheet(p, id); return; }
+  openSheet(`<h3>⏱ ${lbl} – ${who}</h3><p class="sub">${cur? `Now <b>${esc(cur)}</b>${it[k+'Was']?` (first tapped ${esc(it[k+'Was'])})`:''}. Set the time he really ${k==='timeIn'?'went in':'came out'} – bottom time and surface interval are worked out again.` : 'He went in before anyone tapped it? Set the time he went in.'}</p>
+    <label class="f">${lbl}</label><input class="in" type="time" step="1" id="teT" value="${esc(cur||nowHms())}" style="font-size:26px;font-weight:800;text-align:center;padding:12px">
+    ${timeChips()}<p id="teInfo" class="muted" style="font-size:14px;margin:10px 0 0"></p><p id="teErr" class="warn over" style="display:none;margin:8px 0 0;font-size:13.5px"></p>
+    <div style="height:12px"></div><button class="btn dark block" id="teGo" style="padding:15px;font-size:17px">Save ${lbl}</button>
+    ${cur && k==='timeOut'? '<button class="btn block" id="teClr" style="margin-top:8px">↩︎ Undo Time Out – he’s still in the water</button>' : ''}
+    ${cur && k==='timeIn' && !it.timeOut? '<button class="btn block" id="teClr" style="margin-top:8px">↩︎ Undo Time In – he’s not in the water</button>' : ''}`, ()=>{
+    const i=$('#teT'), info=$('#teInfo'), err=$('#teErr');
+    const show=()=>{ const v=i.value, bad=timeProblem(q,it,k,v); err.style.display=bad?'block':'none'; err.textContent=bad; $('#teGo').disabled=!!bad; if(bad){ info.textContent=''; return; }
+      const x=Object.assign({}, it, {[k]:hms6(v)}), parts=[];
+      if(x.timeIn && x.timeOut) parts.push('Bottom time <b>'+Math.round(spanSec(x.timeIn,x.timeOut)/60)+' min</b>'); else if(x.timeIn) parts.push('In the water <b>'+hms(spanSec(x.timeIn,nowHms())||0)+'</b>');
+      if(x.prevOut && x.timeIn) parts.push('surface interval <b>'+Math.round(spanSec(x.prevOut,x.timeIn)/60)+' min</b>');
+      const nx=k==='timeOut' && nextDiveOf(q,it); if(nx && nx.timeIn) parts.push('next dive’s surface interval <b>'+Math.round(spanSec(hms6(v),nx.timeIn)/60)+' min</b>');
+      info.innerHTML=parts.join(' · '); };
+    bindTimeChips(i, show); show();
+    $('#teGo').onclick=()=>{ const q2=pktById(p.id), x=q2&&q2.items.find(i2=>i2.id===id); if(!x){ closeSheet(); return; } const bad=timeProblem(q2,x,k,i.value); if(bad){ toast(bad); return; }
+      const first=!x[k]; setDiveTime(q2, x, k, i.value); if(first && k==='timeIn'){ audioOn(); }
+      putPacket(q2); closeSheet(); render(); toast(lbl+' set to '+x[k]+(x.bottom&&x.timeOut?' · bottom time '+x.bottom+' min':'')); if(first && k==='timeIn') setTimeout(()=>raiseAlerts(pktById(p.id), pktById(p.id).items.find(z=>z.id===id)), 50); };
+    const c=$('#teClr'); c&&(c.onclick=()=>{ if(!c.dataset.sure){ c.dataset.sure='1'; c.textContent='Tap again to undo '+lbl; return; }
+      const q2=pktById(p.id), x=q2&&q2.items.find(i2=>i2.id===id); if(!x){ closeSheet(); return; }
+      setDiveTime(q2, x, k, ''); if(k==='timeOut'){ x.psiOut=''; x.bottom=''; } putPacket(q2); closeSheet(); render(); toast(lbl+' undone'); }); }); }
 function stampDive(p, id, k){ const q=pktById(p.id), it=q&&q.items.find(i=>i.id===id); if(!it || it[k]) return;
   if(k==='timeOut' && !isSSA(it) && !String(it.psiOut||'').trim()){ timeOutSheet(p, id); return; }
   it[k]=nowHms();
@@ -4429,6 +4502,7 @@ BIND.packet = () => { const p=pktById(S.sel); if(!p) return;
     const o2i=card.querySelector('[data-o2]'); o2i&&(o2i.onchange=()=>{ const v=Number(o2i.value.replace(/\D/g,'')); if(!(v>=22&&v<=40)){ toast('Nitrox for scuba is 22–40% O2'); render(); return; } upd(it=>{ it.o2=String(v); }); });
     card.querySelectorAll('[data-bpsi]').forEach(i=>i.onchange=()=>{ const v=i.dataset.bpsi==='maxDepth'? i.value.replace(/[^\d.]/g,'') : i.value.replace(/\D/g,''); upd(it=>{ it[i.dataset.bpsi]=v; }); if(i.dataset.bpsi==='maxDepth') raiseAlerts(pktById(p.id), item()); });
     card.querySelectorAll('[data-stamp]').forEach(b=>b.onclick=()=>stampDive(p, id, b.dataset.stamp));
+    card.querySelectorAll('[data-tedit]').forEach(b=>b.onclick=()=>timeEditSheet(p, id, b.dataset.tedit));
     const sd=card.querySelector('[data-send]'); sd&&(sd.onclick=()=>sendSheet(pktById(p.id), item()));
     const nx=card.querySelector('[data-next]'); nx&&(nx.onclick=()=>nextDiveSheet(pktById(p.id), item())); });
   $('#pkPdf').onclick=()=>{ keep(); pdfSheet(p); };
@@ -4677,7 +4751,7 @@ function diveFromForm(p, it){ const used=(Number(it.psiIn)||0)-(Number(it.psiOut
     weather:(it.weather&&it.weather.length? it.weather : (p.cond&&p.cond.weather)||[]).slice(), wxSource:it.wxSource||(it.wxNote||'').split(' · ')[0]||'', tide:it.tide||(p.cond&&p.cond.tide)||'', wtSource:it.wtSource||(p.cond&&p.cond.wtSource)||'',
     airTemp:num(it.airTemp), waterTemp:num(it.waterTemp), current:'', vis:num(it.vis), risks:(it.waterKind||[]).includes('Contaminated')? ['Water Quality'] : [], tested:'', testResults:'', prevIssues:[],
     notes:[it.notes, isSSA(it)? 'Gas: surface-supplied air' : o2Of(it)>21? 'Gas: '+gasName(it)+' (MOD '+modFt(o2Of(it)/100,PO2_WORK)+' ft at 1.4)' : '', it.weightLbs? 'Weight: '+it.weightLbs+' lbs' : '', it.tag? 'Tag #'+it.tag : '',
-      checkNote(it), checksNA(it).length? 'Not used (N/A): '+checksNA(it).join(', ') : '', airChecks(it).length? 'Air checks: '+airChecks(it).map(a=>a.t.slice(0,5)+' '+a.psi+' psi').join(', ') : '', it.contaminant? 'Contaminant: '+it.contaminant : '', (it.bottomType||[]).length? 'Bottom: '+it.bottomType.join(', ') : ''].filter(Boolean).join('\n'), people}; }
+      checkNote(it), checksNA(it).length? 'Not used (N/A): '+checksNA(it).join(', ') : '', timeNote(it), airChecks(it).length? 'Air checks: '+airChecks(it).map(a=>a.t.slice(0,5)+' '+a.psi+' psi').join(', ') : '', it.contaminant? 'Contaminant: '+it.contaminant : '', (it.bottomType||[]).length? 'Bottom: '+it.bottomType.join(', ') : ''].filter(Boolean).join('\n'), people}; }
 function lineSignalsTable(){ const L=SOG.sections.find(x=>x.signals).signals;
   return `<table class="osha rep" style="margin-top:6px"><tr><th>Pulls</th><th>To the diver</th><th>From the diver</th></tr>${L.to.map((t,i)=>`<tr><td><b>${i+1}</b></td><td>${esc(t)}</td><td>${esc(L.from[i])}</td></tr>`).join('')}</table>`; }
 
@@ -4871,7 +4945,8 @@ function divePage(pg, p, it, o){ if(o && o.vitals===false) it=Object.assign({}, 
   const tank=cylById(it.tank); fld(pg,L,y,300,'Diver:',it.diver); pdfPatch(pg,it.diver,352,y-15,20); fld(pg,375,y,R-375,'Tank Number:', (tank? tank.label+(tank.serial?' (S/N '+tank.serial+')':'') : it.tank||'')+(o2Of(it)>21?' · '+gasName(it):'')); y+=28;
   pg.text(L,y,'Pre-Dive Equipment Check List',10,true); y+=16; const ck=it.checks||{};
   CHECKS.forEach(([k,l,vk,u],i)=>{ const col=i%2, x=col? 315 : L, yy=y+Math.floor(i/2)*16; const na=ck[k]==='na', lt=na? l+'  N/A' : l; pg.box(x,yy-8,9,!!ck[k]&&!na); pg.text(x+14,yy,lt,9.5,false); if(vk && !na){ const lx=x+14+textW(lt,9.5)+6; pg.line(lx,yy+2.5,lx+52,yy+2.5,0.5); pg.text(lx+3,yy,it[vk]||'',9.5,false); pg.text(lx+56,yy,u,9,false); } });
-  y+=6*16+4; if(checkNote(it)){ pg.text(L,y-4,checkNote(it)+(it.checkBy?' – '+it.checkBy+(it.checkAt?' '+it.checkAt.slice(0,5):''):''),8.5,true); y+=8; } pg.line(L,y,R,y,1.2); y+=20;
+  y+=6*16+4; if(checkNote(it)){ pg.text(L,y-4,checkNote(it)+(it.checkBy?' – '+it.checkBy+(it.checkAt?' '+it.checkAt.slice(0,5):''):''),8.5,true); y+=8; }
+  if(timeNote(it)){ pg.text(L,y-4,timeNote(it),8.5,true); y+=8; } pg.line(L,y,R,y,1.2); y+=20;
   if(o && o.vitals===false){ pg.text(L,y,'Vitals: left off this copy.',9,false); y+=14; }
   else { fld(pg,L,y,60,'BP',it.bpSys); pg.text(114,y,'/',10,false); fld(pg,120,y,50,'',it.bpDia,{bold:false}); fld(pg,182,y,70,'P',it.pulse); fld(pg,264,y,70,'R',it.resp); fld(pg,346,y,80,'BGL',it.bgl); fld(pg,438,y,R-438,'Time Took',hm12(it.vitalsTime)); y+=14; } pg.line(L,y,R,y,1.2); y+=22;
   pg.text(L,y,'Water Entry Times',10,true); y+=20;
