@@ -39,7 +39,8 @@ async def main():
             await A.click('[data-brow] [data-rstamp="timeIn"]'); await A.wait_for_timeout(300)
             it = await A.evaluate(f"pktById('{pid}').items[0]")
             assert it['timeIn'] and 'pre-dive check 0/12' in it['entryGaps'] and 'no PSI in' in it['entryGaps'], it
-            st = await A.inner_text('.staffcard'); assert 'No dive supervisor' in st and 'no line tender' in st and 'no safety' in st, st
+            assert 'tender' not in it['entryGaps'] and 'safety' not in it['entryGaps'], it   # tender / safety optional (Chief 12/19/2026)
+            st = await A.inner_text('.staffcard'); assert 'No dive supervisor' in st and 'no line tender' not in st and 'no safety' not in st, st
             # accountability bar: tag, Last F., agency
             bar = await A.inner_text('#diveBar'); assert 'Pool K.' in bar and 'SFR' in bar and '1' in bar, bar
             await A.wait_for_timeout(2500); code = await A.evaluate(f"pktById('{pid}').code"); assert code
@@ -58,7 +59,23 @@ async def main():
             await A.click('[data-op="recovery"]'); await A.wait_for_timeout(250); assert 'all divers shall be removed' in await A.inner_text('#sheet')
             await A.click('#opGo'); await A.wait_for_timeout(300); assert await A.evaluate(f"opMode(pktById('{pid}'))") == 'recovery'
             st = await A.inner_text('.staffcard'); assert 'Recovery' in st, st
+            # missing safety diver: flagged only in Recovery (SOG Backup Diver), not in Training / Rescue
+            for mode, want in (('recovery', True), ('rescue', False), ('training', False)):
+                got = await A.evaluate("m=>staffProblems({op:m, mode:m==='training'?'training':'incident', sup:'Chris Savage', items:[{kind:'dive', id:'zz', diver:'Kevin Pool', numDives:'1', timeIn:'10:00:00', checks:{}}]}).some(c=>/no safety/.test(c.text))", mode)
+                assert got == want, (mode, got)
             await A.screenshot(path='/tmp/sfrdive_shots/92_recovery_A.png', full_page=True)
+            # planned dive time: starts at None, set with the scroll wheel (0–100 min)
+            iid = await A.evaluate(f"pktById('{pid}').items.find(i=>i.kind==='dive').id")
+            assert await A.evaluate(f"pktById('{pid}').items.find(i=>i.id==='{iid}').planMin||''") in ('',), 'new divers start with no plan'
+            await A.evaluate(f"planSheet(pktById('{pid}'), '{iid}')"); await A.wait_for_timeout(300)
+            assert await A.locator('#pWheel .wit').count() == 101 and await A.evaluate("planVal()") == 0
+            await A.evaluate("setPlanWheel(45)"); await A.wait_for_timeout(100); assert 'on' in (await A.get_attribute('#pWheel .wit[data-v="45"]', 'class'))
+            await A.screenshot(path='/tmp/sfrdive_shots/93_plan_wheel.png')
+            await A.click('#plGo'); await A.wait_for_timeout(300)
+            assert await A.evaluate(f"pktById('{pid}').items.find(i=>i.id==='{iid}').planMin") == '45'
+            await A.evaluate(f"planSheet(pktById('{pid}'), '{iid}')"); await A.wait_for_timeout(300); assert await A.evaluate("planVal()") == 45
+            await A.evaluate("setPlanWheel(0)"); await A.click('#plGo'); await A.wait_for_timeout(300)
+            assert await A.evaluate(f"pktById('{pid}').items.find(i=>i.id==='{iid}').planMin") == ''
             # B taps Time Out: recorded at once, PSI pending everywhere until it's entered
             await A.wait_for_timeout(4500); await B.evaluate("localStorage.setItem('sfrdive_boardview','compact'); render()"); await B.wait_for_timeout(300)
             await B.click('[data-brow] [data-rstamp="timeOut"]'); await B.wait_for_timeout(300); await B.click('#toLater'); await B.wait_for_timeout(5500)

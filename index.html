@@ -336,7 +336,7 @@ table.osha td.over{background:#fbe3e1;font-weight:700}table.osha td.soon{backgro
 <div class="toast" id="toast"></div>
 
 <script src="config.js"></script>
-<script>window.SFRDIVE_BUILD="1797691743";
+<script>window.SFRDIVE_BUILD="1797691828";
 (function(){ // auto-update: if a newer version is on GitHub, load it (skips while a pop-up is open)
   function chk(){ try{ if(location.protocol!=='https:'||document.querySelector('#sheet.open')) return; var u=location.pathname;
     fetch(u+'?nc='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(t){ var m=t.match(/SFRDIVE_BUILD="(\d+)"/);
@@ -4626,7 +4626,19 @@ function siAlerts(it){ const out=[]; if(!it.prevOut) return out; const si=it.tim
   if(si!=null && si<600) out.push({lvl:1, t:`Surface interval ${Math.floor(si/60)} min${it.timeIn?'':' so far'} – under 10 minutes counts as the same dive on the Navy tables (add the bottom times, use the deeper depth)`});
   return out; }
 /* planned dive time: warning a few minutes before, alarm when it's up (repeats until silenced) */
-const PLAN_OPTS=[10,15,20,25,30,35,40,45,50,60,75,90,120];
+const PLAN_OPTS=[10,15,20,25,30,35,40,45,50,60,75,90,120];   // (old picker – kept for reference)
+const PLAN_MAX = 100;   // Chief 12/19/2026: planned time starts at None; scroll 0–100 min to set it (0 = None, no alarm)
+function planSheet(p, id){ const q=pktById(p.id), it=q&&q.items.find(i=>i.id===id); if(!it) return; const cur=Math.min(PLAN_MAX, Number(it.planMin)||0);
+  openSheet(`<h3>⏱ Planned dive time</h3><p class="sub">${esc(shortName(it.diver))} – scroll to the minutes. <b>None</b> = no planned time and no alarm. A warning sounds ${Number(q.warnMin)||5} min before the time and an alarm when it’s up.</p>
+    <div class="wheel" id="pWheel"><div class="wband"></div><div class="wcol" data-pc="1" tabindex="0" aria-label="Minutes" style="width:150px"><div class="wpad"></div>${Array.from({length:PLAN_MAX+1},(_,i)=>`<div class="wit" data-v="${i}">${i? i+' min' : 'None'}</div>`).join('')}<div class="wpad"></div></div></div>
+    <div style="height:12px"></div><button class="btn dark block" id="plGo">Save</button>`, ()=>{ const c=$('#pWheel .wcol'), mark=()=>{ const n=Math.round(c.scrollTop/WH); c.querySelectorAll('.wit').forEach(x=>x.classList.toggle('on', Number(x.dataset.v)===n)); };
+    c.scrollTop=cur*WH; mark(); c.addEventListener('scroll', mark, {passive:true});
+    c.querySelectorAll('.wit').forEach(x=>x.onclick=()=>c.scrollTo({top:Number(x.dataset.v)*WH, behavior:'smooth'}));
+    c.onkeydown=e=>{ if(e.key==='ArrowUp'||e.key==='ArrowDown'){ e.preventDefault(); c.scrollTop+= e.key==='ArrowUp'? -WH : WH; } };
+    $('#plGo').onclick=()=>{ const n=Math.max(0, Math.min(PLAN_MAX, Math.round(c.scrollTop/WH))), r=pktById(p.id), x=r&&r.items.find(i=>i.id===id); if(!x) return;
+      x.planMin= n? String(n) : ''; x.ackPlan=''; putPacket(r); closeSheet(); render(); toast(n? 'Planned dive time '+n+' min' : 'No planned time – no alarm'); }; }); }
+const planVal = () => { const c=$('#pWheel .wcol'); return c? Math.round(c.scrollTop/WH) : null; };
+const setPlanWheel = n => { const c=$('#pWheel .wcol'); if(c){ c.scrollTop=n*WH; c.dispatchEvent(new Event('scroll')); } };
 function diveTimes(it, p){ const el=spanSec(it.timeIn, nowHms())||0, plan=Number(it.planMin)||0, left=plan? plan*60-el : null, w=(Number(p&&p.warnMin)||5)*60;
   return {el, plan, left, lvl: left==null? 0 : left<=0? 2 : left<=w? 1 : 0, acked: plan>0 && String(it.ackPlan)===String(it.planMin)}; }
 const leftTxt = t => t.left==null? 'no planned time' : t.left>0? hms(t.left)+' left' : '+'+hms(-t.left)+' OVER';
@@ -4648,7 +4660,7 @@ function lastPsi(it){ if(isSSA(it)) return null; const a=airChecks(it).slice(-1)
 const psiLine = it => { const l=lastPsi(it); return l? `${esc(l.psi)} psi${l.t?' @ '+esc(String(l.t).slice(0,5)):''}` : ''; };
 const pendTag = it => needPsiOut(it)? '<span class="psipend">PSI pending</span>' : '';
 const lineUsed = it => (it.checks||{}).safetyLine!=='na';
-function crewHtml(it){ const t=it.tender? esc(shortName(it.tender)) : lineUsed(it)? '<span class="needpsi">none</span>' : 'no line', sd=it.safety? esc(shortName(it.safety)) : '<span class="needpsi">none</span>';
+function crewHtml(it){ const t=it.tender? esc(shortName(it.tender)) : '—', sd=it.safety? esc(shortName(it.safety)) : '—';
   return `Tender ${t} · Safety ${sd}`; }
 /* board history – mode changes, supervisor handoffs (append-only, v19) */
 function boardEvent(q, what){ q.events=(q.events||[]).concat([{t:new Date().toISOString(), by:S.me?S.me.name:'', what}]); }
@@ -4663,19 +4675,19 @@ function staffChecks(p){ const m=opMode(p), req=m==='recovery', dl=p.items.filte
   add(!!p.sup, req?2:1, p.sup? 'Dive supervisor on duty: '+shortName(p.sup) : 'No dive supervisor on duty – set one under Dive supervisor', req? SOG_R : 'SOG 300.17 Diver Supervisor');
   if(p.sup && inW.has(p.sup)) add(false, 2, 'The dive supervisor ('+shortName(p.sup)+') is in the water', 'Dive supervisor should stay on the surface');
   cur.forEach(i=>{ const live=diveState(i)==='in', n=shortName(i.diver);
-    if(lineUsed(i)) add(!!i.tender, live?2:1, i.tender? n+': line tender '+shortName(i.tender) : n+': no line tender assigned', 'SOG 300.17 Tender');
+    if(req && lineUsed(i)) add(!!i.tender, 2, i.tender? n+': line tender '+shortName(i.tender) : n+': no line tender assigned', SOG_R+' – support / tender');   // Training & Rescue: optional
     if(i.tender && inW.has(i.tender)) add(false, 2, n+': tender '+shortName(i.tender)+' is in the water', 'Tender stays on the surface');
-    add(!!i.safety, req||live? 2 : 1, i.safety? n+': safety diver '+shortName(i.safety) : n+': no safety (backup) diver assigned', req? SOG_R+' – Backup Diver' : 'Safety diver');
+    if(req) add(!!i.safety, 2, i.safety? n+': safety diver '+shortName(i.safety) : n+': no safety (backup) diver assigned', SOG_R+' – Backup Diver');
     if(i.safety && inW.has(i.safety) && i.safety!==i.diver) add(false, 2, n+': safety diver '+shortName(i.safety)+' is in the water', 'Backup diver must be ready on the surface'); });
   const techs=new Set([p.sup, ...cur.map(i=>i.diver), ...cur.map(i=>i.safety)].filter(Boolean)), support=new Set(cur.map(i=>i.tender).filter(t=>t && !techs.has(t)));
   if(m==='recovery'){ add(techs.size>=3, 2, techs.size+' dive technician'+(techs.size===1?'':'s')+' (supervisor, primary, backup) – 3 required', SOG_R); add(support.size>=1, 2, support.size? support.size+' support member'+(support.size>1?'s':'')+' on scene' : 'No support personnel (tender) assigned', SOG_R); }
-  else if(m==='rescue'){ add(techs.size>=3 && support.size>=1, 1, techs.size+' dive technician'+(techs.size===1?'':'s')+' + '+support.size+' support – 3 + 1 recommended', SOG_C); }
+
   return out; }
 const staffProblems = p => staffChecks(p).filter(c=>!c.ok);
 function staffHtml(p){ const c=staffChecks(p); if(!c.length) return ''; const bad=c.filter(x=>!x.ok), red=bad.some(x=>x.lvl===2);
   return `<details class="card staffcard ${red?'red':bad.length?'amber':'ok'}" ${bad.length?'open':''}><summary><b>${bad.length? (red?'⛔':'⚠️')+' Staffing – '+bad.length+' to fix' : '✅ Staffing OK'}</b> <span class="muted">· ${OP_LABEL[opMode(p)]} mode</span></summary>
     ${c.map(x=>`<div class="tl" style="align-items:center"><div style="flex:none">${x.ok?'✅':x.lvl===2?'⛔':'⚠️'}</div><div style="flex:1">${esc(x.text)}<div class="muted" style="font-size:12px">${esc(x.src)}</div></div></div>`).join('')}
-    <p class="muted" style="font-size:12px;margin:6px 0 0">Warnings only – they never stop Time In or Time Out. Assign tenders and safety divers on each diver's card (👥).</p></details>`; }
+    <p class="muted" style="font-size:12px;margin:6px 0 0">Warnings only – they never stop Time In or Time Out. Tenders and safety divers are optional except in Recovery mode (SOG 300.17); set them on a diver's card (👥) when you use them.</p></details>`; }
 /* operational mode switch – Rescue → Recovery: SOG says all divers out of the water and a team briefing first (warn, don't block) */
 function setOpMode(p, m){ const q=pktById(p.id); if(!q || opMode(q)===m) return; const was=opMode(q), inW=q.items.filter(i=>i.kind==='dive'&&diveState(i)==='in');
   if(m==='training' && q.items.some(i=>i.kind==='witness'||i.kind==='victim')){ toast('This board has witness or victim forms – it stays an incident'); return; }
@@ -4732,7 +4744,7 @@ function swimAlerts(it){ const n=it.diver; if(!n) return []; const known=S.diver
   if(d.st==='none') return [{lvl:1, t:`${n}: no ERDI swim test on file`}]; return []; }
 function diveAlerts(it, p){ return gasAlerts(it).concat(siAlerts(it), diveState(it)!=='out'? readyAlerts(it.diver,'diver').concat(it.safety? readyAlerts(it.safety,'safety') : []) : []); }
 function boardCard(it, p){ const st=diveState(it), n=checksDone(it), dur=it.timeIn&&it.timeOut? spanSec(it.timeIn,it.timeOut) : null, t=st==='in'? diveTimes(it,p) : null, key=tkKey(p,it);
-  const plan=String(it.planMin||''), opts=PLAN_OPTS.map(String).concat(plan&&!PLAN_OPTS.map(String).includes(plan)?[plan]:[]).sort((a,b)=>a-b);
+  const plan=String(Number(it.planMin)||'')||'';
   const stamp=(k,label,enabled,why)=>it[k]? `<div class="stamp done"><small>${label}${(it.timeLog||[]).some(e=>e.k===k)||it[k+'FixBy']?' · corrected':''}</small><div class="row" style="justify-content:space-between;gap:6px"><b>${esc(it[k])}</b><button class="tedit" data-tedit="${k}" aria-label="Edit ${label} ${esc(it[k])}">✏️ Edit</button></div></div>` : `<button class="stamp" data-stamp="${k}" ${enabled?'':'disabled'}><small>${label}</small><b>${enabled?'Tap to stamp':esc(why)}</b></button>`;
   const banner= st==='in'? `<div class="bstate in"><span>🌊 IN THE WATER</span><b data-since="${esc(it.timeIn)}">${hms(t.el)}</b></div>`
     : st==='out'? `<div class="bstate out"><span>✅ OUT OF THE WATER ${esc(it.timeOut.slice(0,5))}</span>${isLatestDive(it,p)?`<span>on surface <b data-since="${esc(it.timeOut)}">${hms(spanSec(it.timeOut,nowHms())||0)}</b></span>`:''}</div>${needPsiOut(it)?'<div class="warn over" style="margin:-4px 0 10px;font-size:13.5px;font-weight:800">PSI out needed – enter it below</div>':''}`
@@ -4758,7 +4770,7 @@ function boardCard(it, p){ const st=diveState(it), n=checksDone(it), dur=it.time
     ${(it.timeLog||[]).length?`<details class="tlog"><summary>⏱ Time history (${it.timeLog.length})</summary>${timeLogLines(it).map(h=>`<div>${esc(h)}</div>`).join('')}</details>`:''}
     <div class="row" style="margin-top:8px;gap:6px;align-items:center;font-size:13px;font-weight:800"><span>⬇ Max depth</span><input class="in" data-bpsi="maxDepth" inputmode="decimal" value="${esc(it.maxDepth||'')}" placeholder="—" style="width:76px;padding:7px 9px" ${st==='check'?'disabled':''}><span>ft</span></div>
     <div class="row" style="margin-top:8px;gap:6px;align-items:center;flex-wrap:wrap"><span style="font-size:13px;font-weight:800">⏱ Planned dive time</span>
-     <select class="in" data-plan="1" style="width:auto;padding:7px 10px;font-weight:700" ${st==='out'?'disabled':''}><option value="">None</option>${opts.map(m=>`<option value="${m}" ${m===plan?'selected':''}>${m} min</option>`).join('')}</select>
+     <button class="btn ${plan?'dark':''}" data-plan="1" style="padding:7px 12px;font-weight:800" ${st==='out'?'disabled':''}>${plan? plan+' min' : 'None'} ✏️</button>
      ${st==='in'?'<button class="btn dark" data-air="1" style="padding:8px 12px">🫧 Air check</button><button class="btn" data-ext="1" style="padding:8px 12px">+5 min</button><button class="btn primary" data-ack="1" style="padding:8px 12px">🔕 Silence</button>':''}</div>
     ${(()=>{ const al=diveAlerts(it,p); return al.length? `<div class="warn ${al.some(a=>a.lvl===2)?'over':'soon'}" data-alerts="1" style="margin:8px 0 0;font-size:13px">${al.map(a=>'⚠️ '+esc(a.t)).join('<br>')}</div>` : ''; })()}
     ${airChecks(it).length?`<div style="margin-top:8px;font-size:13px"><b>🫧 Air checks:</b> ${airChecks(it).map(a=>`<span class="due" style="margin:2px 2px 0 0;display:inline-block">${esc(a.t.slice(0,5))} · ${esc(a.psi)} psi</span>`).join('')}</div>`:''}
@@ -4890,7 +4902,7 @@ function timeEditSheet(p, id, k){ const q=pktById(p.id), it=q&&q.items.find(i=>i
       const q2=pktById(p.id), x=q2&&q2.items.find(i2=>i2.id===id); if(!x){ closeSheet(); return; }
       setDiveTime(q2, x, k, '', why); if(k==='timeOut'){ x.psiOut=''; x.bottom=''; } putPacket(q2); closeSheet(); render(); toast(lbl+' undone'); }); }); }
 /* what was missing when a diver went in – recorded, never a reason to block the entry (Chief 12/19/2026) */
-function entryGaps(it){ const g=[]; if(!checkedOK(it)) g.push('pre-dive check '+checksDone(it)+'/'+CHECKS.length); if(!isSSA(it) && !String(it.psiIn||'').trim()) g.push('no PSI in'); if(!it.tender && lineUsed(it)) g.push('no line tender'); if(!it.safety) g.push('no safety diver'); return g.join(', '); }
+function entryGaps(it){ const g=[]; if(!checkedOK(it)) g.push('pre-dive check '+checksDone(it)+'/'+CHECKS.length); if(!isSSA(it) && !String(it.psiIn||'').trim()) g.push('no PSI in'); return g.join(', '); }   // tender and safety diver are optional (Chief 12/19/2026: often dive without them by choice)
 function stampDive(p, id, k){ const q=pktById(p.id), it=q&&q.items.find(i=>i.id===id); if(!it || it[k]) return;
   if(k==='timeOut' && !it.timeIn) return;
   it[k]=nowHms(); if(S.me) it[k+'By']=it[k+'By']||S.me.name;
@@ -4975,7 +4987,7 @@ BIND.packet = () => { const p=pktById(S.sel); if(!p) return;
     card.querySelector('[data-chk]').onclick=()=>checkSheet(p, item());
     const cd=card.querySelector('[data-cdel]'); cd&&(cd.onclick=()=>{ if(!cd.dataset.sure){ cd.dataset.sure='1'; cd.textContent='Tap again to remove – '+(item().diver||'diver'); return; } removeDiver(p, id); });
     card.querySelector('[data-det]').onclick=()=>formSheet(p, JSON.parse(JSON.stringify(item())), false);
-    card.querySelector('[data-plan]').onchange=e=>{ const v=e.target.value; upd((it,q)=>{ it.planMin=v; it.ackPlan=''; if(v) q.planMin=v; }); toast(v? 'Planned dive time '+v+' min' : 'No planned time – no alarm'); };
+    card.querySelector('[data-plan]').onclick=()=>planSheet(p, card.dataset.bc);
     const ex=card.querySelector('[data-ext]'); ex&&(ex.onclick=()=>upd(it=>{ const t=diveTimes(it,p); it.planMin=String(Math.max(t.plan, Math.ceil(t.el/60))+5); toast(it.diver+' – planned time now '+it.planMin+' min'); }));
     const ak=card.querySelector('[data-ack]'); ak&&(ak.onclick=()=>ackDive(p.id, id));
     const ac=card.querySelector('[data-air]'); ac&&(ac.onclick=()=>airSheet(p.id, id));
@@ -5054,7 +5066,7 @@ function nextDiveSheet(p, it){ const left=String(it.psiOut||'').trim(), num=(Num
       if(mode==='changed' && !chg.size){ toast('Pick what changed – or choose Quick check'); return; }
       const q=pktById(p.id), checks={};
       if(mode!=='full'){ CHECKS.forEach(([k])=>{ const was=(it.checks||{})[k]; checks[k]= k==='airOn'? true : chg.has(k)? false : was==='na'? 'na' : !!was; }); }
-      const n=Object.assign(blankItem('dive'), {diver:it.diver, tank: ssa? 'SSA' : '', tender:it.tender, safety:it.safety, numDives:String(num), checks, planMin:it.planMin||q.planMin||'', tag:it.tag||'', o2: it.o2||'',
+      const n=Object.assign(blankItem('dive'), {diver:it.diver, tank: ssa? 'SSA' : '', tender:it.tender, safety:it.safety, numDives:String(num), checks, planMin:it.planMin||'', tag:it.tag||'', o2: it.o2||'',
         weightLbs: mode==='changed'&&chg.has('weights')? $('#ndLbs').value.replace(/\D/g,'') : it.weightLbs||'', altPsi: mode==='full'? '' : it.altPsi||'',
         airPsi: psi, psiIn: psi,
         checkMode: mode, changed:[...chg], supervisor: (q.lastSup=sup), checkBy: S.me? S.me.name : '', checkAt: nowHms(),
@@ -5086,7 +5098,7 @@ function addGroupSheet(p){ const on=new Set(p.items.filter(i=>i.kind==='dive').m
       const others=typed.map(n=>n+' ('+ag+')'); others.forEach(rememberGuest);
       const names=$$('[data-gd]').filter(c=>c.checked).map(c=>c.dataset.gd).concat(others).filter(n=>!on.has(n));
       if(!names.length){ toast('Tick at least one diver'); return; }
-      const q=pktById(p.id); names.forEach(n=>{ const it=Object.assign(blankItem('dive'), {diver:n, tank:'', tag:nextTag(q), supervisor:supDefault(q), planMin:q.planMin||'30', checks:{}}); condFill(it, q.cond); q.items.push(it); });
+      const q=pktById(p.id); names.forEach(n=>{ const it=Object.assign(blankItem('dive'), {diver:n, tank:'', tag:nextTag(q), supervisor:supDefault(q), planMin:'', checks:{}}); condFill(it, q.cond); q.items.push(it); });
       putPacket(q); closeSheet(); render(); toast(names.length+' divers added – pick tanks and run each equipment check'); readyNote(names); }; }); }
 function rosterRows(p){ const rows=[...boardDivers(p).entries()].map(([n,l])=>({name:l[0].diver||'?', tag:l[l.length-1].tag||'', weight:l[l.length-1].weightLbs||'', dives:l.slice().sort((a,b)=>(Number(a.numDives)||1)-(Number(b.numDives)||1))}));
   return rows.sort((a,b)=>(Number(a.tag)||999)-(Number(b.tag)||999)); }
@@ -5144,7 +5156,7 @@ function addDiverSheet(p){ const on=p.items.filter(i=>i.kind==='dive'&&diveState
     const sh=$('#sheet'); bindPicks(sh);
     const val=k=>pickVal(sh,k);
     $('#adGo').onclick=()=>{ if(pickNeedsAgency(sh,'diver')){ toast('Pick their agency'); return; } const d=val('diver'); if(!d){ toast('Pick the diver'); return; } if(on.includes(d)){ toast(d+' is already on the board'); return; }
-      const q=pktById(p.id), it=Object.assign(blankItem('dive'), {diver:d, tank:'', tender:val('tender'), safety:val('safety'), planMin:q.planMin||'30', tag:nextTag(q), supervisor:supDefault(q), checks:{}}); condFill(it, q.cond); q.items.push(it); putPacket(q); render(); checkSheet(q, it); readyNote([d, it.safety]); }; }); }
+      const q=pktById(p.id), it=Object.assign(blankItem('dive'), {diver:d, tank:'', tender:val('tender'), safety:val('safety'), planMin:'', tag:nextTag(q), supervisor:supDefault(q), checks:{}}); condFill(it, q.cond); q.items.push(it); putPacket(q); render(); checkSheet(q, it); readyNote([d, it.safety]); }; }); }
 /* the equipment-check gate: check list + tank pressure + vitals */
 const supDefault = (p, it) => (it&&it.supervisor) || (p&&(p.sup||p.lastSup)) || '';   // last supervisor picked on this board – never the person filling it out
 function supOptions(v){ const names=[...new Set(S.divers.concat(v?[v]:[]))]; return `<option value="">Pick…</option>${names.map(n=>`<option ${n===v?'selected':''}>${esc(n)}</option>`).join('')}`; }
