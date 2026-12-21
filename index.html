@@ -337,7 +337,7 @@ table.osha td.over{background:#fbe3e1;font-weight:700}table.osha td.soon{backgro
 <div class="toast" id="toast"></div>
 
 <script src="config.js"></script>
-<script>window.SFRDIVE_BUILD="1797813618";
+<script>window.SFRDIVE_BUILD="1797815935";
 (function(){ // auto-update: if a newer version is on GitHub, load it (skips while a pop-up is open)
   function chk(){ try{ if(location.protocol!=='https:'||document.querySelector('#sheet.open')) return; var u=location.pathname;
     fetch(u+'?nc='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(t){ var m=t.match(/SFRDIVE_BUILD="(\d+)"/);
@@ -3929,6 +3929,13 @@ function instMemberLine(lines){ for(let i=0;i<lines.length;i++){ if(!INST_RE.tes
     if(/#\s*\w/.test(lines[i])) return -1; for(let k=i+1;k<=i+2&&k<lines.length;k++) if(/^member\b.*#\s*\w/i.test(lines[k])) return k; } return -1; }
 function scanLabel(lines, re){ for(let i=0;i<lines.length;i++){ const m=re.exec(lines[i]); if(!m) continue; const rest=lines[i].slice(m.index+m[0].length).replace(/^[\s:#.\-–]+/,'').trim();
     if(rest) return rest; if(lines[i+1]) return lines[i+1].trim(); } return ''; }
+/* a cert/member number token: 3+ chars with a digit, not a date or a label word (PADI cards put "Diver No. Instructor No." on one line) */
+function numTok(v){ const toks=String(v||'').split(/[\s,;|]+/).map(x=>x.replace(/^[#:.\-]+|[.:,]+$/g,'')).filter(Boolean);
+  const k=toks.find(x=>/^[A-Z0-9][A-Z0-9\-]{2,}$/i.test(x) && /\d/.test(x) && !/^\d{1,2}[\/.\-]\d/.test(x) && !/^(19|20)\d\d$/.test(x)); return k||''; }
+/* PADI diver number: 4 digits, 2 letters, 4 digits (e.g. 0705AB1234); fixes O/0, I/1, S/5 misreads and spaces */
+function padiNum(t){ const re=/(?:^|[^A-Z0-9])([0-9OIlS]{4})\s?([A-Z0-9]{2})\s?([0-9OIlS]{4})(?=$|[^A-Z0-9])/gi; let m;
+  const dg=x=>x.replace(/[Oo]/g,'0').replace(/[Il]/g,'1').replace(/S/g,'5'), lt=x=>x.toUpperCase().replace(/0/g,'O').replace(/1/g,'I').replace(/5/g,'S');
+  while((m=re.exec(t))){ const a=dg(m[1]), b=lt(m[2]), c=dg(m[3]); if(/^\d{4}$/.test(a) && /^[A-Z]{2}$/.test(b) && /^\d{4}$/.test(c)) return a+b+c; } return ''; }
 const scanNorm = s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 function scanCert(text){ const t=String(text||''), lines=t.split(/\r?\n/).map(x=>x.trim()).filter(Boolean), up=t.toUpperCase(), r={};
   const all=[].concat(...Object.keys(CERT_SUGGEST).map(a=>CERT_SUGGEST[a].map(l=>[a,l]))), flat=scanNorm(t);
@@ -3938,10 +3945,13 @@ function scanCert(text){ const t=String(text||''), lines=t.split(/\r?\n/).map(x=
   else if((m=/\bERD\s+(II|2|I|1)\b/i.exec(t))){ r.agency='ERDI'; r.level=/^(II|2)$/i.test(m[1])?'ERD II Diver Technician':'ERD 1 Diver Technician'; }
   else if((m=/\bERD\s+(Supervisor|Instructor)\b/i.exec(t))){ r.agency='ERDI'; r.level='ERD '+m[1][0].toUpperCase()+m[1].slice(1).toLowerCase(); }
   else { const l=lines.find(x=>/(diver|technician|supervisor|divemaster|instructor|rescue|nitrox|open water)/i.test(x) && !/:/.test(x) && !/^(instructor|international|scuba diving|technical diving|emergency response)/i.test(x) && x.length<60); if(l) r.level=l; }
+  { const named= /EMERGENCY RESPONSE DIVING|\bERDI\b/.test(up)?'ERDI' : /TECHNICAL DIVING INTERNATIONAL|\bTDI\b/.test(up)?'TDI' : /SCUBA DIVING INTERNATIONAL|\bSDI\b/.test(up)?'SDI' : /\bPADI\b|PROFESSIONAL ASSOCIATION OF DIVING/.test(up)?'PADI' : /\bNAUI\b/.test(up)?'NAUI' : /\bSSI\b|SCUBA SCHOOLS INTERNATIONAL/.test(up)?'SSI' : ''; if(named && r.agency && named!==r.agency && !/^ERD/i.test(r.level||'')) r.agency=named; }   // the agency printed on the card wins over a same-named rating (PADI vs SDI Rescue Diver)
   if(!r.agency){ r.agency= /EMERGENCY RESPONSE DIVING|\bERDI\b/.test(up)?'ERDI' : /TECHNICAL DIVING INTERNATIONAL|\bTDI\b/.test(up)?'TDI' : /SCUBA DIVING INTERNATIONAL|\bSDI\b/.test(up)?'SDI' : /\bPADI\b|PROFESSIONAL ASSOCIATION OF DIVING/.test(up)?'PADI' : /\bNAUI\b/.test(up)?'NAUI' : /\bSSI\b|SCUBA SCHOOLS INTERNATIONAL/.test(up)?'SSI' : /DIVERS ALERT NETWORK|\bDAN\b/.test(up)?'DAN' : ''; if(!r.agency) delete r.agency; }
   const iml=instMemberLine(lines), memLine=lines.find((x,k)=>k!==iml && !INST_RE.test(x) && /^(member|diver|cert(ification)?|card)\s*(#|no\b\.?|number|id\b)?\s*[:#]/i.test(x));   // SDI/TDI app card: "Member: #12345" (not the Inst line)
-  const numLines=lines.filter((x,k)=>k!==iml && !INST_RE.test(x)), num=scanLabel(numLines, /\b(cert(ification)?|member|diver|student|card)\s*(#|no\b\.?|number|id\b)/i) || (memLine && memLine.replace(/^[^:#]*[:#]\s*#?\s*/,'')) || ((m=/#\s*([A-Z0-9][A-Z0-9\-]{3,})/i.exec(numLines.join('\n')))&&m[1]);
-  if(num){ const n=(/[A-Z0-9][A-Z0-9\-]{2,}/i.exec(num)||[''])[0]; if(n && !/^\d{1,2}[\/.\-]\d/.test(n)) r.number=n; }
+  const numLines=lines.filter((x,k)=>k!==iml && !INST_RE.test(x)), num=numTok(scanLabel(numLines, /\b(cert(ification)?|member|diver|student|card|padi)\s*(#|n[o0°º]\b\.?|number|id\b)/i)) || (memLine && memLine.replace(/^[^:#]*[:#]\s*#?\s*/,'')) || ((m=/#\s*([A-Z0-9][A-Z0-9\-]{3,})/i.exec(numLines.join('\n')))&&m[1]);
+  if(num){ const n=numTok(num); if(n) r.number=n; }
+  if(r.agency==='PADI' || /\bPADI\b/i.test(t)){ const pn=padiNum(numLines.join('\n')); if(pn) r.number=pn; }   // PADI diver # by its shape (Chief 12/20/2026: labels and numbers come out on separate lines)
+  if(!r.number){ const lab=/\b(cert(ification)?|member|diver|student|card|padi)\s*(#|n[o0°º]\b\.?|number|id\b)/i, k=numLines.findIndex(x=>lab.test(x)); if(k>=0){ const n=numTok(numLines[k+1]||''); if(n) r.number=n; } }
   const dl=(re)=>{ const v=scanLabel(lines, re); const d=v&&scanDates(v)[0]; return d&&d.iso; };
   r.expires=dl(/\bexp(ires|iration|\.|\b)/i); r.date=dl(/\b(cert(ification)?\s*date|issue[ds]?(\s*date)?|date\s*(certified|issued)|date)\b/i);
   const ds=scanDates(t).map(d=>d.iso).filter(d=>d!==r.expires);

@@ -31,6 +31,19 @@ CARDS = [  # (text as Drive might read it, expected fields)
      {'agency': 'SDI', 'level': 'Divemaster SDI', 'number': '40001', 'facility': 'Summerville Fire-Rescue', 'instructor': 'Jane Sample Member: #10001', 'diver': 'Chad Lobo'}),
     ("SDI\nCHAD LOBO\nMember #40001\nDivemaster SDI\nFacility: Summerville Fire-Rescue\nINSTRUCTOR: Jane Sample Member #10001",
      {'agency': 'SDI', 'level': 'Divemaster SDI', 'number': '40001', 'facility': 'Summerville Fire-Rescue', 'instructor': 'Jane Sample Member #10001', 'diver': 'Chad Lobo'}),
+    # PADI cards (Chief 12/20/2026: number hard to find) – made-up numbers
+    ("PADI\nADVANCED OPEN WATER DIVER\nDAVID HANLEY\nCert. Date Diver No. Instructor No.\n12 Aug 2019 0705AB1234 123456",
+     {'agency': 'PADI', 'number': '0705AB1234', 'diver': 'David Hanley'}),
+    ("PADI\nRescue Diver\nDavid Hanley\nDiver No.\nO705 AB 1234",
+     {'agency': 'PADI', 'number': '0705AB1234'}),
+    ("PADI\nOpen Water Diver\nDavid Hanley\nDiver N° 1811CD0042",
+     {'agency': 'PADI', 'number': '1811CD0042'}),
+    ("PADI eCard\nDavid Hanley\nOpen Water Diver\nPADI # 2203XY5678\nCertification Date 03/2022",
+     {'agency': 'PADI', 'number': '2203XY5678'}),
+    ("PADI\nEnriched Air Diver\nDavid Hanley\nInstructor No. 123456\nStore No. S-12345\nDiver No. 1811CD0042",
+     {'agency': 'PADI', 'number': '1811CD0042'}),
+    ("PROFESSIONAL ASSOCIATION OF DIVING INSTRUCTORS\nOpen Water Diver\nHANLEY, DAVID\nDiver No. Birth Date\n1811CDOO42 01 Jan 1980",
+     {'agency': 'PADI', 'number': '1811CD0042', 'diver': 'David Hanley'}),
 ]
 LABELS = [
   ("HOG\nD3 SECOND STAGE\nMODEL: D3\nS/N: T24050394\nMADE IN TAIWAN", {'make': 'HOG', 'model': 'D3', 'serial': 'T24050394', 'cat': 'Regulator'}),
