@@ -1581,6 +1581,19 @@ function scanDates(t){ const out=[], add=(y,m,d,i)=>{ y=+y; if(y<100) y+=y>60?19
   const R4=/\b(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?\s+(\d{4})\b/gi; while((m=R4.exec(t))) add(m[3],MONTHS.indexOf(m[2].toLowerCase())+1,m[1],m.index);
   return out.sort((a,b)=>a.i-b.i); }
 /* value next to a label: "Instructor: Jane Doe" or the label alone on one line and the value on the next */
+/* Instructor on SDI/TDI/ERDI cards: "Inst: Name Member: #12345". Google's reader may print Inst as lnst / 1nst / Inst. / INST,
+   put it at the end of the facility line, or split the name and its Member # onto the next lines (Chief 12/20/2026: name + # weren't filled). */
+const INST_RE = /(^|[\s|,;])(?:[Il1|]n[s5]t(?:r(?:uctor)?)?\.?|instructor(?:\s*(?:name|#))?)\s*[:.;]\s*/i;
+function scanInstructor(lines){ for(let i=0;i<lines.length;i++){ const m=INST_RE.exec(lines[i]); if(!m) continue;
+    let v=lines[i].slice(m.index+m[0].length).trim(), j=i;
+    if(!v || /^member\b/i.test(v)){ if(lines[i+1] && !/^(facility|date|member|rating|rstc)\b/i.test(lines[i+1])){ v=(lines[i+1]+' '+v).trim(); j=i+1; } }
+    if(!v) continue; if(/^(trainer|rating)/i.test(v)) continue;
+    if(!/#\s*\w/.test(v) && lines[j+1] && /^member\b.*#\s*\w/i.test(lines[j+1])) v+=' '+lines[j+1].trim();   // "Member: #…" on its own line right after
+    return v.replace(/\s+/g,' '); }
+  return ''; }
+/* the instructor's own "Member: #" line, so it isn't taken as the diver's cert number */
+function instMemberLine(lines){ for(let i=0;i<lines.length;i++){ if(!INST_RE.test(lines[i])) continue;
+    if(/#\s*\w/.test(lines[i])) return -1; for(let k=i+1;k<=i+2&&k<lines.length;k++) if(/^member\b.*#\s*\w/i.test(lines[k])) return k; } return -1; }
 function scanLabel(lines, re){ for(let i=0;i<lines.length;i++){ const m=re.exec(lines[i]); if(!m) continue; const rest=lines[i].slice(m.index+m[0].length).replace(/^[\s:#.\-–]+/,'').trim();
     if(rest) return rest; if(lines[i+1]) return lines[i+1].trim(); } return ''; }
 const scanNorm = s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -1593,16 +1606,16 @@ function scanCert(text){ const t=String(text||''), lines=t.split(/\r?\n/).map(x=
   else if((m=/\bERD\s+(Supervisor|Instructor)\b/i.exec(t))){ r.agency='ERDI'; r.level='ERD '+m[1][0].toUpperCase()+m[1].slice(1).toLowerCase(); }
   else { const l=lines.find(x=>/(diver|technician|supervisor|divemaster|instructor|rescue|nitrox|open water)/i.test(x) && !/:/.test(x) && !/^(instructor|international|scuba diving|technical diving|emergency response)/i.test(x) && x.length<60); if(l) r.level=l; }
   if(!r.agency){ r.agency= /EMERGENCY RESPONSE DIVING|\bERDI\b/.test(up)?'ERDI' : /TECHNICAL DIVING INTERNATIONAL|\bTDI\b/.test(up)?'TDI' : /SCUBA DIVING INTERNATIONAL|\bSDI\b/.test(up)?'SDI' : /\bPADI\b|PROFESSIONAL ASSOCIATION OF DIVING/.test(up)?'PADI' : /\bNAUI\b/.test(up)?'NAUI' : /\bSSI\b|SCUBA SCHOOLS INTERNATIONAL/.test(up)?'SSI' : /DIVERS ALERT NETWORK|\bDAN\b/.test(up)?'DAN' : ''; if(!r.agency) delete r.agency; }
-  const memLine=lines.find(x=>/^(member|diver|cert(ification)?|card)\s*(#|no\b\.?|number|id\b)?\s*[:#]/i.test(x));   // SDI/TDI app card: "Member: #12345" (not the Inst line)
-  const num=scanLabel(lines, /\b(cert(ification)?|member|diver|student|card)\s*(#|no\b\.?|number|id\b)/i) || (memLine && memLine.replace(/^[^:#]*[:#]\s*#?\s*/,'')) || ((m=/#\s*([A-Z0-9][A-Z0-9\-]{3,})/i.exec(t))&&m[1]);
+  const iml=instMemberLine(lines), memLine=lines.find((x,k)=>k!==iml && !INST_RE.test(x) && /^(member|diver|cert(ification)?|card)\s*(#|no\b\.?|number|id\b)?\s*[:#]/i.test(x));   // SDI/TDI app card: "Member: #12345" (not the Inst line)
+  const numLines=lines.filter((x,k)=>k!==iml && !INST_RE.test(x)), num=scanLabel(numLines, /\b(cert(ification)?|member|diver|student|card)\s*(#|no\b\.?|number|id\b)/i) || (memLine && memLine.replace(/^[^:#]*[:#]\s*#?\s*/,'')) || ((m=/#\s*([A-Z0-9][A-Z0-9\-]{3,})/i.exec(numLines.join('\n')))&&m[1]);
   if(num){ const n=(/[A-Z0-9][A-Z0-9\-]{2,}/i.exec(num)||[''])[0]; if(n && !/^\d{1,2}[\/.\-]\d/.test(n)) r.number=n; }
   const dl=(re)=>{ const v=scanLabel(lines, re); const d=v&&scanDates(v)[0]; return d&&d.iso; };
   r.expires=dl(/\bexp(ires|iration|\.|\b)/i); r.date=dl(/\b(cert(ification)?\s*date|issue[ds]?(\s*date)?|date\s*(certified|issued)|date)\b/i);
   const ds=scanDates(t).map(d=>d.iso).filter(d=>d!==r.expires);
   if(!r.date && ds.length) r.date=ds.filter(d=>d<=todayIso())[0]||'';
   if(!r.expires){ const fut=ds.filter(d=>d>(r.date||'')&&d>todayIso()); if(fut.length && /\bexp/i.test(t)) r.expires=fut[0]; }
-  const ins=scanLabel(lines, /^inst(r|ructor)?\.?\s*:/i) || scanLabel(lines, /\binstructor\b(\s*(name|#))?/i); if(ins && !/^(trainer|rating)/i.test(ins)) r.instructor=ins.slice(0,120);   // SDI/TDI app card: "Inst: Name Member: #12345"
-  const fac=scanLabel(lines, /\b(facility|dive (center|shop)|training (center|facility)|store|retailer|issued by)\b/i); if(fac) r.facility=fac.slice(0,120);
+  const ins=scanInstructor(lines); if(ins) r.instructor=ins.slice(0,120);
+  const fac=scanLabel(lines, /\b(facility|dive (center|shop)|training (center|facility)|store|retailer|issued by)\b/i); if(fac){ const cut=INST_RE.exec(fac); r.facility=(cut? fac.slice(0,cut.index) : fac).trim().slice(0,120); }
   const names=S.divers.concat(guestList()); const nm=names.find(n=>{ const b=n.replace(/\s*\(.*\)$/,'').toUpperCase(), p=b.split(' '); return up.includes(b) || (p.length>1 && up.includes(p[p.length-1]+', '+p[0])); }); if(nm) r.diver=nm;
   Object.keys(r).forEach(k=>{ if(!r[k]) delete r[k]; }); return r; }
 const GEAR_BRANDS = ['HOG','Zeagle','OTS','Ocean Technology Systems','Interspiro','Kirby Morgan','Sherwood','Aqua Lung','Aqualung','Scubapro','Apeks','Atomic','Mares','Oceanic','Hollis','Halcyon','Dive Rite','DUI','Diving Unlimited','Akona','Cressi','Tusa','Shearwater','Suunto','Garmin','Catalina','Luxfer','Faber','XS Scuba','Edge','Poseidon','Hog','Fourth Element','Bare','Whites','Santi','Waterproof','Seac','Genesis','Huish','Dacor','Tilos','Henderson','Deep Six','Big Blue','Light Monkey','Hydros'];

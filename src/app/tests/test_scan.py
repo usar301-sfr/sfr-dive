@@ -20,6 +20,17 @@ CARDS = [  # (text as Drive might read it, expected fields)
      {'agency': 'SDI', 'level': 'Divemaster SDI', 'number': '40001', 'date': '2026-06-01', 'facility': 'Summerville Fire-Rescue', 'instructor': 'Jane Sample Member: #10001', 'diver': 'Chad Lobo'}),
     ("15:09\nDigital Certification Card\nSDI\nSCUBA\nDIVING\nINTERNATIONAL\nDIVEMASTER\ntdisdi.com\nMember: #40001\nDate: 2026-06-01\nChad Lobo\nHas completed the course requirements for the rating of:\nDivemaster SDI\nFacility: Summerville Fire-Rescue\nInst: Jane Sample Member: #10001\nSummerville, SC, South Carolina United States\nRSTC Member | EUF/ISO #9001 Certified | www.tdisdi.com",
      {'agency': 'SDI', 'level': 'Divemaster SDI', 'number': '40001', 'date': '2026-06-01', 'facility': 'Summerville Fire-Rescue', 'instructor': 'Jane Sample Member: #10001', 'diver': 'Chad Lobo'}),
+    # Google's reader mangling the SDI card's instructor line (Chief 12/20/2026) – made-up names and numbers
+    ("Digital Certification Card\nSDI\nChad Lobo\nMember: #40001\nDate: 2026-06-01\nDivemaster SDI\nFacility: Summerville Fire-Rescue\nlnst: Jane Sample Member: #10001",
+     {'agency': 'SDI', 'level': 'Divemaster SDI', 'number': '40001', 'facility': 'Summerville Fire-Rescue', 'instructor': 'Jane Sample Member: #10001', 'diver': 'Chad Lobo'}),
+    ("SDI\nChad Lobo\nMember: #40001\nDivemaster SDI\nFacility: Summerville Fire-Rescue\nInst.\nJane Sample\nMember: #10001",
+     {'agency': 'SDI', 'level': 'Divemaster SDI', 'number': '40001', 'facility': 'Summerville Fire-Rescue', 'instructor': 'Jane Sample Member: #10001', 'diver': 'Chad Lobo'}),
+    ("SDI\nChad Lobo\nMember: #40001\nDivemaster SDI\nFacility: Summerville Fire-Rescue Inst: Jane Sample Member: #10001",
+     {'agency': 'SDI', 'level': 'Divemaster SDI', 'number': '40001', 'facility': 'Summerville Fire-Rescue', 'instructor': 'Jane Sample Member: #10001', 'diver': 'Chad Lobo'}),
+    ("SDI DIVEMASTER\nInst: Jane Sample\nMember: #10001\nFacility: Summerville Fire-Rescue\nChad Lobo\nMember: #40001\nDivemaster SDI",
+     {'agency': 'SDI', 'level': 'Divemaster SDI', 'number': '40001', 'facility': 'Summerville Fire-Rescue', 'instructor': 'Jane Sample Member: #10001', 'diver': 'Chad Lobo'}),
+    ("SDI\nCHAD LOBO\nMember #40001\nDivemaster SDI\nFacility: Summerville Fire-Rescue\nINSTRUCTOR: Jane Sample Member #10001",
+     {'agency': 'SDI', 'level': 'Divemaster SDI', 'number': '40001', 'facility': 'Summerville Fire-Rescue', 'instructor': 'Jane Sample Member #10001', 'diver': 'Chad Lobo'}),
 ]
 LABELS = [
   ("HOG\nD3 SECOND STAGE\nMODEL: D3\nS/N: T24050394\nMADE IN TAIWAN", {'make': 'HOG', 'model': 'D3', 'serial': 'T24050394', 'cat': 'Regulator'}),
