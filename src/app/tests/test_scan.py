@@ -44,6 +44,12 @@ CARDS = [  # (text as Drive might read it, expected fields)
      {'agency': 'PADI', 'number': '1811CD0042'}),
     ("PROFESSIONAL ASSOCIATION OF DIVING INSTRUCTORS\nOpen Water Diver\nHANLEY, DAVID\nDiver No. Birth Date\n1811CDOO42 01 Jan 1980",
      {'agency': 'PADI', 'number': '1811CD0042', 'diver': 'David Hanley'}),
+    # PADI app card page (Chief's screenshot 12/20/2026 – layout only; name/number/dates here are made up)
+    ("1:04\nMail\nPADI\nPADI\nKEVIN C POOL\nedit photo\nCOMPLETION DATE\n14-June-2001\nBIRTHDATE\n02-March-1980\nPADI NO\n0123456789\nBuy Cert. Card\nAA\nlearning.padi.com",
+     {'agency': 'PADI', 'number': '0123456789', 'date': '2001-06-14', 'diver': 'Kevin Pool'}),
+    # same page with the labels read in a different order, birthdate first
+    ("PADI\nKEVIN C POOL\nBIRTH DATE\n02-March-1980\nCOMPLETION DATE\n14-June-2001\nPADI NO\n0123456789",
+     {'agency': 'PADI', 'number': '0123456789', 'date': '2001-06-14', 'diver': 'Kevin Pool'}),
 ]
 LABELS = [
   ("HOG\nD3 SECOND STAGE\nMODEL: D3\nS/N: T24050394\nMADE IN TAIWAN", {'make': 'HOG', 'model': 'D3', 'serial': 'T24050394', 'cat': 'Regulator'}),
