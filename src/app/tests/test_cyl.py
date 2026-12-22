@@ -95,7 +95,7 @@ async def main():
         await pg.screenshot(path=SHOTS + '/16_gearsheet.png')
         await pg.click('#gSvc'); await pg.click('#gGo'); await pg.wait_for_timeout(300)
         assert (await pg.evaluate(f"gearById('{gid}').lastSvc")) == await pg.evaluate("fm(thisMonth())")
-        await pg.evaluate(f"gearSheet(gearById('{gid}'))"); await pg.click('#gTurn'); await pg.click('#gGo'); await pg.wait_for_timeout(300)
+        await pg.evaluate(f"gearSheet(gearById('{gid}'))"); await pg.click('#gTurn'); await pg.click('#sheet [data-loc="Dive locker"]'); await pg.click('#gGo'); await pg.wait_for_timeout(300)
         assert (await pg.evaluate(f"gearById('{gid}').status")) == 'In Stock'
         await pg.evaluate("go('issue','Ryan Howlett')"); await pg.wait_for_timeout(200)
         await pg.screenshot(path=SHOTS + '/17_issue.png', full_page=True)

@@ -135,7 +135,7 @@ Claude cannot deploy Apps Script. After changing `Code.template.gs` or a SHARED 
 - Rules: **first Time In / Time Out stamp wins** (the other phone gets a toast; `timeInBy`/`timeOutBy` record who stamped). A diver in the water can't be removed, and a board with anyone in the water can't be ended. "End this board for everyone" = `deleteBoard`; other phones are told and keep a local copy. "Remove from this phone" only deletes locally.
 - **Joining** (training and incident alike): Team dive boards list on Dive board & forms, a "Dive board in progress – Join/Open" banner on the Overview (boards changed in the last 12 h), and **📲 Invite** on the board's status line = QR code + link `?b=<board id>` (`boardLink`, `inviteSheet`); opening the link signs in if needed and joins (`joinBoard`). Joined incident boards show the case # and divers but never the starting phone's witness/victim forms.
 - **4-digit board code** (v9, Chief's request): the server gives each board a random code not used by another live board (`newBoardCode_`) on its first save; `code` is in `BOARD_HDR` but `applyBoardOps` ignores it from phones. Shown big on the board's status line and in Invite (and in the shared-link text). **🔢 Join with a code** box on the Overview and on Dive board & forms (`codeJoinHtml`/`bindCodeJoin`; joins as soon as 4 digits are typed) → `findBoard(code)` → `joinBoard`. Practice copy does the same in `demoBoards`.
-- Needs Code.gs API_VERSION 9+ (currently 25) (`boardSync`, `listBoards`, `deleteBoard`, `findBoard` in `API_FNS`). Until the Chief pastes it, phones show "The Apps Script needs the latest Code.gs".
+- Needs Code.gs API_VERSION 9+ (currently 26) (`boardSync`, `listBoards`, `deleteBoard`, `findBoard` in `API_FNS`). Until the Chief pastes it, phones show "The Apps Script needs the latest Code.gs".
 - Tests: `tests/test_share.py` – two browser contexts (two phones) on one board against the real Code.gs served by `tests/gs/gs_server.js` (the gs_mock Sheets stand-in over HTTP); the page is served over http from a temp folder with `sw.js` (file:// pages lose localStorage across reloads, which made the offline-reload step flaky); board checks also in `gs_mock.js`.
 
 ## Dive board look, Time Out PSI, Back on forms (added 12/17/2026 – Chief)
@@ -208,6 +208,14 @@ Claude cannot deploy Apps Script. After changing `Code.template.gs` or a SHARED 
 - One-tap **I'm the supervisor** (`#supMe`); if nobody is set, whoever clears the first diver becomes the supervisor (board event). Time Out form takes PSI and max depth together.
 - Tests: `tests/test_flow.py`.
 
+## Gear checks, inventory, locations, Find gear (12/21/2026, Code.gs API 26 – Chief: the reason the app was started)
+- **Locations**: gear that isn't issued is on the **Dive truck** or in the **Dive locker** (`GEAR_LOCS`; Chief 12/21/2026). Issued gear is with its diver and has no location. Gear tab columns **S Location, T Last Checked, U Checked By** (`ensureGearX_`). The page requires a spot at turn-in and for new Summerville stock; the server accepts a turn-in without one (older app).
+- **Gear check** (route `gcheck`, `startCheck(target, kind)`): Here / Missing / Damaged per item, "All here" marks the rest, everything must be marked, damaged needs a note. Half-done checks are kept on the phone (`sfrdive_gk`); with no signal a check queues (`sfrdive_gkq`, `gkFlush`) and `cid` stops doubles. Rules in SHARED `applyCheck`: only changes go in the Log; damaged → Out of Service; missing → status **Missing** (or **Missing, out of service**, so broken gear never comes back into use when found); a check sent late doesn't undo something logged after it.
+- **Gear Checks** tab: one row per check (kind Weekly / Quarterly, target, who, counts, `~`JSON). Targets (`ckTargets`): each diver with gear (pony included), Dive truck, Dive locker, "No location yet", "Shared cylinders", other agencies' stock.
+- **Inventory** (route `inv`): this and last calendar quarter, who's done and by whom ("own gear" flags a self-check), missing and damaged lists, PDF. Asks for missing serial numbers on serviced gear.
+- **Find gear** on the Gear screen: every word must match (name, serial, diver, location…), any agency, plus quick filters.
+- Tests: `tests/test_gear.py`, checks in `gs_mock.js`. Not built: QR tags for gear.
+
 ## Export to personal dive apps (added 12/6/2026)
 - Dive page ▸ "📤 Export to my dive app" and Dive log ▸ "Export my dives" (`exportSheet`): pick the diver (anyone in the water), range (this year / 12 mo / all), narrative on/off (default off when any Mission dive is included).
 - **UDDF 3.2** (`toUddf`, SI units: m, K, s; site name + GPS in `divesite`, in-water teammates as `buddy`, air temp, surface interval, greatest depth, duration, water temp, visibility; weather, tide, water type, entry, current, cylinder/gas used, EGS, equipment, support and narrative in `notes`). No samples (no computer profile). **CSV** (`toCsv`, 31 imperial columns, BOM). **Text** (`toText`) for apps you type into. Files go out via the Web Share API, else download.
@@ -276,4 +284,4 @@ Claude cannot deploy Apps Script. After changing `Code.template.gs` or a SHARED 
 - Tests: `tests/test_fieldcards.py`. (`test_cyl.py` needs `/tmp/test_photo.jpg` 3000×2000 and `/tmp/test_sketch.png`.)
 
 ## Roadmap (from the project brief)
-Next: storage spots; weekly issued-equipment checks and quarterly inventory (SOG 300.17 Equipment A & F); scene survey form (when the department's form is provided); dive-computer file uploads. (Regulator / full-face mask / drysuit service dates are covered by gear service intervals.)
+Next: QR tags for gear; scene survey form (when the department's form is provided); dive-computer file uploads. (Regulator / full-face mask / drysuit service dates are covered by gear service intervals.)

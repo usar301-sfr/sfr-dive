@@ -57,7 +57,7 @@ const ctx = { console, Date, JSON, Math, String, Number, Object, Array, RegExp, 
   UrlFetchApp: { fetch: (url, opt) => { fetchLog.push({ url, ua: opt && opt.headers && opt.headers['User-Agent'] }); const j = fetchRoutes(url);
     return { getResponseCode: () => (j && j.__code) || (j ? 200 : 404), getContentText: () => JSON.stringify(j || {}) }; } } };
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync('Code.gs', 'utf8') + '\nthis.__t={setup,getData,logEntry,adminLogin,saveCyl,deleteCyl,api_,readCyls_,gearEntry,deleteGear,saveDiver,saveDive,deleteDive,lookupConditions,savePhoto,getPhoto,deletePhoto,boardSync,listBoards,deleteBoard,boardDiff,boardOf,findBoard,saveQuals,deleteQual,editQual,verifyQual,setRequirements,scanText,formsSync,setTeamPin,sendFeedback,myFeedback,listFeedback,updateFeedback};', ctx);
+vm.runInContext(fs.readFileSync('Code.gs', 'utf8') + '\nthis.__t={setup,getData,logEntry,adminLogin,saveCyl,deleteCyl,api_,readCyls_,gearEntry,deleteGear,saveDiver,saveDive,deleteDive,lookupConditions,savePhoto,getPhoto,deletePhoto,boardSync,listBoards,deleteBoard,boardDiff,boardOf,findBoard,saveQuals,deleteQual,editQual,verifyQual,setRequirements,scanText,formsSync,setTeamPin,sendFeedback,myFeedback,listFeedback,updateFeedback,saveGearCheck};', ctx);
 const G = ctx.__t, cyl = () => ss.getSheetByName('Cylinders');
 const err = (f, re) => { try { f(); } catch (e) { assert.match(e.message, re); return; } assert.fail('expected error ' + re); };
 
@@ -487,6 +487,42 @@ assert.ok(JSON.parse(G.api_('getData', []).t).result.cyls.length === 2);
   G.deleteBoard(inc.id, 'Chris Savage'); G.deleteBoard('ptrain01', 'Chris Savage');
   assert.strictEqual(ss.getSheetByName('Forms').getLastRow(), 1); assert.ok(!JSON.stringify(ss.getSheetByName('Forms').data).includes('000-00-1111'));
   assert.ok(ss.getSheetByName('Settings').data.some(r => r[0] === 'Team PIN'));
+}
+{ // gear checks, quarterly inventory, locations – v26
+  const J = x => JSON.parse(JSON.stringify(x)), W2 = { name: 'Chris Savage', unit: 'Special Operations' }, gx = (d, id) => d.gear.find(g => g.id === id);
+  const add = o => { const d = J(G.gearEntry(Object.assign({ action: 'GADD', gear: Object.assign({ cat: 'Other', owner: 'Team' }, o) }, W2))); return d.gear[d.gear.length - 1].id; };
+  const reg = add({ item: 'Check reg', diver: 'James Maloney', every: '12' }), fin = add({ item: 'Check fins', diver: 'James Maloney' }), bag = add({ item: 'Check bag', diver: 'James Maloney' }), spare = add({ item: 'Spare BCD', loc: 'Dive truck' });
+  let d = J(G.getData()); assert.strictEqual(gx(d, spare).loc, 'Dive truck'); assert.strictEqual(ss.getSheetByName('Gear').data[0][18], 'Location'); assert.deepStrictEqual(d.checks, []);
+  err(() => G.gearEntry(Object.assign({ action: 'GEDIT', id: spare, gear: { loc: 'My garage' } }, W2)), /Dive truck or Dive locker/);
+  // turn-in keeps where it went; an app from before v26 sends no place and still works
+  d = J(G.gearEntry(Object.assign({ action: 'TURNIN', id: bag, loc: 'Dive locker' }, W2))); assert.strictEqual(gx(d, bag).loc, 'Dive locker'); assert.match(d.log[0].notes, /Dive locker/);
+  d = J(G.gearEntry(Object.assign({ action: 'GEDIT', id: bag, gear: { diver: 'James Maloney' } }, W2))); assert.strictEqual(gx(d, bag).loc, '', 'issued gear has no storage spot');
+  d = J(G.gearEntry(Object.assign({ action: 'TURNIN', id: bag }, W2))); assert.strictEqual(gx(d, bag).loc, '');
+  d = J(G.gearEntry(Object.assign({ action: 'GEDIT', id: bag, gear: { diver: 'James Maloney' } }, W2)));
+  // the check
+  err(() => G.saveGearCheck({ target: 'James Maloney', kind: 'Weekly', items: [{ id: reg, st: 'ok' }] }), /Sign in/);
+  err(() => G.saveGearCheck(Object.assign({ target: 'James Maloney', kind: 'Weekly', items: [{ id: reg, st: 'damaged' }] }, W2)), /what’s wrong/);
+  const chk = { cid: 'c1', target: 'James Maloney', kind: 'Quarterly', items: [{ id: reg, st: 'damaged', note: 'Free flows' }, { id: fin, st: 'missing', note: 'Last seen at Moultrie' }, { id: bag, st: 'ok', serial: 'BAG-7' }] };
+  const n0 = J(G.getData()).log.length; d = J(G.saveGearCheck(Object.assign({}, chk, W2)));
+  assert.strictEqual(gx(d, reg).status, 'Out of Service'); assert.strictEqual(gx(d, fin).status, 'Missing'); assert.strictEqual(gx(d, bag).status, 'In Use'); assert.strictEqual(gx(d, bag).serial, 'BAG-7');
+  assert.strictEqual(gx(d, bag).seenBy, 'Chris Savage'); assert.ok(gx(d, bag).seen); assert.strictEqual(gx(d, fin).seen, '', 'missing gear was not seen');
+  assert.strictEqual(d.checks.length, 1); const c = d.checks[0]; assert.deepStrictEqual([c.kind, c.target, c.items, c.here, c.missing.length, c.damaged.length, c.by], ['Quarterly', 'James Maloney', 3, 1, 1, 1, 'Chris Savage']);
+  assert.strictEqual(d.log.length - n0, 3, 'only what changed goes in the log'); assert.ok(d.log.some(l => l.action === 'GMISS' && /Moultrie/.test(l.notes)));
+  // the same check sent twice (signal dropped before the answer) counts once
+  d = J(G.saveGearCheck(Object.assign({}, chk, W2))); assert.strictEqual(d.checks.length, 1);
+  // found again; out-of-service gear that went missing comes back out of service, never straight into use
+  d = J(G.saveGearCheck(Object.assign({ cid: 'c2', target: 'James Maloney', kind: 'Weekly', items: [{ id: fin, st: 'ok' }, { id: reg, st: 'missing' }] }, W2)));
+  assert.strictEqual(gx(d, fin).status, 'In Use'); assert.match(gx(d, reg).status, /^Missing, out of service/);
+  d = J(G.gearEntry(Object.assign({ action: 'GFOUND', id: reg }, W2))); assert.strictEqual(gx(d, reg).status, 'Out of Service');
+  // a check done with no signal on Monday doesn't "find" something reported missing on Tuesday
+  d = J(G.gearEntry(Object.assign({ action: 'GMISS', id: fin, notes: 'gone' }, W2)));
+  d = J(G.saveGearCheck(Object.assign({ cid: 'c3', at: new Date(Date.now() - 86400e3).toISOString(), target: 'James Maloney', kind: 'Weekly', items: [{ id: fin, st: 'ok' }] }, W2))); assert.strictEqual(gx(d, fin).status, 'Missing');
+  // storage: gear with no spot gets one from the check; a damaged tank comes out of service, a missing one is noted
+  const nospot = add({ item: 'No spot' }); d = J(G.saveGearCheck(Object.assign({ cid: 'c4', target: 'No location yet', kind: 'Quarterly', items: [{ id: nospot, st: 'ok', loc: 'Dive locker' }] }, W2))); assert.strictEqual(gx(d, nospot).loc, 'Dive locker');
+  const tk = d.cyls.filter(x => x.status === 'In Service').slice(0, 2).map(x => x.id);
+  d = J(G.saveGearCheck(Object.assign({ cid: 'c5', target: 'Shared cylinders', kind: 'Quarterly', items: [{ id: tk[0], st: 'damaged', note: 'Bent valve' }, { id: tk[1], st: 'missing' }] }, W2)));
+  assert.strictEqual(d.cyls.find(x => x.id === tk[0]).status, 'Out of Service'); assert.strictEqual(d.cyls.find(x => x.id === tk[1]).status, 'In Service'); assert.strictEqual(d.checks[0].missing.length, 1);
+  assert.strictEqual(JSON.parse(G.api_('saveGearCheck', [Object.assign({ cid: 'c6', target: 'James Maloney', kind: 'Weekly', items: [{ id: fin, st: 'missing' }] }, W2)]).t).result.checks[0].id, 'K-0006', 'callable from the app');
 }
 { // Help & suggestions – v15
   const J = x => JSON.parse(JSON.stringify(x));

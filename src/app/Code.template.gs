@@ -20,6 +20,9 @@ const DIVERS = 'Divers';
 const GEAR_HEADERS = ['ID', 'Diver', 'Category', 'Item', 'Make', 'Model', 'Size', 'Serial', 'Owner', 'Issued', 'Last Service', 'Service Every (months)', 'Status', 'Notes', 'Last Updated', 'Updated By'];
 const GCOL = GEAR_HEADERS.length; // 16; column Q is a formula column (Next Service)
 const GEAR_AG_COL = GCOL + 2;      // R: owning agency (blank = Summerville) – added v13, kept after the formula column so older Sheets keep their columns
+const GEAR_LOC_COL = GCOL + 3;     // S: location (not issued), T: last checked, U: checked by – added v26
+const GCHECKS = 'Gear Checks';
+const GCHECK_HEADERS = ['ID', 'When', 'Kind', 'Diver / Location', 'Checked By', 'Items', 'Here', 'Missing', 'Damaged', 'Details'];
 const DIVER_HEADERS = ['Name', 'Notes'];
 const PHOTOS = 'Photos';
 const PHOTO_HEADERS = ['Photo ID', 'Dive ID', 'Caption', 'File Name', 'Thumbnail ID', 'Added By', 'Added At', 'Drive Link'];
@@ -44,7 +47,7 @@ const LOG_HEADERS = ['Timestamp', 'Action', 'Item ID', 'Item', 'Serial', 'Result
 const CREW_HEADERS = ['Shift', 'Unit', 'Position', 'Name'];
 const ADMIN_HEADERS = ['Name', 'PIN'];
 const SEED_ADMINS = ['Chris Savage'];
-const API_VERSION = 25;   // 25: team PIN is 6–8 digits and 20 wrong tries in an hour lock it for the whole team (it was per typed name, so a new name each time never locked). 24: testScan() + real error text in scan failures. 23: 23: authorize() for the one-time permission prompt; clearer scan permission message. 22: 22: divers enter their own medical clearance (status only). 21: 21: skills checks, medical clearance (status only), training days, certification verification, per-agency qualification requirements. 20: 20: no silent overwrites on shared boards (op.was), air checks merge, which phones are on a board and when each last synced (seen)
+const API_VERSION = 26;   // 26: gear checks + quarterly inventory (saveGearCheck, Gear Checks tab), gear location / last checked (Gear S–U), missing and found gear. 25: team PIN is 6–8 digits and 20 wrong tries in an hour lock it for the whole team (it was per typed name, so a new name each time never locked). 24: testScan() + real error text in scan failures. 23: 23: authorize() for the one-time permission prompt; clearer scan permission message. 22: 22: divers enter their own medical clearance (status only). 21: 21: skills checks, medical clearance (status only), training days, certification verification, per-agency qualification requirements. 20: 20: no silent overwrites on shared boards (op.was), air checks merge, which phones are on a board and when each last synced (seen)
 //   // 19: dive board – operational mode (op), supervisor on duty + handoff (sup, supAt, supPend), append-only history (events, timeLog)
 //   // 18: ⏱ time corrections on shared boards (a 'fix' may replace or clear a Time In / Time Out stamp); empty boards left off the list and removed after 2 h
 //    // 17: 📷 scan a cert card / gear label (scanText, Google Drive text reading) + card photos on cert records · 16: edit a swim test / certification (editQual) · 15: Help & suggestions (Feedback tab) · 14: shared witness/victim forms behind the team PIN (Forms + Settings tabs) · 8: shared dive boards · 9: 4-digit board codes · 10: rename a diver · 11: ERDI certs + swim tests (Quals tab) · 12: cert agency, facility, instructor · 13: owning agency on cylinders (W) and gear (R)
@@ -171,6 +174,7 @@ const API_FNS = {
   saveCyl: (auth, cyl) => saveCyl(auth, cyl),
   deleteCyl: (auth, id) => deleteCyl(auth, id),
   gearEntry: (entry) => gearEntry(entry),
+  saveGearCheck: (entry) => saveGearCheck(entry),
   deleteGear: (auth, id) => deleteGear(auth, id),
   saveDiver: (auth, x) => saveDiver(auth, x),
   saveQuals: (entry) => saveQuals(entry),
@@ -224,6 +228,13 @@ function readAgs_(sh, col) {
   return sh.getRange(2, col, sh.getLastRow() - 1, 1).getValues().map(r => String(r[0] || '').trim());
 }
 function putAg_(sh, row, col, ag) { ensureAgCol_(sh, col); sh.getRange(row, col).setValue(clean_(cleanAg(ag), 40)); }
+/** Gear columns added in v26: S Location, T Last Checked, U Checked By (plain text). */
+function ensureGearX_(sh) {
+  if (sh.getMaxColumns() < GEAR_LOC_COL + 2) sh.insertColumnsAfter(sh.getMaxColumns(), GEAR_LOC_COL + 2 - sh.getMaxColumns());
+  if (String(sh.getRange(1, GEAR_LOC_COL).getValue()) !== 'Location') { sh.getRange(1, GEAR_LOC_COL, 1, 3).setValues([['Location', 'Last Checked', 'Checked By']]).setFontWeight('bold').setBackground('#21409a').setFontColor('#ffffff'); sh.getRange('S:U').setNumberFormat('@'); }
+}
+function readGearX_(sh) { return sh.getMaxColumns() < GEAR_LOC_COL + 2 || sh.getLastRow() < 2 ? [] : sh.getRange(2, GEAR_LOC_COL, sh.getLastRow() - 1, 3).getValues(); }
+function putGearLoc_(sh, row, loc) { ensureGearX_(sh); sh.getRange(row, GEAR_LOC_COL).setValue(clean_(loc, 40)); }
 function readCyls_() {
   const sh = SpreadsheetApp.getActive().getSheetByName(CYL);
   if (!sh || sh.getLastRow() < 2) return [];
@@ -243,9 +254,9 @@ function readCyls_() {
 function readGear_() {
   const sh = SpreadsheetApp.getActive().getSheetByName(GEAR);
   if (!sh || sh.getLastRow() < 2) return [];
-  const ags = readAgs_(sh, GEAR_AG_COL);
-  return sh.getRange(2, 1, sh.getLastRow() - 1, GCOL).getValues().map((r, i) => [r, ags[i] || '']).filter(x => String(x[0][0]).trim()).map(([r, ag]) => {
-    const g = { ag: ag };
+  const ags = readAgs_(sh, GEAR_AG_COL), xs = readGearX_(sh);
+  return sh.getRange(2, 1, sh.getLastRow() - 1, GCOL).getValues().map((r, i) => [r, ags[i] || '', xs[i] || ['', '', '']]).filter(x => String(x[0][0]).trim()).map(([r, ag, x]) => {
+    const g = { ag: ag, loc: String(x[0] || '').trim(), seen: x[1] instanceof Date ? x[1].toISOString() : String(x[1] || ''), seenBy: String(x[2] || '') };
     GEAR_FIELDS.forEach((f, i) => { g[f] = r[i] === null || r[i] === undefined ? '' : String(r[i]).trim(); });
     g.issued = monthText_(r[9]); g.lastSvc = monthText_(r[10]); g.every = r[11] === '' ? '' : Number(r[11]) || '';
     if (GEAR_STATUSES.indexOf(g.status) < 0) g.status = g.diver ? 'In Use' : 'In Stock';
@@ -330,7 +341,7 @@ function readAdmins_() {
 }
 /** Everything the page needs in one call. */
 function getData() {
-  return { cyls: readCyls_(), gear: readGear_(), divers: readDivers_(), dives: readDives_(), photos: readPhotos_(), quals: readQuals_(), log: readLog_(500), crew: readCrew_(), admins: readAdmins_().map(a => a.name), teamPinSet: !!teamPin_(), reqs: reqs_(),
+  return { cyls: readCyls_(), gear: readGear_(), divers: readDivers_(), dives: readDives_(), photos: readPhotos_(), quals: readQuals_(), checks: readChecks_(), log: readLog_(500), crew: readCrew_(), admins: readAdmins_().map(a => a.name), teamPinSet: !!teamPin_(), reqs: reqs_(),
     serverTime: new Date().toISOString(), apiVersion: API_VERSION, feedbackNew: feedbackNew_() };
 }
 
@@ -400,18 +411,48 @@ function gearEntry(entry) {
       g.id = nextGearId(readGear_().map(x => x.id));
       const row = applyGear(g, e, now.toISOString(), divers);
       const r = sh.getLastRow() + 1;
-      sh.getRange(r, 1, 1, GCOL).setValues([gearRow_(g, now, g.updatedBy)]); putAg_(sh, r, GEAR_AG_COL, g.ag);
+      sh.getRange(r, 1, 1, GCOL).setValues([gearRow_(g, now, g.updatedBy)]); putAg_(sh, r, GEAR_AG_COL, g.ag); putGearLoc_(sh, r, g.loc);
       appendLog_([row]);
     } else {
       const g = readGear_().find(x => x.id === String(e.id));
       if (!g) throw new Error('Item not found');
       const row = applyGear(g, e, now.toISOString(), divers);
       const r = findRow_(sh, g.id);
-      sh.getRange(r, 1, 1, GCOL).setValues([gearRow_(g, now, g.updatedBy)]); putAg_(sh, r, GEAR_AG_COL, g.ag);
+      sh.getRange(r, 1, 1, GCOL).setValues([gearRow_(g, now, g.updatedBy)]); putAg_(sh, r, GEAR_AG_COL, g.ag); putGearLoc_(sh, r, g.loc);
       appendLog_([row]);
     }
   });
   return getData();
+}
+/** A gear check (weekly, or the quarterly inventory). entry = {cid, at, kind, target, items:[{id, st, note, loc, serial}], name, unit} – rules in applyCheck. */
+function saveGearCheck(entry) {
+  if (!entry || !String(entry.name || '').trim()) throw new Error('Sign in first');
+  withLock_(() => {
+    const ss = SpreadsheetApp.getActive(), sh = ss.getSheetByName(GEAR), cs = ss.getSheetByName(CYL), cid = String(entry.cid || '').slice(0, 40);
+    let kt = ss.getSheetByName(GCHECKS);
+    if (!kt) { kt = ss.insertSheet(GCHECKS); kt.getRange(1, 1, 1, GCHECK_HEADERS.length).setValues([GCHECK_HEADERS]); kt.getRange('A:J').setNumberFormat('@'); styleHead_(kt, GCHECK_HEADERS.length); }
+    if (cid && readChecks_(60).some(c => c.cid === cid)) return;   // the phone sent it twice (the first answer never got back to it)
+    const gear = readGear_(), cyls = readCyls_(), now = new Date(), e = Object.assign({}, entry, { name: clean_(entry.name, 60), unit: clean_(entry.unit, 40) }), before = {};
+    gear.forEach(g => { before[g.id] = JSON.stringify([GEAR_FIELDS.map(f => g[f]), g.loc]); });
+    const r = applyCheck(gear, cyls, e, now.toISOString(), readDivers_()); ensureGearX_(sh);
+    const ids = sh.getRange(2, 1, Math.max(1, sh.getLastRow() - 1), 1).getValues().map(x => String(x[0]).trim()), row = {}; ids.forEach((id, i) => { if (id) row[id] = i + 2; });
+    const seen = sh.getRange(2, GEAR_LOC_COL, ids.length, 3).getValues();
+    r.gear.forEach(id => { const g = gear.find(x => x.id === id), n = row[id]; if (!n) return; seen[n - 2] = [clean_(g.loc, 40), g.seen, clean_(g.seenBy, 60)];
+      if (JSON.stringify([GEAR_FIELDS.map(f => g[f]), g.loc]) !== before[id]) sh.getRange(n, 1, 1, GCOL).setValues([gearRow_(g, now, g.updatedBy || e.name)]); });
+    sh.getRange(2, GEAR_LOC_COL, ids.length, 3).setValues(seen);   // one write for the whole check
+    r.cyls.forEach(id => { const c = cyls.find(x => x.id === id); cs.getRange(findRow_(cs, id), 1, 1, NCOL).setValues([cylRow_(c, now, c.updatedBy)]); });
+    if (r.log.length) appendLog_(r.log);
+    const k = r.rec, last = kt.getLastRow() > 1 ? kt.getRange(kt.getLastRow(), 1).getValue() : 'K-0', names = l => clean_(l.map(x => x.name + (x.note ? ' (' + x.note + ')' : '')).join('; '), 2000);
+    kt.getRange(kt.getLastRow() + 1, 1, 1, GCHECK_HEADERS.length).setValues([['K-' + String((Number(String(last).replace(/\D/g, '')) || 0) + 1).padStart(4, '0'), k.at, k.kind, clean_(k.target, 80), k.by, k.items, k.here, names(k.missing), names(k.damaged), '~' + JSON.stringify({ cid: cid, missing: k.missing, damaged: k.damaged })]]);
+  });
+  return getData();
+}
+/** Newest first; about a year and a half of checks is sent to the phones, all of them stay in the Sheet. */
+function readChecks_(limit) {
+  const sh = SpreadsheetApp.getActive().getSheetByName(GCHECKS); if (!sh || sh.getLastRow() < 2) return [];
+  const n = Math.min(limit || 800, sh.getLastRow() - 1);
+  return sh.getRange(sh.getLastRow() - n + 1, 1, n, GCHECK_HEADERS.length).getValues().reverse().filter(r => String(r[0]).trim()).map(r => { let d = {}; try { d = JSON.parse(String(r[9]).replace(/^~/, '')); } catch (x) {}
+    return { id: String(r[0]), at: r[1] instanceof Date ? r[1].toISOString() : String(r[1]), kind: String(r[2]), target: String(r[3]), by: String(r[4]), items: Number(r[5]) || 0, here: Number(r[6]) || 0, missing: d.missing || [], damaged: d.damaged || [], cid: d.cid || '' }; });
 }
 /** Admin only – for records entered by mistake. Normal path is Remove (status Retired), which keeps the record. */
 function deleteGear(a, id) {
@@ -439,7 +480,7 @@ function saveDiver(a, x) {
       const fix = (tab, col) => { const t = SpreadsheetApp.getActive().getSheetByName(tab); if (!t || t.getLastRow() < 2) return 0;
         const rg = t.getRange(2, col, t.getLastRow() - 1, 1), v = rg.getValues(); let k = 0;
         const nv = v.map(row => { if (String(row[0]) === n) { k++; return [to]; } return row; }); if (k) rg.setValues(nv); return k; };
-      const counts = [fix(CYL, CYL_FIELDS.indexOf('diver') + 1), fix(GEAR, 2), fix(DIVES, DIVE_HEADERS.indexOf('Person') + 1)];
+      const counts = [fix(CYL, CYL_FIELDS.indexOf('diver') + 1), fix(GEAR, 2), fix(DIVES, DIVE_HEADERS.indexOf('Person') + 1)]; fix(GCHECKS, 4);
       const lg = SpreadsheetApp.getActive().getSheetByName(LOG); lg.getRange(lg.getLastRow() + 1, 1, 1, LOG_HEADERS.length).setValues([logRow_({ ts: new Date().toISOString(), action: 'ADMIN', id: '', cyl: 'Dive Team roster', serial: '', result: '', date: '', by: '',
         name: clean_(a.name, 60), unit: 'Admin', notes: 'Renamed ' + n + ' to ' + to + ' (' + counts[0] + ' cylinder, ' + counts[1] + ' gear, ' + counts[2] + ' dive-log rows)' })]);
     } else if (x.remove) {
