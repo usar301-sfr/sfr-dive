@@ -63,7 +63,7 @@ async def main():
             assert await A.locator('.bcard').count() == 2 and 'Chad Lobo' in await A.inner_text('#view')
             assert await A.evaluate("pktById(S.sel).items.find(i=>i.diver==='Chad Lobo').tag") == '2'
             # A ends the board for everyone → B is told
-            await A.click('#pkEnd'); await A.click('#pkEnd'); await A.wait_for_timeout(600); assert await A.evaluate("S.route") == 'forms'
+            await A.click('#pkEnd'); await A.wait_for_timeout(250); await A.click('#endGo'); await A.click('#endGo'); await A.wait_for_timeout(600); assert await A.evaluate("S.route") == 'forms'
             await B.wait_for_timeout(5500); assert 'Ended on another phone' in await B.inner_text('#pkSync'), await B.inner_text('#pkSync')
             # incident board: B sees it on the Overview banner; C joins from the invite link; witness forms stay on A
             await A.evaluate("go('forms')"); await A.wait_for_timeout(200); await A.click('#pkNew'); await A.wait_for_timeout(300)

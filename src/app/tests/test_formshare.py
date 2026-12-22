@@ -68,7 +68,7 @@ async def main():
             await B.evaluate("render()"); await B.wait_for_timeout(200); await B.screenshot(path='/tmp/formshare_B.png', full_page=True)
             # the Sheet holds the forms; ending the board deletes them
             rows = call('formsSync', bid, [], '246810', 'Chris Savage')['result']['forms']; assert any(f.get('ssn') == '000-00-1111' for f in rows)
-            await A.click('#pkEnd'); await A.click('#pkEnd'); await A.wait_for_timeout(1500)
+            await A.click('#pkEnd'); await A.wait_for_timeout(250); await A.click('#endGo'); await A.click('#endGo'); await A.wait_for_timeout(1500)
             r = call('formsSync', bid, [], '246810', 'Chris Savage'); assert r.get('result', {}).get('gone') is True, r
             await b.close()
     except AssertionError as e:

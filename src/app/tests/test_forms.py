@@ -56,7 +56,7 @@ async def main():
         await pg.evaluate("closeSheet()"); await pg.wait_for_timeout(250); await pg.click('.bcard [data-chk]'); await pg.wait_for_timeout(250)
         # check sheet opened: tick 11 of 12 → still locked
         boxes = pg.locator('#sheet [data-ck]'); n = await boxes.count(); assert n == 12
-        await pg.click('#ckAllB'); await pg.wait_for_timeout(150)   # Check all → every box ticked, cursor lands in the first empty PSI/weight box
+        await pg.evaluate("document.querySelectorAll('#sheet [data-ckgrp]').forEach(b=>b.click())"); await pg.wait_for_timeout(150)   # Check all → every box ticked, cursor lands in the first empty PSI/weight box
         assert await pg.evaluate("[...document.querySelectorAll('#sheet [data-ck]')].every(c=>c.checked)")
         assert await pg.evaluate("document.activeElement.dataset.f") == 'airPsi'
         await pg.screenshot(path=SHOTS + '/29_check_all.png')
@@ -185,7 +185,7 @@ async def main():
         # PDF
         b64 = await pg.evaluate("packetPdf(packets()[0]).then(b=>b.arrayBuffer()).then(a=>{ let s=''; new Uint8Array(a).forEach(c=>s+=String.fromCharCode(c)); return btoa(s); })")
         open('/tmp/sfrdive_packet.pdf', 'wb').write(base64.b64decode(b64))
-        await pg.click('#pkPdf'); await pg.wait_for_timeout(800)
+        await pg.click('#pkPdf'); await pg.wait_for_timeout(250); await (pg.click('#finAny') if await pg.locator('#finAny').count() else asyncio.sleep(0)); await pg.wait_for_timeout(800)
         assert 'pdf ready' in (await pg.inner_text('#sheet')).lower(); assert await pg.locator('#pdSave').count() == 1
         await pg.screenshot(path=SHOTS + '/33_pdf_ready.png')
         # team dive log from the on-scene form (no vitals)

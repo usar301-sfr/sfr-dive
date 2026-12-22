@@ -39,7 +39,7 @@ async def main():
             # 2) a real board: Kevin checked, Time In stamped, B joins
             await A.click('#hqTrn'); await A.wait_for_timeout(300); pid = await A.evaluate("S.sel")
             await A.click('#pkAddDiver'); await A.select_option('#sheet [data-f="diver"]', 'Kevin Pool'); await A.click('#adGo'); await A.wait_for_timeout(300)
-            await A.click('#ckAllB'); await A.fill('#sheet [data-f="airPsi"]', '3000'); await A.fill('#sheet [data-f="altPsi"]', '3000'); await A.fill('#sheet [data-f="weightLbs"]', '14')
+            await A.evaluate("document.querySelectorAll('#sheet [data-ckgrp]').forEach(b=>b.click())"); await A.fill('#sheet [data-f="airPsi"]', '3000'); await A.fill('#sheet [data-f="altPsi"]', '3000'); await A.fill('#sheet [data-f="weightLbs"]', '14')
             await A.select_option('#sheet [data-f="supervisor"]', 'David Hanley'); await A.click('#ckSave'); await A.wait_for_timeout(1800)
             code = await A.evaluate(f"pktById('{pid}').code"); assert code and len(code) == 4, code
             assert await A.evaluate("api.listBoards().then(l=>l.length)") == 1
