@@ -82,7 +82,7 @@ async def main():
         assert 'Not used (N/A): Safety Line Attached' in await pg.evaluate("diveFromForm(packets()[0], packets()[0].items[0]).notes")
         assert await pg.evaluate("packets()[0].items[0].supervisor") == 'David Hanley' and 'Supervisor: David Hanley' in await pg.inner_text('.bcard')
         assert await pg.evaluate("packets()[0].lastSup") == 'David Hanley'   # next diver's check starts with the last supervisor picked
-        vt = (await pg.inner_text('#view')).lower(); assert 'filled out by' in vt and 'staff / supervisor' not in vt
+        vt = (await pg.text_content('#view')).lower(); assert 'filled out by' in vt and 'staff / supervisor' not in vt
         assert await pg.input_value('.bcard [data-bpsi="psiIn"]') == '3200'   # from the "Air On" tank pressure
         assert not await pg.locator('[data-stamp="timeIn"]').is_disabled()
         await pg.screenshot(path=SHOTS + '/30_board_ready.png', full_page=True)
@@ -227,6 +227,7 @@ async def main():
         await pg.locator('.bcard').nth(1).locator('[data-bf="weightLbs"]').fill('14'); await pg.locator('.bcard').nth(1).locator('[data-bf="weightLbs"]').dispatch_event('change'); await pg.wait_for_timeout(200)
         assert await pg.evaluate("packets()[0].items[1].weightLbs") == '14'
         # staff / water / vis on the packet flow into the cards
+        await pg.evaluate("document.querySelectorAll('#view details[data-fold]').forEach(d=>{ if(!d.open) d.querySelector('summary').click(); })"); await pg.wait_for_timeout(150)   # case details and settings fold once there is a diver (12/21/2026)
         await pg.fill('#pkWT', '77'); await pg.dispatch_event('#pkWT', 'change'); await pg.fill('#pkVis', '5'); await pg.dispatch_event('#pkVis', 'change'); await pg.wait_for_timeout(150)
         assert await pg.evaluate("packets()[0].items.filter(i=>i.kind==='dive').every(i=>i.vis==='5')")
         # air check + reminder

@@ -450,29 +450,39 @@ assert.ok(JSON.parse(G.api_('getData', []).t).result.cyls.length === 2);
   const w = { kind: 'witness', id: 'w1', name: 'Pat Witness', ssn: '000-00-1111', upd: '2026-12-17T15:00:00.000Z', _local: 'x' };
   err(() => G.formsSync(inc.id, [w], '1234', 'Chris Savage'), /No team PIN/);
   err(() => G.setTeamPin({ name: 'Chris Savage', pin: 'bad' }, '1234'), /Wrong PIN/);
-  err(() => G.setTeamPin(A, '12'), /4 to 8 digits/);
-  assert.deepStrictEqual(J(G.setTeamPin(A, '2468')), { ok: true }); assert.strictEqual(J(G.getData()).teamPinSet, true);
-  assert.ok(!JSON.stringify(J(G.getData())).includes('2468'), 'the PIN is never sent to phones');
+  err(() => G.setTeamPin(A, '2468'), /6 to 8 digits/);
+  assert.deepStrictEqual(J(G.setTeamPin(A, '246810')), { ok: true }); assert.strictEqual(J(G.getData()).teamPinSet, true);
+  assert.ok(!JSON.stringify(J(G.getData())).includes('246810'), 'the PIN is never sent to phones');
   err(() => G.formsSync(inc.id, [w], '1111', 'Chad Lobo'), /Wrong team PIN/);
-  err(() => G.formsSync(inc.id, [w], '2468', ''), /Sign in/);
-  let r = J(G.formsSync(inc.id, [w], '2468', 'Chris Savage'));
+  err(() => G.formsSync(inc.id, [w], '246810', ''), /Sign in/);
+  let r = J(G.formsSync(inc.id, [w], '246810', 'Chris Savage'));
   assert.strictEqual(r.forms.length, 1); assert.strictEqual(r.forms[0].ssn, '000-00-1111'); assert.ok(!('_local' in r.forms[0]));
   const fr = ss.getSheetByName('Forms').data; assert.strictEqual(fr[1][0], inc.id); assert.strictEqual(fr[1][2], 'witness'); assert.ok(String(fr[1][5]).startsWith('~{'));
   // a second phone reads it, adds a victim; an older edit doesn't overwrite a newer one
-  r = J(G.formsSync(inc.id, [{ kind: 'victim', id: 'v1', name: 'Victim A', upd: '2026-12-17T15:05:00.000Z' }, Object.assign({}, w, { name: 'OLD', upd: '2026-12-17T14:00:00.000Z' })], '2468', 'Chad Lobo'));
+  r = J(G.formsSync(inc.id, [{ kind: 'victim', id: 'v1', name: 'Victim A', upd: '2026-12-17T15:05:00.000Z' }, Object.assign({}, w, { name: 'OLD', upd: '2026-12-17T14:00:00.000Z' })], '246810', 'Chad Lobo'));
   assert.strictEqual(r.forms.length, 2); assert.strictEqual(r.forms.find(f => f.id === 'w1').name, 'Pat Witness');
-  r = J(G.formsSync(inc.id, [Object.assign({}, w, { name: 'Pat Witness Jr', upd: '2026-12-17T15:10:00.000Z' })], '2468', 'Chad Lobo'));
+  r = J(G.formsSync(inc.id, [Object.assign({}, w, { name: 'Pat Witness Jr', upd: '2026-12-17T15:10:00.000Z' })], '246810', 'Chad Lobo'));
   assert.strictEqual(r.forms.find(f => f.id === 'w1').name, 'Pat Witness Jr');
   // removal travels as a marker
-  r = J(G.formsSync(inc.id, [{ id: 'v1', deleted: true, upd: '2026-12-17T15:20:00.000Z' }], '2468', 'Chris Savage'));
+  r = J(G.formsSync(inc.id, [{ id: 'v1', deleted: true, upd: '2026-12-17T15:20:00.000Z' }], '246810', 'Chris Savage'));
   assert.ok(r.forms.find(f => f.id === 'v1').deleted);
   // training boards have none; the board must exist
   J(G.boardSync('ptrain01', [{ t: 'hdr', k: 'mode', v: 'training' }], 0, 'Chris Savage'));
-  err(() => G.formsSync('ptrain01', [], '2468', 'Chris Savage'), /Training boards/);
-  assert.deepStrictEqual(J(G.formsSync('pnoboard', [], '2468', 'Chris Savage')), { gone: true });
+  err(() => G.formsSync('ptrain01', [], '246810', 'Chris Savage'), /Training boards/);
+  assert.deepStrictEqual(J(G.formsSync('pnoboard', [], '246810', 'Chris Savage')), { gone: true });
   // 5 wrong team PINs lock that name
   for (let i = 0; i < 5; i++) err(() => G.formsSync(inc.id, [], '0', 'Ryan Howlett'), /Wrong team PIN/);
-  err(() => G.formsSync(inc.id, [], '2468', 'Ryan Howlett'), /Too many/);
+  err(() => G.formsSync(inc.id, [], '246810', 'Ryan Howlett'), /Too many/);
+  // v25: guessing under a new name every time locks the whole team out of the forms, even with the right PIN after that
+  Object.keys(cache).forEach(k => { if (/^teamfail_/.test(k)) delete cache[k]; });
+  let tries = 0; for (; tries < 200; tries++) { let m = ''; try { G.formsSync(inc.id, [], String(100000 + tries), 'guess' + tries); } catch (e) { m = e.message; } if (/Too many/.test(m)) break; }
+  assert.ok(tries <= 20, 'a new name each time gets no more than 20 guesses, got ' + tries);
+  err(() => G.formsSync(inc.id, [], '246810', 'Chad Lobo'), /Too many/);
+  // an admin setting a new PIN clears the lock
+  G.setTeamPin(A, '135791'); assert.ok(J(G.formsSync(inc.id, [], '135791', 'Chad Lobo')).forms.length);
+  // a short PIN saved before v25 no longer opens anything
+  { const st = ss.getSheetByName('Settings'), k = st.data.findIndex(r => r[0] === 'Team PIN'); st.data[k][1] = '2468';
+    assert.strictEqual(J(G.getData()).teamPinSet, false); err(() => G.formsSync(inc.id, [], '2468', 'Chad Lobo'), /new team PIN/); }
   // ending the board deletes its forms from the Sheet
   G.deleteBoard(inc.id, 'Chris Savage'); G.deleteBoard('ptrain01', 'Chris Savage');
   assert.strictEqual(ss.getSheetByName('Forms').getLastRow(), 1); assert.ok(!JSON.stringify(ss.getSheetByName('Forms').data).includes('000-00-1111'));

@@ -32,7 +32,7 @@ async def main():
             # admin sets the team PIN in the app
             await A.evaluate("go('admin')"); await A.wait_for_timeout(200); await A.fill('#admPin', '4321'); await A.click('#admGo'); await A.wait_for_timeout(500)
             assert 'not set yet' in await A.inner_text('#admTP')
-            await A.click('#admTP'); await A.fill('#atpIn', '2468'); await A.fill('#atpIn2', '2468'); await A.click('#atpGo'); await A.wait_for_timeout(500)
+            await A.click('#admTP'); await A.fill('#atpIn', '246810'); await A.fill('#atpIn2', '246810'); await A.click('#atpGo'); await A.wait_for_timeout(500)
             assert call('getData')['result']['teamPinSet'] is True
             # A starts an incident board and fills a witness form (it has the PIN from setting it)
             await A.evaluate("go('forms')"); await A.wait_for_timeout(200); await A.click('#pkNew'); await A.wait_for_timeout(400)
@@ -47,9 +47,9 @@ async def main():
             assert await B.evaluate("S.route") == 'packet'
             assert 'Enter team PIN' in await B.inner_text('#pkForms')
             assert await B.evaluate("pktById(S.sel).items.filter(i=>i.kind==='witness').length") == 0
-            await B.click('[data-tpin]'); await B.fill('#tpIn', '1111'); await B.click('#tpGo'); await B.wait_for_timeout(800)
+            await B.click('[data-tpin]'); await B.fill('#tpIn', '111111'); await B.click('#tpGo'); await B.wait_for_timeout(800)
             assert await B.locator('#tpIn').count() == 1, 'wrong PIN keeps the PIN sheet open'
-            await B.fill('#tpIn', '2468'); await B.click('#tpGo'); await B.wait_for_timeout(1500)
+            await B.fill('#tpIn', '246810'); await B.click('#tpGo'); await B.wait_for_timeout(1500)
             assert 'Pat Witness' in await B.inner_text('#view'), 'B sees the witness form'
             # B edits it and adds a victim; A picks both up
             await B.click('text=Pat Witness'); await B.wait_for_timeout(200); await B.fill('#sheet [data-f="phone"]', '843-555-0101'); await B.click('#fSave'); await B.wait_for_timeout(300)
@@ -67,9 +67,9 @@ async def main():
             assert not await B.evaluate("pktById(S.sel).items.some(i=>i.kind==='victim')"), 'removal reached B'
             await B.evaluate("render()"); await B.wait_for_timeout(200); await B.screenshot(path='/tmp/formshare_B.png', full_page=True)
             # the Sheet holds the forms; ending the board deletes them
-            rows = call('formsSync', bid, [], '2468', 'Chris Savage')['result']['forms']; assert any(f.get('ssn') == '000-00-1111' for f in rows)
+            rows = call('formsSync', bid, [], '246810', 'Chris Savage')['result']['forms']; assert any(f.get('ssn') == '000-00-1111' for f in rows)
             await A.click('#pkEnd'); await A.click('#pkEnd'); await A.wait_for_timeout(1500)
-            r = call('formsSync', bid, [], '2468', 'Chris Savage'); assert r.get('result', {}).get('gone') is True, r
+            r = call('formsSync', bid, [], '246810', 'Chris Savage'); assert r.get('result', {}).get('gone') is True, r
             await b.close()
     except AssertionError as e:
         import traceback; traceback.print_exc(); errs.append('assert: ' + str(e))

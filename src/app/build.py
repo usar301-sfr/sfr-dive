@@ -17,10 +17,11 @@ open('Index.html', 'w').write(t.replace('__GH_HEAD__', ''))
 
 BUILD = str(int(time.time()))
 UPD = """<script>window.SFRDIVE_BUILD=\"%s\";
-(function(){ // auto-update: if a newer version is on GitHub, load it (skips while a pop-up is open)
-  function chk(){ try{ if(location.protocol!=='https:'||document.querySelector('#sheet.open')) return; var u=location.pathname;
+(function(){ // auto-update: if a newer version is on GitHub, load it (skips while a pop-up is open or a diver is in the water)
+  function busy(){ return !!document.querySelector('#sheet.open')||(window.diversIn&&diversIn()); }
+  function chk(){ try{ if(location.protocol!=='https:'||busy()) return; var u=location.pathname;
     fetch(u+'?nc='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(t){ var m=t.match(/SFRDIVE_BUILD=\"(\\d+)\"/);
-      if(m&&m[1]!==window.SFRDIVE_BUILD&&!sessionStorage.getItem('sfrdive_upd_'+m[1])){ sessionStorage.setItem('sfrdive_upd_'+m[1],'1'); var c=(location.search.match(/[?&]c=[^&]+/)||[''])[0].replace(/^[?&]/,'&'); location.replace(u+'?v='+m[1]+c); } }).catch(function(){}); }catch(e){} }
+      if(m&&m[1]!==window.SFRDIVE_BUILD&&!busy()&&!sessionStorage.getItem('sfrdive_upd_'+m[1])){ sessionStorage.setItem('sfrdive_upd_'+m[1],'1'); var c=(location.search.match(/[?&]c=[^&]+/)||[''])[0].replace(/^[?&]/,'&'); location.replace(u+'?v='+m[1]+c); } }).catch(function(){}); }catch(e){} }
   window.addEventListener('load',chk); document.addEventListener('visibilitychange',function(){ if(!document.hidden) chk(); });
 })();</script>
 """ % BUILD

@@ -44,7 +44,7 @@ const LOG_HEADERS = ['Timestamp', 'Action', 'Item ID', 'Item', 'Serial', 'Result
 const CREW_HEADERS = ['Shift', 'Unit', 'Position', 'Name'];
 const ADMIN_HEADERS = ['Name', 'PIN'];
 const SEED_ADMINS = ['Chris Savage'];
-const API_VERSION = 24;   // 24: testScan() + real error text in scan failures. 23: 23: authorize() for the one-time permission prompt; clearer scan permission message. 22: 22: divers enter their own medical clearance (status only). 21: 21: skills checks, medical clearance (status only), training days, certification verification, per-agency qualification requirements. 20: 20: no silent overwrites on shared boards (op.was), air checks merge, which phones are on a board and when each last synced (seen)
+const API_VERSION = 25;   // 25: team PIN is 6–8 digits and 20 wrong tries in an hour lock it for the whole team (it was per typed name, so a new name each time never locked). 24: testScan() + real error text in scan failures. 23: 23: authorize() for the one-time permission prompt; clearer scan permission message. 22: 22: divers enter their own medical clearance (status only). 21: 21: skills checks, medical clearance (status only), training days, certification verification, per-agency qualification requirements. 20: 20: no silent overwrites on shared boards (op.was), air checks merge, which phones are on a board and when each last synced (seen)
 //   // 19: dive board – operational mode (op), supervisor on duty + handoff (sup, supAt, supPend), append-only history (events, timeLog)
 //   // 18: ⏱ time corrections on shared boards (a 'fix' may replace or clear a Time In / Time Out stamp); empty boards left off the list and removed after 2 h
 //    // 17: 📷 scan a cert card / gear label (scanText, Google Drive text reading) + card photos on cert records · 16: edit a swim test / certification (editQual) · 15: Help & suggestions (Feedback tab) · 14: shared witness/victim forms behind the team PIN (Forms + Settings tabs) · 8: shared dive boards · 9: 4-digit board codes · 10: rename a diver · 11: ERDI certs + swim tests (Quals tab) · 12: cert agency, facility, instructor · 13: owning agency on cylinders (W) and gear (R)
@@ -996,7 +996,9 @@ function settingsSheet_() {
   if (!sh) { sh = ss.insertSheet(SETTINGS); sh.getRange(1, 1, 1, 2).setValues([['Setting', 'Value']]).setFontWeight('bold'); sh.setFrozenRows(1); }
   return sh;
 }
-function teamPin_() {
+const TEAM_PIN_OK = /^\d{6,8}$/, TEAM_TRIES = 20, TEAM_LOCK_SEC = 3600;   // v25
+function teamPin_() { const p = teamPinRaw_(); return TEAM_PIN_OK.test(p) ? p : ''; }   // a shorter PIN from before v25 opens nothing
+function teamPinRaw_() {
   const sh = SpreadsheetApp.getActive().getSheetByName(SETTINGS); if (!sh || sh.getLastRow() < 2) return '';
   const r = sh.getRange(2, 1, sh.getLastRow() - 1, 2).getDisplayValues().find(x => String(x[0]).trim().toLowerCase() === 'team pin');
   return r ? String(r[1]).trim() : '';
@@ -1004,7 +1006,7 @@ function teamPin_() {
 /** Admin sets (or changes) the team PIN for shared witness/victim forms. */
 function setTeamPin(a, pin) {
   const who = auth_(a); pin = String(pin || '').trim();
-  if (!/^\d{4,8}$/.test(pin)) throw new Error('The team PIN must be 4 to 8 digits');
+  if (!TEAM_PIN_OK.test(pin)) throw new Error('The team PIN must be 6 to 8 digits');
   withLock_(() => {
     const sh = settingsSheet_(), n = sh.getLastRow();
     const vals = n > 1 ? sh.getRange(2, 1, n - 1, 1).getDisplayValues() : [];
@@ -1013,14 +1015,21 @@ function setTeamPin(a, pin) {
     sh.getRange(row, 1, 1, 2).setNumberFormat('@').setValues([['Team PIN', pin]]);
     appendLog_([{ ts: new Date().toISOString(), action: 'ADMIN', id: '', cyl: '', serial: '', result: '', date: '', by: '', name: who, unit: 'Admin', notes: 'Changed the team PIN for witness/victim forms' }]);
   });
+  CacheService.getScriptCache().remove('teamfail_all');   // a new PIN starts the count over
   return { ok: true };
 }
 function teamAuth_(pin, who) {
   who = clean_(who, 60); if (!who) throw new Error('Sign in first');
-  const tp = teamPin_(); if (!tp) throw new Error('No team PIN yet – an admin sets it under Admin ▸ Team PIN');
+  const tp = teamPin_(); if (!tp) throw new Error(teamPinRaw_() ? 'The team needs a new team PIN (6 to 8 digits) – an admin sets it under Admin ▸ Team PIN' : 'No team PIN yet – an admin sets it under Admin ▸ Team PIN');
   const cache = CacheService.getScriptCache(), key = 'teamfail_' + who.toLowerCase(), fails = Number(cache.get(key) || 0);
   if (fails >= 5) throw new Error('Too many wrong team PINs – try again in 15 minutes');
-  if (String(pin || '').trim() !== tp) { cache.put(key, String(fails + 1), 900); throw new Error('Wrong team PIN'); }
+  // names are typed, not proven, so the whole team also shares one count: guessing under new names runs out too
+  if (Number(cache.get('teamfail_all') || 0) >= TEAM_TRIES) throw new Error('Too many wrong team PINs from the whole team – locked for an hour. Forms stay on each phone and share when it ends. An admin can set a new PIN to unlock it now');
+  if (String(pin || '').trim() !== tp) {
+    cache.put(key, String(fails + 1), 900);
+    withLock_(() => cache.put('teamfail_all', String(Number(cache.get('teamfail_all') || 0) + 1), TEAM_LOCK_SEC));
+    throw new Error('Wrong team PIN');
+  }
   cache.remove(key); return who;
 }
 function formsSheet_() {

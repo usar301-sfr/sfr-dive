@@ -40,7 +40,7 @@ async def main():
             it = await A.evaluate(f"pktById('{pid}').items[0]")
             assert it['timeIn'] and 'pre-dive check 0/12' in it['entryGaps'] and 'no PSI in' in it['entryGaps'], it
             assert 'tender' not in it['entryGaps'] and 'safety' not in it['entryGaps'], it   # tender / safety optional (Chief 12/19/2026)
-            st = await A.inner_text('.staffcard'); assert 'No dive supervisor' in st and 'no line tender' not in st and 'no safety' not in st, st
+            st = await A.text_content('.staffcard'); assert 'No dive supervisor' in st and 'no line tender' not in st and 'no safety' not in st, st
             # accountability bar: tag, Last F., agency
             bar = await A.inner_text('#diveBar'); assert 'Pool K.' in bar and 'SFR' in bar and '1' in bar, bar
             await A.wait_for_timeout(2500); code = await A.evaluate(f"pktById('{pid}').code"); assert code
@@ -58,7 +58,7 @@ async def main():
             # switch to Recovery with Kevin in the water: SOG warning, switch anyway (logged); staffing now red (3 techs + support required)
             await A.click('[data-op="recovery"]'); await A.wait_for_timeout(250); assert 'all divers shall be removed' in await A.inner_text('#sheet')
             await A.click('#opGo'); await A.wait_for_timeout(300); assert await A.evaluate(f"opMode(pktById('{pid}'))") == 'recovery'
-            st = await A.inner_text('.staffcard'); assert 'Recovery' in st, st
+            st = await A.text_content('.staffcard'); assert 'Recovery' in st, st
             # missing safety diver: flagged only in Recovery (SOG Backup Diver), not in Training / Rescue
             for mode, want in (('recovery', True), ('rescue', False), ('training', False)):
                 got = await A.evaluate("m=>staffProblems({op:m, mode:m==='training'?'training':'incident', sup:'Chris Savage', items:[{kind:'dive', id:'zz', diver:'Kevin Pool', numDives:'1', timeIn:'10:00:00', checks:{}}]}).some(c=>/no safety/.test(c.text))", mode)
