@@ -25,7 +25,9 @@ async def main():
             await g.evaluate(f"checkSheet(pktById(S.sel), {it(i)})"); await g.wait_for_timeout(150); await g.evaluate(groups); await g.fill('#sheet [data-f="airPsi"]', psi); await g.select_option('#sheet [data-f="supervisor"]', sup)
         async def one():   # the check itself
             g = await fresh(); await g.click('[data-brow="d0"] [data-rchk]'); await g.wait_for_timeout(150)
-            check(await g.locator('#ckAllB').count() == 0 and await g.locator('#sheet [data-ckgrp]').count() == 3, 'check is three quick groups, not one "check all"')
+            check(await g.locator('#sheet [data-ckall]').count() == 1 and await g.locator('#sheet [data-ckgrp]').count() == 3, 'Check all is there, plus the three groups')
+            await g.click('#sheet [data-ckall]'); check(await g.evaluate("[...document.querySelectorAll('#sheet [data-ck]')].every(c=>c.checked) && document.activeElement.dataset.f==='airPsi'"), 'Check all ticks all 12 and puts the cursor in tank PSI')
+            check('left' in await g.inner_text('#ckSave') or 'PSI' in await g.inner_text('#ckSave') or 'cleared' in await g.inner_text('#ckSave'), 'Check all alone doesn’t finish the check')
             check(await g.evaluate("CHECKS.length===12 && document.querySelectorAll('#sheet [data-ck]').length===12"), 'all 12 SOG items are still there')
             check('unlock Time In' not in await g.inner_text('#sheet'), 'the old "unlock Time In" wording is gone')
             await g.evaluate(groups); await g.select_option('#sheet [data-f="supervisor"]', 'David Hanley'); check('PSI' in await g.inner_text('#ckSave'), 'the save button says tank PSI is still needed')

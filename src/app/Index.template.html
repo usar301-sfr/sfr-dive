@@ -2430,20 +2430,21 @@ const checkedOK = it => checksDone(it)===CHECKS.length;
 /* N/A (Chief 12/7/2026: e.g. no tending line on every dive). Stored as checks[k]='na'; counts as done for Time In. These three can't be N/A. */
 const CHECK_REQ = ['assembled','airOn','primary'];
 const checksNA = it => CHECKS.filter(([k])=>(it.checks||{})[k]==='na').map(([k,l])=>l);
-/* three quick groups instead of one "check all" (12/21/2026): one tap used to pass all 12 items with nobody looking at the diver.
-   Same 12 SOG items, same keys; each group is one look at one part of the diver. */
+/* Check all (Chief 12/7 and again 12/21/2026) plus three groups for going part by part. Same 12 SOG items, same keys.
+   Either way the check isn't finished without the tank PSI and someone else clearing the diver. */
 const CK_GROUPS = [['rig','Rig',['assembled','lpi','weights']],['air','Air',['airOn','primary','alternate']],['body','On the diver',['mask','fins','watch','knife','light','safetyLine']]];
 function ckRowHtml(it, chg, pad, k){ const ck=it.checks||{}, [,l,vk,u]=CHECKS.find(c=>c[0]===k), na=ck[k]==='na', hl=chg&&chg.has(k), val= vk==='airPsi'? (it.airPsi||it.psiIn||'') : (it[vk]??'');
   return `<div class="row" data-ckrow="${k}" style="padding:${pad}px 0;border-top:1px solid var(--line);gap:8px;${hl?'background:var(--soon-bg);margin:0 -12px;padding-left:12px;padding-right:12px':''}">
     <label style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;cursor:pointer"><input type="checkbox" data-ck="${k}" ${ck[k]&&!na?'checked':''} ${na?'disabled':''} style="width:24px;height:24px;flex:none"><span data-cklbl style="${na?'text-decoration:line-through;opacity:.55':''}">${esc(l)}</span></label>
     ${vk?`<input class="in" data-f="${vk}" value="${esc(na?'':val)}" ${na?'disabled':''} inputmode="numeric" style="width:76px;padding:7px" placeholder="${u}">`:''}
     ${CHECK_REQ.includes(k)?'':`<button type="button" class="chip${na?' on':''}" data-na="${k}" style="padding:6px 9px;font-size:12.5px">N/A</button>`}</div>`; }
-function ckRowsHtml(it, chg, pad){ return CK_GROUPS.map(([g,l,keys])=>`<div class="ckgrp" data-grp="${g}" ${isSSA(it)?'data-ssa="1"':''}><div class="row" style="justify-content:space-between;gap:10px;padding:8px 0"><b style="font-size:17px">${l}</b><button type="button" class="btn ckgb" data-ckgrp="${g}">✓ ${l==='On the diver'?'All on':l+' good'}</button></div>${keys.map(k=>ckRowHtml(it, chg, pad, k)).join('')}</div>`).join(''); }
+function ckRowsHtml(it, chg, pad){ return `<button type="button" class="btn dark block" data-ckall="1" style="margin:6px 0 8px;padding:13px">✓ Check all${isSSA(it)?'':' – then enter tank PSI'}</button>`+CK_GROUPS.map(([g,l,keys])=>`<div class="ckgrp" data-grp="${g}" ${isSSA(it)?'data-ssa="1"':''}><div class="row" style="justify-content:space-between;gap:10px;padding:8px 0"><b style="font-size:17px">${l}</b><button type="button" class="btn ckgb" data-ckgrp="${g}">✓ ${l==='On the diver'?'All on':l+' good'}</button></div>${keys.map(k=>ckRowHtml(it, chg, pad, k)).join('')}</div>`).join(''); }
 /* group buttons, tank pressure ticks "Air On" by itself, and onChange after anything moves */
 function bindGroups(sh, onChange){ const psi=sh.querySelector('[data-f="airPsi"]'), air=sh.querySelector('[data-ck="airOn"]');
   const draw=()=>{ const o=readChecks(sh); CK_GROUPS.forEach(([g,,keys])=>{ const el=sh.querySelector('[data-grp="'+g+'"]'); el&&el.classList.toggle('done', keys.every(k=>o[k])); }); onChange&&onChange(o); };
   sh.querySelectorAll('[data-ckgrp]').forEach(b=>b.onclick=()=>{ const el=b.closest('[data-grp]'); el.querySelectorAll('[data-ck]').forEach(c=>{ if(!c.disabled) c.checked=true; });
     const blank=[...el.querySelectorAll('input[data-f]')].filter(i=>!i.disabled && !i.value.trim()); blank.forEach(i=>i.style.outline='2px solid #e8b04b'); if(blank.length) blank[0].focus(); draw(); b.dispatchEvent(new Event('change',{bubbles:true})); });
+  const all=sh.querySelector('[data-ckall]'); all&&(all.onclick=()=>{ sh.querySelectorAll('[data-ckgrp]').forEach(b=>b.click()); if(psi && !psi.disabled && !psi.value.trim() && !sh.querySelector('[data-ssa]')) psi.focus(); });
   sh.querySelectorAll('.ckgrp input[data-f]').forEach(i=>i.addEventListener('input',()=>{ if(i.value.trim()) i.style.outline=''; if(i===psi && air && !air.disabled) air.checked=!!i.value.trim(); draw(); }));
   sh.querySelectorAll('[data-ck]').forEach(c=>c.addEventListener('change',()=>{ if(c===air && c.checked && psi && !psi.value.trim() && !sh.querySelector('[data-ssa]')){ psi.style.outline='2px solid #e8b04b'; psi.focus(); } draw(); }));
   sh.querySelectorAll('[data-na]').forEach(b=>b.addEventListener('click',()=>setTimeout(draw,0))); draw(); }
@@ -3053,7 +3054,7 @@ function checkNote(it){ if(!it.checkMode || it.checkMode==='full') return it.sup
 function checkSheet(p, it){ const ck=it.checks||{};
   const chg=new Set(it.changed||[]);
   const nx=nextUnchecked(p, it.id), sd=supDefault(p,it);
-  openSheet(`<h3>Pre-dive check – ${esc(it.diver||'')}</h3><p class="sub">Dive ${esc(it.numDives||1)}. ${it.timeIn? `<b>Went in at ${esc(it.timeIn.slice(0,5))} before this was finished.</b> Finish it now – the record keeps both.` : 'Look at each part, then tap it.'}${it.checkMode&&it.checkMode!=='full'?` <b>${esc(checkNote(it))}</b>`:''}</p>
+  openSheet(`<h3>Pre-dive check – ${esc(it.diver||'')}</h3><p class="sub">Dive ${esc(it.numDives||1)}. ${it.timeIn? `<b>Went in at ${esc(it.timeIn.slice(0,5))} before this was finished.</b> Finish it now – the record keeps both.` : 'Look the diver over, then tap Check all – or go part by part.'}${it.checkMode&&it.checkMode!=='full'?` <b>${esc(checkNote(it))}</b>`:''}</p>
     <div class="card" style="padding:6px 12px">${ckRowsHtml(it, chg, 9)}</div>
     ${personSelect('supervisor','Dive supervisor – checked and cleared this diver', sd===it.diver?'':sd)}
     <h2>Vitals</h2><div class="row"><input class="in" data-f="bpSys" inputmode="numeric" value="${esc(it.bpSys??'')}" placeholder="BP sys"><span>/</span><input class="in" data-f="bpDia" inputmode="numeric" value="${esc(it.bpDia??'')}" placeholder="dia"></div>
