@@ -214,6 +214,7 @@ Claude cannot deploy Apps Script. After changing `Code.template.gs` or a SHARED 
 - **Gear Checks** tab: one row per check (kind Weekly / Quarterly, target, who, counts, `~`JSON). Targets (`ckTargets`): each diver with gear (pony included), Dive truck, Dive locker, "No location yet", "Shared cylinders", other agencies' stock.
 - **Inventory** (route `inv`): this and last calendar quarter, who's done and by whom ("own gear" flags a self-check), missing and damaged lists, PDF. Asks for missing serial numbers on serviced gear.
 - **Find gear** on the Gear screen: every word must match (name, serial, diver, location…), any agency, plus quick filters.
+- **No service date** (`noSvcDate`): serviced gear with no last-service date is called out on Home, the due list, the admin to-do and in Find gear; Home never says "Everything is current" while there is any.
 - Tests: `tests/test_gear.py`, checks in `gs_mock.js`. Not built: QR tags for gear.
 
 ## Export to personal dive apps (added 12/6/2026)
